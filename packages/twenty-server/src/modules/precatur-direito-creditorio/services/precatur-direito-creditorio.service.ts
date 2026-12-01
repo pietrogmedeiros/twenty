@@ -96,8 +96,9 @@ export class PrecaturDireitoCreditorioService {
     });
   }
 
-  // Virou precatório: valor atualizado vai para o Precatório, a análise é
-  // aprovada (o espelho jurídico destrava o negócio) e o comercial é avisado
+  // Virou precatório: valor atualizado vai para o Precatório, a pré-análise é
+  // finalizada (o espelho jurídico libera a proposta e avisa o closer) e o
+  // comercial é avisado
   async completeAsPrecatorio(workspaceId: string, direitoId: string) {
     await this.inWorkspace(workspaceId, async () => {
       const direitoRepository =
@@ -145,20 +146,26 @@ export class PrecaturDireitoCreditorioService {
           })
         : null;
 
-      // Só aprova se o jurídico não mexeu na análise nesse meio-tempo
-      if (
+      // Só finaliza a pré-análise se o jurídico não mexeu na análise nesse meio-tempo
+      const finishesPreAnalysis =
         isDefined(analysis) &&
-        analysis.status === PRECATUR_DIREITO_CREDITORIO.analysisStage
-      ) {
+        analysis.status === PRECATUR_DIREITO_CREDITORIO.analysisStage;
+
+      if (finishesPreAnalysis) {
         await analysisRepository.update(
           { id: analysis.id },
-          { status: PRECATUR_JURIDICO_ANALYSIS_STATUS.APPROVED },
+          { status: PRECATUR_JURIDICO_ANALYSIS_STATUS.PRE_ANALYSIS_DONE },
         );
       }
 
       const dealId = direito.negociacaoId ?? analysis?.negociacaoId ?? null;
 
-      if (!isDefined(dealId)) {
+      // Um aviso só: análise ligada ao negócio e finalizada aqui → o aviso de
+      // "pré-análise finalizada" do jurídico já conta que virou precatório
+      if (
+        !isDefined(dealId) ||
+        (finishesPreAnalysis && isDefined(analysis?.negociacaoId))
+      ) {
         return;
       }
 
@@ -182,7 +189,7 @@ export class PrecaturDireitoCreditorioService {
         mentionedMembers: await this.findMembers(workspaceId, [
           deal.responsavelComercialId,
         ]),
-        text: `o direito creditório "${direito.name ?? deal.name ?? ''}" virou precatório${isDefined(formattedValue) ? ` com valor atualizado de ${formattedValue}` : ''}. A análise jurídica foi aprovada e o negócio está liberado para a proposta.`,
+        text: `o direito creditório "${direito.name ?? deal.name ?? ''}" virou precatório${isDefined(formattedValue) ? ` com valor atualizado de ${formattedValue}` : ''}.${finishesPreAnalysis ? ' A pré-análise foi retomada e finalizada.' : ''}`,
       });
     });
   }

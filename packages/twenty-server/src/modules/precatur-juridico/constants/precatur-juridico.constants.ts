@@ -1,20 +1,49 @@
 // Funil comercial: ao entrar na etapa "Jurídico" o negócio é espelhado para
-// a Análise Jurídica e só avança depois da decisão do jurídico.
+// a Análise Jurídica. Duas travas (nov/2026):
+//  1. sair do Jurídico para a proposta exige a pré-análise finalizada (ou uma
+//     decisão final);
+//  2. ir para "Fechado" exige a análise aprovada (Due e Análise definitiva
+//     acontecem depois que a proposta é aceita).
 export const PRECATUR_JURIDICO_DEAL_OBJECT_NAME = 'negociacao';
 export const PRECATUR_JURIDICO_DEAL_STAGE_FIELD_NAME = 'status';
 // Valor herdado da opção "- {{Jurídico}} no pipeline." (só o rótulo foi
 // trocado, para não quebrar as regras de etapa já gravadas com ele)
 export const PRECATUR_JURIDICO_DEAL_STAGE_VALUE = 'JURIDICO_NO_PIPELINE';
 export const PRECATUR_JURIDICO_DEAL_REJECTED_STAGE_VALUE = 'PERDIDO';
+export const PRECATUR_JURIDICO_DEAL_CLOSED_STAGE_VALUE = 'FECHADO';
 
 export const PRECATUR_JURIDICO_ANALYSIS_OBJECT_NAME = 'analiseJuridica';
 
 export const PRECATUR_JURIDICO_ANALYSIS_STATUS = {
   PENDING: 'PRE_ANALISE_AUTOMATICA',
+  // Crédito ainda sem precatório: a pré-análise espera ele virar precatório
+  CREDIT_RIGHT: 'DIREITO_CREDITORIO',
+  // Pré-análise concluída: devolve o negócio ao comercial, com valor
+  // atualizado e deságio, para o closer fazer a proposta
+  PRE_ANALYSIS_DONE: 'PRE_ANALISE_FINALIZADA',
+  // Proposta aceita: o jurídico começa a Due
+  DUE: 'DUE',
+  FINAL_ANALYSIS: 'ANALISE_DEFINITIVA',
   APPROVED: 'APROVADO',
   APPROVED_WITH_CAVEATS: 'COM_RESSALVAS',
   REJECTED: 'REPROVADO',
 } as const;
+
+// O comercial marca "Aceite" na negociação quando o cedente aceita a proposta
+export const PRECATUR_JURIDICO_DEAL_ACCEPTANCE_FIELD_NAME = 'aceite';
+export const PRECATUR_JURIDICO_ANALYSIS_STAGE_FIELD_NAME = 'status';
+// Status da análise em que o aceite ainda não pode ser marcado: sem a
+// pré-análise finalizada a Due não começaria (e o aceite não seria
+// reaproveitado depois). Análise reprovada também bloqueia (sem proposta).
+export const PRECATUR_JURIDICO_ACCEPTANCE_PRE_ANALYSIS_STATUSES: readonly string[] =
+  [
+    PRECATUR_JURIDICO_ANALYSIS_STATUS.PENDING,
+    PRECATUR_JURIDICO_ANALYSIS_STATUS.CREDIT_RIGHT,
+  ];
+// Documentos exigidos para marcar o aceite quando a regra da Due estiver vazia
+export const PRECATUR_JURIDICO_ACCEPTANCE_FALLBACK_DOCUMENT_ITEMS = [
+  'documento:DOCUMENTO_PESSOAL',
+] as const;
 
 // Campos criados por precatur-build/criar-espelho-juridico.mjs
 export const PRECATUR_JURIDICO_DEAL_DECISION_FIELD_NAME = 'decisaoJuridica';
@@ -22,6 +51,7 @@ export const PRECATUR_JURIDICO_ANALYSIS_DEAL_FIELD_NAME = 'negociacao';
 
 export const PRECATUR_JURIDICO_DECISION = {
   WAITING: 'AGUARDANDO',
+  PRE_ANALYSIS_DONE: 'PRE_ANALISE_FINALIZADA',
   APPROVED: 'APROVADO',
   APPROVED_WITH_CAVEATS: 'COM_RESSALVAS',
   REJECTED: 'REPROVADO',
@@ -36,6 +66,8 @@ export const PRECATUR_JURIDICO_PAYMENT_OBJECT_NAME = 'pagamento';
 export const PRECATUR_JURIDICO_PAYMENT_TO_ASSIGNOR_TYPE =
   'PAGAMENTO_AO_CEDENTE';
 export const PRECATUR_JURIDICO_PAYMENT_PAID_STATUSES = ['PAGO', 'CONCILIADO'];
+// Pagamento criado pela negociação começa como previsto
+export const PRECATUR_JURIDICO_PAYMENT_DEFAULT_STATUS = 'PREVISTO';
 
 export const PRECATUR_JURIDICO_POST_PURCHASE_OBJECT_NAME =
   'acompanhamentoPosCompra';

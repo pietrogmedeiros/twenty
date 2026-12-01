@@ -32,13 +32,37 @@ type PrecaturJuridicoAnalysisOwner = {
 
 @Injectable()
 export class PrecaturJuridicoPostPurchaseService {
+  // Aberturas do mesmo pagamento em fila: o evento de criação e o de
+  // atualização (gerado pelo preenchimento automático) rodam ao mesmo tempo e,
+  // sem isso, os dois achariam "nenhum acompanhamento" e criariam dois.
+  private readonly openingByPayment = new Map<string, Promise<void>>();
+
   constructor(
     private readonly globalWorkspaceOrmManager: GlobalWorkspaceOrmManager,
   ) {}
 
   // Um acompanhamento por pagamento ao cedente: ligado ao Precatório, ao
-  // negócio (quando o precatório tem um só) e ao advogado da última análise.
+  // negócio (o do pagamento ou, sem ele, o único do precatório) e ao advogado
+  // da última análise.
   async openForPaidPayment(workspaceId: string, paymentId: string) {
+    const key = `${workspaceId}:${paymentId}`;
+    const previous = this.openingByPayment.get(key) ?? Promise.resolve();
+    const current = previous
+      .catch(() => undefined)
+      .then(() => this.openForPaidPaymentNow(workspaceId, paymentId));
+
+    this.openingByPayment.set(key, current);
+
+    try {
+      await current;
+    } finally {
+      if (this.openingByPayment.get(key) === current) {
+        this.openingByPayment.delete(key);
+      }
+    }
+  }
+
+  private async openForPaidPaymentNow(workspaceId: string, paymentId: string) {
     await this.globalWorkspaceOrmManager.executeInWorkspaceContext(async () => {
       const paymentRepository =
         await this.getRepository<PrecaturJuridicoPayment>(
@@ -67,11 +91,12 @@ export class PrecaturJuridicoPostPurchaseService {
         return;
       }
 
-      const { precatorio, dealId, responsibleId } = isDefined(
-        payment.precatorioId,
-      )
+      const context = isDefined(payment.precatorioId)
         ? await this.getPrecatorioContext(workspaceId, payment.precatorioId)
         : { precatorio: null, dealId: null, responsibleId: null };
+      const { precatorio, responsibleId } = context;
+      // Pagamento criado pela negociação já diz qual negócio foi pago
+      const dealId = payment.negociacaoId ?? context.dealId;
 
       await postPurchaseRepository.save({
         ...buildPrecaturJuridicoSystemActor(),

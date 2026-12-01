@@ -84,6 +84,35 @@ describe('PrecaturJuridicoPostPurchaseService', () => {
     expect(repositories.acompanhamentoPosCompra.save).not.toHaveBeenCalled();
   });
 
+  it('should create a single follow-up when two events open it at the same time', async () => {
+    const { service, repositories } = setup();
+    const saved: unknown[] = [];
+
+    // Banco simulado: a busca enxerga o que já foi salvo
+    repositories.acompanhamentoPosCompra.findOne.mockImplementation(() =>
+      Promise.resolve(saved.length > 0 ? { id: 'existing-id' } : null),
+    );
+    // Gravação demorada (várias voltas do event loop, sem temporizador): sem a
+    // fila, a segunda abertura consultaria antes de a primeira gravar
+    repositories.acompanhamentoPosCompra.save.mockImplementation(
+      async (record: unknown) => {
+        for (let turn = 0; turn < 20; turn++) {
+          await Promise.resolve();
+        }
+        saved.push(record);
+
+        return record;
+      },
+    );
+
+    await Promise.all([
+      service.openForPaidPayment(WORKSPACE_ID, PAID_PAYMENT.id),
+      service.openForPaidPayment(WORKSPACE_ID, PAID_PAYMENT.id),
+    ]);
+
+    expect(saved).toHaveLength(1);
+  });
+
   it('should leave the deal empty when the precatório has several creditors', async () => {
     const { service, repositories } = setup({
       deals: [{ id: 'deal-a' }, { id: 'deal-b' }],
@@ -93,6 +122,19 @@ describe('PrecaturJuridicoPostPurchaseService', () => {
 
     expect(repositories.acompanhamentoPosCompra.save).toHaveBeenCalledWith(
       expect.objectContaining({ negociacaoId: null }),
+    );
+  });
+
+  it('should use the deal the payment was created from, even with several creditors', async () => {
+    const { service, repositories } = setup({
+      payment: { ...PAID_PAYMENT, negociacaoId: 'deal-b' },
+      deals: [{ id: 'deal-a' }, { id: 'deal-b' }],
+    });
+
+    await service.openForPaidPayment(WORKSPACE_ID, PAID_PAYMENT.id);
+
+    expect(repositories.acompanhamentoPosCompra.save).toHaveBeenCalledWith(
+      expect.objectContaining({ negociacaoId: 'deal-b' }),
     );
   });
 

@@ -1,0 +1,129 @@
+import { type GlobalWorkspaceOrmManager } from 'src/engine/twenty-orm/global-workspace-datasource/global-workspace-orm.manager';
+import { PrecaturJuridicoPaymentService } from 'src/modules/precatur-juridico/services/precatur-juridico-payment.service';
+import {
+  type PrecaturJuridicoDeal,
+  type PrecaturJuridicoPayment,
+} from 'src/modules/precatur-juridico/types/precatur-juridico.types';
+
+const WORKSPACE_ID = 'workspace-id';
+
+const NEW_PAYMENT: PrecaturJuridicoPayment = {
+  id: 'payment-id',
+  name: 'Pagamento Maria',
+  tipo: null,
+  status: null,
+  precatorioId: null,
+  negociacaoId: 'deal-id',
+  valor: { amountMicros: null, currencyCode: 'BRL' },
+  dadosBancariosCedente: null,
+};
+
+const DEAL: PrecaturJuridicoDeal = {
+  id: 'deal-id',
+  name: 'Maria Exemplo',
+  status: 'FECHADO',
+  precatorioId: 'precatorio-id',
+  decisaoJuridica: 'APROVADO',
+  valorAquisicaoReal: { amountMicros: 58_000_000_000, currencyCode: 'BRL' },
+  valorOfertado: { amountMicros: 60_000_000_000, currencyCode: 'BRL' },
+  dadosBancarios: 'Banco 001, ag. 1234, cc 5678-9',
+};
+
+const setup = ({
+  payment = NEW_PAYMENT,
+  deal = DEAL,
+}: {
+  payment?: PrecaturJuridicoPayment | null;
+  deal?: PrecaturJuridicoDeal | null;
+} = {}) => {
+  const repositories = {
+    pagamento: {
+      findOne: jest.fn().mockResolvedValue(payment),
+      update: jest.fn().mockResolvedValue(undefined),
+    },
+    negociacao: { findOne: jest.fn().mockResolvedValue(deal) },
+  };
+
+  const globalWorkspaceOrmManager = {
+    executeInWorkspaceContext: jest.fn((callback: () => unknown) => callback()),
+    getRepository: jest.fn(
+      (_workspaceId: string, objectName: keyof typeof repositories) =>
+        Promise.resolve(repositories[objectName]),
+    ),
+  } as unknown as GlobalWorkspaceOrmManager;
+
+  return {
+    service: new PrecaturJuridicoPaymentService(globalWorkspaceOrmManager),
+    repositories,
+  };
+};
+
+describe('PrecaturJuridicoPaymentService', () => {
+  it('should fill the empty fields of a payment created from the deal', async () => {
+    const { service, repositories } = setup();
+
+    await expect(
+      service.fillFromDeal(WORKSPACE_ID, NEW_PAYMENT.id),
+    ).resolves.toBe(true);
+
+    expect(repositories.pagamento.update).toHaveBeenCalledWith(
+      { id: 'payment-id' },
+      {
+        precatorioId: 'precatorio-id',
+        tipo: 'PAGAMENTO_AO_CEDENTE',
+        status: 'PREVISTO',
+        valor: { amountMicros: 58_000_000_000, currencyCode: 'BRL' },
+        dadosBancariosCedente: 'Banco 001, ag. 1234, cc 5678-9',
+      },
+    );
+  });
+
+  it('should fall back to the offered value and name the payment when empty', async () => {
+    const { service, repositories } = setup({
+      payment: { ...NEW_PAYMENT, name: '' },
+      deal: { ...DEAL, valorAquisicaoReal: null },
+    });
+
+    await service.fillFromDeal(WORKSPACE_ID, NEW_PAYMENT.id);
+
+    expect(repositories.pagamento.update).toHaveBeenCalledWith(
+      { id: 'payment-id' },
+      expect.objectContaining({
+        valor: { amountMicros: 60_000_000_000, currencyCode: 'BRL' },
+        name: 'Pagamento ao cedente — Maria Exemplo',
+      }),
+    );
+  });
+
+  it('should never overwrite what the user already typed', async () => {
+    const { service, repositories } = setup({
+      payment: {
+        ...NEW_PAYMENT,
+        tipo: 'RECEBIMENTO_DO_ENTE',
+        status: 'PAGO',
+        precatorioId: 'other-precatorio',
+        valor: { amountMicros: 1_000_000, currencyCode: 'BRL' },
+        dadosBancariosCedente: 'PIX 123',
+      },
+    });
+
+    await expect(
+      service.fillFromDeal(WORKSPACE_ID, NEW_PAYMENT.id),
+    ).resolves.toBe(false);
+
+    expect(repositories.pagamento.update).not.toHaveBeenCalled();
+  });
+
+  it('should do nothing for a payment without deal', async () => {
+    const { service, repositories } = setup({
+      payment: { ...NEW_PAYMENT, negociacaoId: null },
+    });
+
+    await expect(
+      service.fillFromDeal(WORKSPACE_ID, NEW_PAYMENT.id),
+    ).resolves.toBe(false);
+
+    expect(repositories.negociacao.findOne).not.toHaveBeenCalled();
+    expect(repositories.pagamento.update).not.toHaveBeenCalled();
+  });
+});
