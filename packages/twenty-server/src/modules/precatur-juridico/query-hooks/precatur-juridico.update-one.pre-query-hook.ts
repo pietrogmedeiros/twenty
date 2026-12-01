@@ -7,10 +7,12 @@ import { WorkspaceQueryHook } from 'src/engine/api/graphql/workspace-query-runne
 import { type WorkspaceAuthContext } from 'src/engine/core-modules/auth/types/workspace-auth-context.type';
 import { PrecaturJuridicoAcceptanceGateService } from 'src/modules/precatur-juridico/services/precatur-juridico-acceptance-gate.service';
 import { PrecaturJuridicoGateService } from 'src/modules/precatur-juridico/services/precatur-juridico-gate.service';
+import { PrecaturMigrationModeService } from 'src/modules/precatur-migration-mode/services/precatur-migration-mode.service';
 
 @WorkspaceQueryHook(`negociacao.updateOne`)
 export class PrecaturJuridicoUpdateOnePreQueryHook implements WorkspacePreQueryHookInstance {
   constructor(
+    private readonly precaturMigrationModeService: PrecaturMigrationModeService,
     private readonly precaturJuridicoGateService: PrecaturJuridicoGateService,
     private readonly precaturJuridicoAcceptanceGateService: PrecaturJuridicoAcceptanceGateService,
   ) {}
@@ -20,7 +22,13 @@ export class PrecaturJuridicoUpdateOnePreQueryHook implements WorkspacePreQueryH
     _objectName: string,
     payload: UpdateOneResolverArgs,
   ): Promise<UpdateOneResolverArgs> {
-    if (isDefined(payload.data)) {
+    // Modo migração: o script do Bitrix grava registros já na etapa final
+    if (
+      isDefined(payload.data) &&
+      !(await this.precaturMigrationModeService.isActive(
+        authContext.workspace.id,
+      ))
+    ) {
       await this.precaturJuridicoGateService.validateStageChange({
         authContext,
         recordIds: [payload.id],

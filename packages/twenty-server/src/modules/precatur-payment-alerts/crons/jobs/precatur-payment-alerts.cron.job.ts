@@ -11,12 +11,14 @@ import { MessageQueue } from 'src/engine/core-modules/message-queue/message-queu
 import { WorkspaceEntity } from 'src/engine/core-modules/workspace/workspace.entity';
 import { PRECATUR_PAYMENT_ALERT_CRON_PATTERN } from 'src/modules/precatur-payment-alerts/constants/precatur-payment-alerts.constants';
 import { PrecaturPaymentAlertsService } from 'src/modules/precatur-payment-alerts/services/precatur-payment-alerts.service';
+import { PrecaturMigrationModeService } from 'src/modules/precatur-migration-mode/services/precatur-migration-mode.service';
 
 @Processor(MessageQueue.cronQueue)
 export class PrecaturPaymentAlertsCronJob {
   private readonly logger = new Logger(PrecaturPaymentAlertsCronJob.name);
 
   constructor(
+    private readonly precaturMigrationModeService: PrecaturMigrationModeService,
     @InjectRepository(WorkspaceEntity)
     private readonly workspaceRepository: Repository<WorkspaceEntity>,
     private readonly precaturPaymentAlertsService: PrecaturPaymentAlertsService,
@@ -34,6 +36,11 @@ export class PrecaturPaymentAlertsCronJob {
     });
 
     for (const workspace of activeWorkspaces) {
+      // Modo migração: não cobra nem avisa enquanto o Bitrix é migrado
+      if (await this.precaturMigrationModeService.isActive(workspace.id)) {
+        continue;
+      }
+
       try {
         await this.precaturPaymentAlertsService.processPaymentAlerts(
           workspace.id,

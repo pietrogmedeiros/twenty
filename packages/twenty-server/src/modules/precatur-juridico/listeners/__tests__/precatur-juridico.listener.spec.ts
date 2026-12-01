@@ -1,3 +1,4 @@
+import { type PrecaturMigrationModeService } from 'src/modules/precatur-migration-mode/services/precatur-migration-mode.service';
 import { PrecaturJuridicoListener } from 'src/modules/precatur-juridico/listeners/precatur-juridico.listener';
 import { type PrecaturJuridicoPaymentService } from 'src/modules/precatur-juridico/services/precatur-juridico-payment.service';
 import { type PrecaturJuridicoPostPurchaseService } from 'src/modules/precatur-juridico/services/precatur-juridico-post-purchase.service';
@@ -18,7 +19,13 @@ const buildPayment = (
   ...overrides,
 });
 
-const setup = ({ filled = false }: { filled?: boolean } = {}) => {
+const setup = ({
+  filled = false,
+  isMigrationModeActive = false,
+}: { filled?: boolean; isMigrationModeActive?: boolean } = {}) => {
+  const precaturMigrationModeService = {
+    isActive: jest.fn().mockResolvedValue(isMigrationModeActive),
+  };
   const paymentService = {
     fillFromDeal: jest.fn().mockResolvedValue(filled),
   };
@@ -26,6 +33,7 @@ const setup = ({ filled = false }: { filled?: boolean } = {}) => {
     openForPaidPayment: jest.fn().mockResolvedValue(undefined),
   };
   const listener = new PrecaturJuridicoListener(
+    precaturMigrationModeService as unknown as PrecaturMigrationModeService,
     {} as PrecaturJuridicoService,
     postPurchaseService as unknown as PrecaturJuridicoPostPurchaseService,
     paymentService as unknown as PrecaturJuridicoPaymentService,
@@ -76,6 +84,19 @@ describe('PrecaturJuridicoListener (pagamento)', () => {
       WORKSPACE_ID,
       'payment-id',
     );
+  });
+
+  it('should neither fill nor open the post-purchase while migration mode is on', async () => {
+    const { listener, paymentService, postPurchaseService } = setup({
+      isMigrationModeActive: true,
+    });
+
+    await listener.handlePaymentCreatedEvent(
+      created(buildPayment({ ...PAID, negociacaoId: 'deal-id' })),
+    );
+
+    expect(paymentService.fillFromDeal).not.toHaveBeenCalled();
+    expect(postPurchaseService.openForPaidPayment).not.toHaveBeenCalled();
   });
 
   it('should let the post-purchase service decide after the fill completed the type', async () => {

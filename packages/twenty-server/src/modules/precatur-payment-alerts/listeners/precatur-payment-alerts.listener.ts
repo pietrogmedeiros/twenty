@@ -12,6 +12,7 @@ import {
   PRECATUR_PAYMENT_ALERT_FIELDS,
   PRECATUR_PAYMENT_ALERT_OBJECT_NAME,
 } from 'src/modules/precatur-payment-alerts/constants/precatur-payment-alerts.constants';
+import { PrecaturMigrationModeService } from 'src/modules/precatur-migration-mode/services/precatur-migration-mode.service';
 
 type PostPurchaseRecord = Record<string, unknown> & { id: string };
 
@@ -21,6 +22,7 @@ export class PrecaturPaymentAlertsListener {
   private readonly logger = new Logger(PrecaturPaymentAlertsListener.name);
 
   constructor(
+    private readonly precaturMigrationModeService: PrecaturMigrationModeService,
     private readonly globalWorkspaceOrmManager: GlobalWorkspaceOrmManager,
   ) {}
 
@@ -31,6 +33,11 @@ export class PrecaturPaymentAlertsListener {
   async handleUpdatedEvent(
     payload: WorkspaceEventBatch<ObjectRecordUpdateEvent<PostPurchaseRecord>>,
   ) {
+    // Modo migração: o script do Bitrix grava registros já na etapa final
+    if (await this.precaturMigrationModeService.isActive(payload.workspaceId)) {
+      return;
+    }
+
     const dateFieldName = PRECATUR_PAYMENT_ALERT_FIELDS.expectedPaymentDate;
     const recordIds = payload.events
       .filter(

@@ -11,6 +11,7 @@ import { PrecaturJuridicoPaymentService } from 'src/modules/precatur-juridico/se
 import { PrecaturJuridicoPostPurchaseService } from 'src/modules/precatur-juridico/services/precatur-juridico-post-purchase.service';
 import { PrecaturJuridicoGateService } from 'src/modules/precatur-juridico/services/precatur-juridico-gate.service';
 import { PrecaturJuridicoService } from 'src/modules/precatur-juridico/services/precatur-juridico.service';
+import { PrecaturMigrationModeModule } from 'src/modules/precatur-migration-mode/precatur-migration-mode.module';
 
 // Precatur: etapa "Jurídico" da Negociação espelhada na Análise Jurídica,
 // com o negócio travado até a pré-análise ser finalizada (proposta) e até a
@@ -18,6 +19,7 @@ import { PrecaturJuridicoService } from 'src/modules/precatur-juridico/services/
 // Acompanhamento Pós-Compra.
 @Module({
   imports: [
+    PrecaturMigrationModeModule,
     WorkspaceManyOrAllFlatEntityMapsCacheModule,
     PrecaturChatModule,
     PrecaturDocumentsModule,

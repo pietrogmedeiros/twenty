@@ -8,10 +8,12 @@ import { PrecaturDocumentReminderCronJob } from 'src/modules/precatur-document-r
 import { PrecaturDocumentReminderListener } from 'src/modules/precatur-document-reminders/listeners/precatur-document-reminder.listener';
 import { PrecaturDocumentReminderService } from 'src/modules/precatur-document-reminders/services/precatur-document-reminder.service';
 import { PrecaturDocumentsModule } from 'src/modules/precatur-documents/precatur-documents.module';
+import { PrecaturMigrationModeModule } from 'src/modules/precatur-migration-mode/precatur-migration-mode.module';
 
 // Precatur: cobrança diária dos documentos da Due no bate-papo do negócio
 @Module({
   imports: [
+    PrecaturMigrationModeModule,
     TypeOrmModule.forFeature([WorkspaceEntity]),
     PrecaturChatModule,
     PrecaturDocumentsModule,

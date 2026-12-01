@@ -16,6 +16,7 @@ import {
 } from 'src/modules/precatur-follow-up/constants/precatur-follow-up.constants';
 import { PrecaturFollowUpService } from 'src/modules/precatur-follow-up/services/precatur-follow-up.service';
 import { type PrecaturFollowUpDeal } from 'src/modules/precatur-follow-up/types/precatur-follow-up-deal.type';
+import { PrecaturMigrationModeService } from 'src/modules/precatur-migration-mode/services/precatur-migration-mode.service';
 
 // Começa a sequência quando o negócio entra em "Em negociação" (inclusive já
 // criado nessa etapa) e para quando sai dela.
@@ -24,6 +25,7 @@ export class PrecaturFollowUpStageListener {
   private readonly logger = new Logger(PrecaturFollowUpStageListener.name);
 
   constructor(
+    private readonly precaturMigrationModeService: PrecaturMigrationModeService,
     private readonly precaturFollowUpService: PrecaturFollowUpService,
   ) {}
 
@@ -34,6 +36,11 @@ export class PrecaturFollowUpStageListener {
   async handleCreatedEvent(
     payload: WorkspaceEventBatch<ObjectRecordCreateEvent<PrecaturFollowUpDeal>>,
   ) {
+    // Modo migração: o script do Bitrix grava registros já na etapa final
+    if (await this.precaturMigrationModeService.isActive(payload.workspaceId)) {
+      return;
+    }
+
     for (const event of payload.events) {
       const deal = event.properties.after;
 
@@ -55,6 +62,11 @@ export class PrecaturFollowUpStageListener {
   async handleUpdatedEvent(
     payload: WorkspaceEventBatch<ObjectRecordUpdateEvent<PrecaturFollowUpDeal>>,
   ) {
+    // Modo migração: o script do Bitrix grava registros já na etapa final
+    if (await this.precaturMigrationModeService.isActive(payload.workspaceId)) {
+      return;
+    }
+
     for (const event of payload.events) {
       if (
         !isDefined(event.properties.diff?.[PRECATUR_FOLLOW_UP_STAGE_FIELD_NAME])

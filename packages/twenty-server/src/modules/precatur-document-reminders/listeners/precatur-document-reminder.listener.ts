@@ -11,6 +11,7 @@ import { DatabaseEventAction } from 'src/engine/api/graphql/graphql-query-runner
 import { type WorkspaceEventBatch } from 'src/engine/workspace-event-emitter/types/workspace-event-batch.type';
 import { PRECATUR_DOCUMENT_REMINDER } from 'src/modules/precatur-document-reminders/constants/precatur-document-reminder.constants';
 import { PrecaturDocumentReminderService } from 'src/modules/precatur-document-reminders/services/precatur-document-reminder.service';
+import { PrecaturMigrationModeService } from 'src/modules/precatur-migration-mode/services/precatur-migration-mode.service';
 
 type AnalysisRecord = Record<string, unknown> & { id: string };
 
@@ -23,6 +24,7 @@ export class PrecaturDocumentReminderListener {
   private readonly logger = new Logger(PrecaturDocumentReminderListener.name);
 
   constructor(
+    private readonly precaturMigrationModeService: PrecaturMigrationModeService,
     private readonly precaturDocumentReminderService: PrecaturDocumentReminderService,
   ) {}
 
@@ -30,6 +32,11 @@ export class PrecaturDocumentReminderListener {
   async handleCreatedEvent(
     payload: WorkspaceEventBatch<ObjectRecordCreateEvent<AnalysisRecord>>,
   ) {
+    // Modo migração: o script do Bitrix grava registros já na etapa final
+    if (await this.precaturMigrationModeService.isActive(payload.workspaceId)) {
+      return;
+    }
+
     await this.start(
       payload.workspaceId,
       payload.events
@@ -43,6 +50,11 @@ export class PrecaturDocumentReminderListener {
   async handleUpdatedEvent(
     payload: WorkspaceEventBatch<ObjectRecordUpdateEvent<AnalysisRecord>>,
   ) {
+    // Modo migração: o script do Bitrix grava registros já na etapa final
+    if (await this.precaturMigrationModeService.isActive(payload.workspaceId)) {
+      return;
+    }
+
     await this.start(
       payload.workspaceId,
       payload.events

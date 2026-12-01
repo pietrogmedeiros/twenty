@@ -6,11 +6,15 @@ import { PrecaturPaymentAlertsCronCommand } from 'src/modules/precatur-payment-a
 import { PrecaturPaymentAlertsCronJob } from 'src/modules/precatur-payment-alerts/crons/jobs/precatur-payment-alerts.cron.job';
 import { PrecaturPaymentAlertsListener } from 'src/modules/precatur-payment-alerts/listeners/precatur-payment-alerts.listener';
 import { PrecaturPaymentAlertsService } from 'src/modules/precatur-payment-alerts/services/precatur-payment-alerts.service';
+import { PrecaturMigrationModeModule } from 'src/modules/precatur-migration-mode/precatur-migration-mode.module';
 
 // Precatur: tarefas na Agenda 6, 3 e 1 mês antes da previsão de pagamento
 // dos Pós-Compra em "Aguardando pagamento"
 @Module({
-  imports: [TypeOrmModule.forFeature([WorkspaceEntity])],
+  imports: [
+    PrecaturMigrationModeModule,
+    TypeOrmModule.forFeature([WorkspaceEntity]),
+  ],
   providers: [
     PrecaturPaymentAlertsService,
     PrecaturPaymentAlertsListener,

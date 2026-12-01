@@ -9,11 +9,13 @@ import { PrecaturFollowUpCronJob } from 'src/modules/precatur-follow-up/crons/jo
 import { PrecaturFollowUpStageListener } from 'src/modules/precatur-follow-up/listeners/precatur-follow-up-stage.listener';
 import { PrecaturChatwootService } from 'src/modules/precatur-follow-up/services/precatur-chatwoot.service';
 import { PrecaturFollowUpService } from 'src/modules/precatur-follow-up/services/precatur-follow-up.service';
+import { PrecaturMigrationModeModule } from 'src/modules/precatur-migration-mode/precatur-migration-mode.module';
 
 // Precatur: follow-up automático por WhatsApp (Chatwoot, API oficial) dos
 // negócios em "Em negociação" — dias 1, 3 e 7, para quando o cliente responde.
 @Module({
   imports: [
+    PrecaturMigrationModeModule,
     SecureHttpClientModule,
     TypeOrmModule.forFeature([WorkspaceEntity]),
   ],

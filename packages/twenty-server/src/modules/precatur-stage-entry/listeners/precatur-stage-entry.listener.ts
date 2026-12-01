@@ -11,6 +11,7 @@ import { DatabaseEventAction } from 'src/engine/api/graphql/graphql-query-runner
 import { type WorkspaceEventBatch } from 'src/engine/workspace-event-emitter/types/workspace-event-batch.type';
 import { PRECATUR_STAGE_ENTRY_STAGE_FIELD_BY_OBJECT } from 'src/modules/precatur-stage-entry/constants/precatur-stage-entry.constants';
 import { PrecaturStageEntryService } from 'src/modules/precatur-stage-entry/services/precatur-stage-entry.service';
+import { PrecaturMigrationModeService } from 'src/modules/precatur-migration-mode/services/precatur-migration-mode.service';
 
 type StageRecord = Record<string, unknown> & { id: string };
 
@@ -19,6 +20,7 @@ export class PrecaturStageEntryListener {
   private readonly logger = new Logger(PrecaturStageEntryListener.name);
 
   constructor(
+    private readonly precaturMigrationModeService: PrecaturMigrationModeService,
     private readonly precaturStageEntryService: PrecaturStageEntryService,
   ) {}
 
@@ -26,6 +28,11 @@ export class PrecaturStageEntryListener {
   async handleCreatedEvent(
     payload: WorkspaceEventBatch<ObjectRecordCreateEvent<StageRecord>>,
   ) {
+    // Modo migração: o script do Bitrix grava registros já na etapa final
+    if (await this.precaturMigrationModeService.isActive(payload.workspaceId)) {
+      return;
+    }
+
     const stageFieldName = this.getStageFieldName(payload);
 
     if (!isDefined(stageFieldName)) {
@@ -45,6 +52,11 @@ export class PrecaturStageEntryListener {
   async handleUpdatedEvent(
     payload: WorkspaceEventBatch<ObjectRecordUpdateEvent<StageRecord>>,
   ) {
+    // Modo migração: o script do Bitrix grava registros já na etapa final
+    if (await this.precaturMigrationModeService.isActive(payload.workspaceId)) {
+      return;
+    }
+
     const stageFieldName = this.getStageFieldName(payload);
 
     if (!isDefined(stageFieldName)) {

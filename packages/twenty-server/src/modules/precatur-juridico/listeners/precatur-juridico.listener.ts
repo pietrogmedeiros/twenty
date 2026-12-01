@@ -24,6 +24,7 @@ import {
   type PrecaturJuridicoPayment,
 } from 'src/modules/precatur-juridico/types/precatur-juridico.types';
 import { isPrecaturJuridicoPaidToAssignor } from 'src/modules/precatur-juridico/utils/is-precatur-juridico-paid-to-assignor.util';
+import { PrecaturMigrationModeService } from 'src/modules/precatur-migration-mode/services/precatur-migration-mode.service';
 
 // Negócio entrou em "Jurídico" → espelha na Análise Jurídica.
 // Status da análise mudou → devolve a decisão para o negócio.
@@ -34,6 +35,7 @@ export class PrecaturJuridicoListener {
   private readonly logger = new Logger(PrecaturJuridicoListener.name);
 
   constructor(
+    private readonly precaturMigrationModeService: PrecaturMigrationModeService,
     private readonly precaturJuridicoService: PrecaturJuridicoService,
     private readonly precaturJuridicoPostPurchaseService: PrecaturJuridicoPostPurchaseService,
     private readonly precaturJuridicoPaymentService: PrecaturJuridicoPaymentService,
@@ -46,6 +48,11 @@ export class PrecaturJuridicoListener {
   async handleDealCreatedEvent(
     payload: WorkspaceEventBatch<ObjectRecordCreateEvent<PrecaturJuridicoDeal>>,
   ) {
+    // Modo migração: o script do Bitrix grava registros já na etapa final
+    if (await this.precaturMigrationModeService.isActive(payload.workspaceId)) {
+      return;
+    }
+
     for (const event of payload.events) {
       const deal = event.properties.after;
 
@@ -67,6 +74,11 @@ export class PrecaturJuridicoListener {
   async handleDealUpdatedEvent(
     payload: WorkspaceEventBatch<ObjectRecordUpdateEvent<PrecaturJuridicoDeal>>,
   ) {
+    // Modo migração: o script do Bitrix grava registros já na etapa final
+    if (await this.precaturMigrationModeService.isActive(payload.workspaceId)) {
+      return;
+    }
+
     for (const event of payload.events) {
       const { before, after } = event.properties;
 
@@ -110,6 +122,11 @@ export class PrecaturJuridicoListener {
       ObjectRecordUpdateEvent<PrecaturJuridicoAnalysis>
     >,
   ) {
+    // Modo migração: o script do Bitrix grava registros já na etapa final
+    if (await this.precaturMigrationModeService.isActive(payload.workspaceId)) {
+      return;
+    }
+
     for (const event of payload.events) {
       const { before, after } = event.properties;
 
@@ -161,6 +178,11 @@ export class PrecaturJuridicoListener {
       ObjectRecordCreateEvent<PrecaturJuridicoPayment>
     >,
   ) {
+    // Modo migração: o script do Bitrix grava registros já na etapa final
+    if (await this.precaturMigrationModeService.isActive(payload.workspaceId)) {
+      return;
+    }
+
     for (const event of payload.events) {
       const payment = event.properties.after;
 
@@ -195,6 +217,11 @@ export class PrecaturJuridicoListener {
       ObjectRecordUpdateEvent<PrecaturJuridicoPayment>
     >,
   ) {
+    // Modo migração: o script do Bitrix grava registros já na etapa final
+    if (await this.precaturMigrationModeService.isActive(payload.workspaceId)) {
+      return;
+    }
+
     for (const event of payload.events) {
       const { before, after } = event.properties;
       // O diff do evento guarda relações pelo nome do campo ("negociacao"),

@@ -16,7 +16,7 @@ import sys
 from urllib.parse import urlparse
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
-MODOS_LEITURA = {"plano"}
+MODOS_LEITURA = {"plano", "status"}
 HOSTS = {
     "hml": ".twenty-hml.ti-preactur.space",
     "prd": "crm.precatur.pro",

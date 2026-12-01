@@ -15,10 +15,12 @@ import {
   type PrecaturChatMentionNotificationJobData,
   type PrecaturChatMessageRecord,
 } from 'src/modules/precatur-chat/jobs/precatur-chat-mention-notification.job';
+import { PrecaturMigrationModeService } from 'src/modules/precatur-migration-mode/services/precatur-migration-mode.service';
 
 @Injectable()
 export class PrecaturChatMessageListener {
   constructor(
+    private readonly precaturMigrationModeService: PrecaturMigrationModeService,
     @InjectMessageQueue(MessageQueue.emailQueue)
     private readonly messageQueueService: MessageQueueService,
   ) {}
@@ -32,6 +34,11 @@ export class PrecaturChatMessageListener {
       ObjectRecordCreateEvent<PrecaturChatMessageRecord>
     >,
   ) {
+    // Modo migração: o script do Bitrix grava registros já na etapa final
+    if (await this.precaturMigrationModeService.isActive(payload.workspaceId)) {
+      return;
+    }
+
     for (const event of payload.events) {
       const message = event.properties.after;
       const mentionedWorkspaceMemberIds = Array.isArray(

@@ -9,6 +9,7 @@ import { type WorkspaceEventBatch } from 'src/engine/workspace-event-emitter/typ
 import { PRECATUR_DIREITO_CREDITORIO } from 'src/modules/precatur-direito-creditorio/constants/precatur-direito-creditorio.constants';
 import { PrecaturDireitoCreditorioService } from 'src/modules/precatur-direito-creditorio/services/precatur-direito-creditorio.service';
 import { PRECATUR_JURIDICO_ANALYSIS_OBJECT_NAME } from 'src/modules/precatur-juridico/constants/precatur-juridico.constants';
+import { PrecaturMigrationModeService } from 'src/modules/precatur-migration-mode/services/precatur-migration-mode.service';
 
 type StageRecord = Record<string, unknown> & { id: string };
 
@@ -33,6 +34,7 @@ export class PrecaturDireitoCreditorioListener {
   private readonly logger = new Logger(PrecaturDireitoCreditorioListener.name);
 
   constructor(
+    private readonly precaturMigrationModeService: PrecaturMigrationModeService,
     private readonly precaturDireitoCreditorioService: PrecaturDireitoCreditorioService,
   ) {}
 
@@ -43,6 +45,11 @@ export class PrecaturDireitoCreditorioListener {
   async handleAnalysisUpdatedEvent(
     payload: WorkspaceEventBatch<ObjectRecordUpdateEvent<StageRecord>>,
   ) {
+    // Modo migração: o script do Bitrix grava registros já na etapa final
+    if (await this.precaturMigrationModeService.isActive(payload.workspaceId)) {
+      return;
+    }
+
     for (const analysisId of getRecordIdsEnteringStage(
       payload,
       'status',
@@ -64,6 +71,11 @@ export class PrecaturDireitoCreditorioListener {
   async handleDireitoUpdatedEvent(
     payload: WorkspaceEventBatch<ObjectRecordUpdateEvent<StageRecord>>,
   ) {
+    // Modo migração: o script do Bitrix grava registros já na etapa final
+    if (await this.precaturMigrationModeService.isActive(payload.workspaceId)) {
+      return;
+    }
+
     for (const direitoId of getRecordIdsEnteringStage(
       payload,
       PRECATUR_DIREITO_CREDITORIO.stageFieldName,

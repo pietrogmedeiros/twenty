@@ -8,10 +8,12 @@ import { type WorkspaceAuthContext } from 'src/engine/core-modules/auth/types/wo
 import { PrecaturJuridicoAcceptanceGateService } from 'src/modules/precatur-juridico/services/precatur-juridico-acceptance-gate.service';
 import { PrecaturJuridicoGateService } from 'src/modules/precatur-juridico/services/precatur-juridico-gate.service';
 import { getRecordIdsFromFilter } from 'src/modules/precatur-stage-rules/utils/get-record-ids-from-filter.util';
+import { PrecaturMigrationModeService } from 'src/modules/precatur-migration-mode/services/precatur-migration-mode.service';
 
 @WorkspaceQueryHook(`negociacao.updateMany`)
 export class PrecaturJuridicoUpdateManyPreQueryHook implements WorkspacePreQueryHookInstance {
   constructor(
+    private readonly precaturMigrationModeService: PrecaturMigrationModeService,
     private readonly precaturJuridicoGateService: PrecaturJuridicoGateService,
     private readonly precaturJuridicoAcceptanceGateService: PrecaturJuridicoAcceptanceGateService,
   ) {}
@@ -21,7 +23,13 @@ export class PrecaturJuridicoUpdateManyPreQueryHook implements WorkspacePreQuery
     _objectName: string,
     payload: UpdateManyResolverArgs,
   ): Promise<UpdateManyResolverArgs> {
-    if (isDefined(payload.data)) {
+    // Modo migração: o script do Bitrix grava registros já na etapa final
+    if (
+      isDefined(payload.data) &&
+      !(await this.precaturMigrationModeService.isActive(
+        authContext.workspace.id,
+      ))
+    ) {
       await this.precaturJuridicoGateService.validateStageChange({
         authContext,
         recordIds: getRecordIdsFromFilter(payload.filter),
