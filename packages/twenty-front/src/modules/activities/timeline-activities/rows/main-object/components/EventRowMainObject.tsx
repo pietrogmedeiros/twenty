@@ -1,102 +1,37 @@
 import { type EventRowDynamicComponentProps } from '@/activities/timeline-activities/rows/components/EventRowDynamicComponent.types';
-import { EventRowItem } from '@/activities/timeline-activities/rows/components/EventRowItem';
 import { EventRowMainObjectUpdated } from '@/activities/timeline-activities/rows/main-object/components/EventRowMainObjectUpdated';
 import { styled } from '@linaria/react';
-import { t } from '@lingui/core/macro';
-import { MOBILE_VIEWPORT, themeCssVariables } from 'twenty-ui/theme-constants';
+import { themeCssVariables } from 'twenty-ui/theme-constants';
 
 type EventRowMainObjectProps = EventRowDynamicComponentProps;
 
-const StyledMainContainer = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: ${themeCssVariables.spacing[1]};
-  width: 100%;
+const StyledRecordName = styled.div`
+  color: ${themeCssVariables.font.color.primary};
+  min-width: 0;
+  overflow-wrap: anywhere;
 `;
 
-const StyledRowContainer = styled.div`
-  align-items: center;
-  display: flex;
-  gap: ${themeCssVariables.spacing[1]};
-  justify-content: space-between;
-`;
-
-const StyledItemTitleDate = styled.div`
-  @media (max-width: ${MOBILE_VIEWPORT}px) {
-    display: none;
-  }
-  color: ${themeCssVariables.font.color.tertiary};
-  padding: 0 ${themeCssVariables.spacing[1]};
-`;
-
-const StyledRow = styled.div`
-  align-items: center;
-  display: flex;
-  gap: ${themeCssVariables.spacing[1]};
-  overflow: hidden;
-`;
-
+// Corpo do cartão: criação, exclusão e restauração mostram o nome do registro
+// (o título "Registro criado", a hora e o autor ficam no cabeçalho).
 export const EventRowMainObject = ({
-  authorFullName,
   labelIdentifierValue,
   event,
   mainObjectMetadataItem,
-  createdAt,
 }: EventRowMainObjectProps) => {
   const [, eventAction] = event.name.split('.');
 
   switch (eventAction) {
-    case 'created': {
-      return (
-        <StyledMainContainer>
-          <StyledRowContainer>
-            <StyledRow>
-              <EventRowItem>{labelIdentifierValue}</EventRowItem>
-              <EventRowItem variant="action">{t`was created by`}</EventRowItem>
-              <EventRowItem>{authorFullName}</EventRowItem>
-            </StyledRow>
-            <StyledItemTitleDate>{createdAt}</StyledItemTitleDate>
-          </StyledRowContainer>
-        </StyledMainContainer>
-      );
+    case 'created':
+    case 'deleted':
+    case 'restored': {
+      return <StyledRecordName>{labelIdentifierValue}</StyledRecordName>;
     }
     case 'updated': {
       return (
         <EventRowMainObjectUpdated
-          authorFullName={authorFullName}
-          labelIdentifierValue={labelIdentifierValue}
           event={event}
           mainObjectMetadataItem={mainObjectMetadataItem}
-          createdAt={createdAt}
         />
-      );
-    }
-    case 'deleted': {
-      return (
-        <StyledMainContainer>
-          <StyledRowContainer>
-            <StyledRow>
-              <EventRowItem>{labelIdentifierValue}</EventRowItem>
-              <EventRowItem variant="action">{t`was deleted by`}</EventRowItem>
-              <EventRowItem>{authorFullName}</EventRowItem>
-            </StyledRow>
-            <StyledItemTitleDate>{createdAt}</StyledItemTitleDate>
-          </StyledRowContainer>
-        </StyledMainContainer>
-      );
-    }
-    case 'restored': {
-      return (
-        <StyledMainContainer>
-          <StyledRowContainer>
-            <StyledRow>
-              <EventRowItem>{labelIdentifierValue}</EventRowItem>
-              <EventRowItem variant="action">{t`was restored by`}</EventRowItem>
-              <EventRowItem>{authorFullName}</EventRowItem>
-            </StyledRow>
-            <StyledItemTitleDate>{createdAt}</StyledItemTitleDate>
-          </StyledRowContainer>
-        </StyledMainContainer>
       );
     }
     default:

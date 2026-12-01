@@ -10,10 +10,12 @@ export const StyledEventRowContainer = styled.div`
 `;
 
 export const StyledEventRowContent = styled.div`
-  align-items: center;
+  align-items: baseline;
   display: flex;
+  flex-wrap: wrap;
   gap: ${themeCssVariables.spacing[1]};
-  overflow: hidden;
+  min-width: 0;
+  overflow-wrap: anywhere;
 `;
 
 export const StyledEventRowDate = styled.div`
@@ -27,9 +29,8 @@ export const StyledEventRowDate = styled.div`
 export const StyledEventRowLinkedRecord = styled.span`
   color: ${themeCssVariables.font.color.primary};
   cursor: pointer;
-  overflow: hidden;
+  min-width: 0;
+  overflow-wrap: anywhere;
   text-decoration: underline;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  width: 100%;
+  white-space: normal;
 `;

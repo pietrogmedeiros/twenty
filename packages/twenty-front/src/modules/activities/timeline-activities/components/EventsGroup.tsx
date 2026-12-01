@@ -1,14 +1,13 @@
 import { styled } from '@linaria/react';
 
 import { EventRow } from '@/activities/timeline-activities/components/EventRow';
-import { type EventGroup } from '@/activities/timeline-activities/utils/groupEventsByMonth';
+import { type EventDayGroup } from '@/activities/timeline-activities/utils/groupEventsByDay';
 import { type EnrichedObjectMetadataItem } from '@/object-metadata/types/EnrichedObjectMetadataItem';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
 type EventsGroupProps = {
-  group: EventGroup;
-  month: string;
-  year?: number;
+  group: EventDayGroup;
+  dayLabel: string;
   mainObjectMetadataItem: EnrichedObjectMetadataItem | null;
 };
 
@@ -40,16 +39,25 @@ const StyledActivityGroupBar = styled.div`
   width: 24px;
 `;
 
-const StyledMonthSeperator = styled.div`
+// Separador do dia no estilo do Bitrix: linha com o dia numa pílula no meio
+const StyledDaySeparator = styled.div`
   align-items: center;
   align-self: stretch;
-  color: ${themeCssVariables.font.color.light};
   display: flex;
+  gap: ${themeCssVariables.spacing[3]};
+`;
+
+const StyledDaySeparatorLabel = styled.div`
+  background: ${themeCssVariables.background.tertiary};
+  border-radius: ${themeCssVariables.border.radius.pill};
+  color: ${themeCssVariables.font.color.secondary};
   font-size: ${themeCssVariables.font.size.xs};
   font-weight: ${themeCssVariables.font.weight.semiBold};
-  gap: ${themeCssVariables.spacing[4]};
+  padding: ${themeCssVariables.spacing[1]} ${themeCssVariables.spacing[3]};
+  white-space: nowrap;
 `;
-const StyledMonthSeperatorLine = styled.div`
+
+const StyledDaySeparatorLine = styled.div`
   background: ${themeCssVariables.border.color.light};
   border-radius: ${themeCssVariables.border.radius.pill};
   corner-shape: round;
@@ -59,22 +67,22 @@ const StyledMonthSeperatorLine = styled.div`
 
 export const EventsGroup = ({
   group,
-  month,
-  year,
+  dayLabel,
   mainObjectMetadataItem,
 }: EventsGroupProps) => {
   return (
     <StyledActivityGroup>
-      <StyledMonthSeperator>
-        {month} {year}
-        <StyledMonthSeperatorLine />
-      </StyledMonthSeperator>
+      <StyledDaySeparator>
+        <StyledDaySeparatorLine />
+        <StyledDaySeparatorLabel>{dayLabel}</StyledDaySeparatorLabel>
+        <StyledDaySeparatorLine />
+      </StyledDaySeparator>
       <StyledActivityGroupContainer>
         <StyledActivityGroupBar />
         {group.items.map((event, index) => (
           <EventRow
             mainObjectMetadataItem={mainObjectMetadataItem}
-            key={index}
+            key={event.id ?? index}
             event={event}
             isLastEvent={index === group.items.length - 1}
           />

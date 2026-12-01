@@ -17,9 +17,9 @@ const StyledEventFieldDiffValue = styled.div`
   align-items: center;
   color: ${themeCssVariables.font.color.primary};
   display: flex;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
 `;
 
 export const EventFieldDiffValue = ({

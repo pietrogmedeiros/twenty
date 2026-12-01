@@ -1,14 +1,17 @@
 import { styled } from '@linaria/react';
-import { useId, useMemo } from 'react';
+import { useMemo } from 'react';
 
+import {
+  StyledEventDiffChip,
+  StyledEventDiffEmptyChip,
+} from '@/activities/timeline-activities/rows/main-object/components/EventDiffChip';
 import { isRelationFieldChangeValue } from '@/activities/timeline-activities/utils/relationFieldChangeValue';
 import { useObjectMetadataItem } from '@/object-metadata/hooks/useObjectMetadataItem';
 import { type FieldMetadataItem } from '@/object-metadata/types/FieldMetadataItem';
 import { getObjectRecordIdentifier } from '@/object-metadata/utils/getObjectRecordIdentifier';
 import { useFindManyRecords } from '@/object-record/hooks/useFindManyRecords';
-import { Trans, useLingui } from '@lingui/react/macro';
+import { Trans } from '@lingui/react/macro';
 import { isDefined } from 'twenty-shared/utils';
-import { AppTooltip, TooltipDelay, TooltipPosition } from 'twenty-ui/surfaces';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
 type EventRelationFieldDiffValuesProps = {
@@ -16,15 +19,15 @@ type EventRelationFieldDiffValuesProps = {
   fieldMetadataItem: FieldMetadataItem;
 };
 
-const StyledRelationValue = styled.div`
-  color: ${themeCssVariables.font.color.primary};
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-`;
+// string = nome do registro; null = sem registro ("Vazio"); undefined = carregando.
+type RelationDiffDisplayName = string | null | undefined;
 
-const StyledEmptyValue = styled.div`
-  color: ${themeCssVariables.font.color.tertiary};
+const StyledRelationValue = StyledEventDiffChip;
+
+const StyledEmptyValue = StyledEventDiffEmptyChip;
+
+const StyledArrow = styled.span`
+  color: ${themeCssVariables.font.color.secondary};
 `;
 
 const getRelationRecordId = (value: unknown): string | null => {
@@ -83,7 +86,7 @@ const EventRelationFieldDiffValuesWithFetch = ({
     [records],
   );
 
-  const resolveDisplayName = (value: unknown): string | null => {
+  const resolveDisplayName = (value: unknown): RelationDiffDisplayName => {
     const relationRecordId = getRelationRecordId(value);
 
     if (!isDefined(relationRecordId)) {
@@ -100,8 +103,9 @@ const EventRelationFieldDiffValuesWithFetch = ({
       }).name;
     }
 
+    // Ainda buscando o nome: não é "Vazio" (há um registro), só não chegou.
     if (loading) {
-      return null;
+      return undefined;
     }
 
     return relationRecordId;
@@ -118,45 +122,41 @@ const EventRelationFieldDiffValuesWithFetch = ({
   );
 };
 
+const RelationFieldDiffSide = ({
+  displayName,
+}: {
+  displayName: RelationDiffDisplayName;
+}) => {
+  if (displayName === undefined) {
+    return (
+      <StyledEmptyValue aria-busy="true" data-testid="relation-diff-loading">
+        …
+      </StyledEmptyValue>
+    );
+  }
+
+  return displayName !== null ? (
+    <StyledRelationValue>{displayName}</StyledRelationValue>
+  ) : (
+    <StyledEmptyValue>
+      <Trans>Empty</Trans>
+    </StyledEmptyValue>
+  );
+};
+
+// "antes → depois", com quebra de linha normal (sem "..." e sem balão de dica).
 const RelationFieldDiffValue = ({
   beforeDisplayName,
   afterDisplayName,
 }: {
-  beforeDisplayName: string | null;
-  afterDisplayName: string | null;
+  beforeDisplayName: RelationDiffDisplayName;
+  afterDisplayName: RelationDiffDisplayName;
 }) => {
-  const { t } = useLingui();
-  const instanceId = useId();
-
-  // react-tooltip anchors via a CSS selector, so the id must be selector-safe
-  const tooltipAnchorId = `relation-field-diff-${instanceId.replace(
-    /[^a-zA-Z0-9-_]/g,
-    '-',
-  )}`;
-
-  const emptyLabel = t`Empty`;
-  const tooltipContent = `${beforeDisplayName ?? emptyLabel} → ${
-    afterDisplayName ?? emptyLabel
-  }`;
-
   return (
     <>
-      {afterDisplayName !== null ? (
-        <StyledRelationValue id={tooltipAnchorId}>
-          {afterDisplayName}
-        </StyledRelationValue>
-      ) : (
-        <StyledEmptyValue id={tooltipAnchorId}>
-          <Trans>Empty</Trans>
-        </StyledEmptyValue>
-      )}
-      <AppTooltip
-        anchorSelect={`#${tooltipAnchorId}`}
-        content={tooltipContent}
-        delay={TooltipDelay.shortDelay}
-        place={TooltipPosition.Bottom}
-        positionStrategy="fixed"
-      />
+      <RelationFieldDiffSide displayName={beforeDisplayName} />
+      <StyledArrow>→</StyledArrow>
+      <RelationFieldDiffSide displayName={afterDisplayName} />
     </>
   );
 };

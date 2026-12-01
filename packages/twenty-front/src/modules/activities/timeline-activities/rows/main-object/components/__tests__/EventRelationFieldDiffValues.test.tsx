@@ -1,6 +1,6 @@
 import { i18n } from '@lingui/core';
 import { I18nProvider } from '@lingui/react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { type ReactNode } from 'react';
 import { FieldMetadataType } from 'twenty-shared/types';
 
@@ -48,20 +48,8 @@ const relationFieldMetadataItem = {
 const renderWithI18n = (node: ReactNode) =>
   render(<I18nProvider i18n={i18n}>{node}</I18nProvider>);
 
-// react-tooltip relies on floating-ui, which needs ResizeObserver; jsdom does
-// not provide one, so we stub it for the hover-tooltip assertions.
-class ResizeObserverMock {
-  observe(): void {}
-  unobserve(): void {}
-  disconnect(): void {}
-}
-
+// The timeline shows the whole change inline, as "before → after" chips.
 describe('EventRelationFieldDiffValues', () => {
-  beforeAll(() => {
-    global.ResizeObserver =
-      ResizeObserverMock as unknown as typeof ResizeObserver;
-  });
-
   beforeEach(() => {
     useObjectMetadataItem.mockReturnValue({
       objectMetadataItem: { nameSingular: 'workspaceMember' },
@@ -79,35 +67,43 @@ describe('EventRelationFieldDiffValues', () => {
     jest.clearAllMocks();
   });
 
-  // Regression test: clearing a relation must show "Empty", not the stale
-  // previous value. value -> null is the only transition where `after` is null
-  // while `before` is set, so it is the one that previously rendered the old
-  // value as if nothing had changed.
-  it('renders "Empty" when a relation is changed from a value to null', () => {
-    renderWithI18n(
+  // Regression test: clearing a relation must show "Empty" on the after side,
+  // not the stale previous value as if nothing had changed.
+  it('renders "before → Empty" when a relation is cleared', () => {
+    const { container } = renderWithI18n(
       <EventRelationFieldDiffValues
         fieldDiff={{ before: { id: 'before-id' }, after: { id: null } }}
         fieldMetadataItem={relationFieldMetadataItem}
       />,
     );
 
-    expect(screen.getByText('Empty')).toBeInTheDocument();
-    expect(screen.queryByText('Tim A')).not.toBeInTheDocument();
+    expect(container).toHaveTextContent('Tim A→Empty');
   });
 
-  it('renders the new record name when a relation is set from null to a value', () => {
-    renderWithI18n(
+  it('renders "Empty → after" when a relation is set from null', () => {
+    const { container } = renderWithI18n(
       <EventRelationFieldDiffValues
         fieldDiff={{ before: { id: null }, after: { id: 'after-id' } }}
         fieldMetadataItem={relationFieldMetadataItem}
       />,
     );
 
-    expect(screen.getByText('Tim Apple')).toBeInTheDocument();
+    expect(container).toHaveTextContent('Empty→Tim Apple');
+  });
+
+  it('renders both names when a relation changes between two values', () => {
+    const { container } = renderWithI18n(
+      <EventRelationFieldDiffValues
+        fieldDiff={{ before: { id: 'before-id' }, after: { id: 'after-id' } }}
+        fieldMetadataItem={relationFieldMetadataItem}
+      />,
+    );
+
+    expect(container).toHaveTextContent('Tim A→Tim Apple');
     expect(screen.queryByText('Empty')).not.toBeInTheDocument();
   });
 
-  it('renders only the after record name when a relation changes from one value to another', () => {
+  it('fetches both related records in a single query', () => {
     renderWithI18n(
       <EventRelationFieldDiffValues
         fieldDiff={{ before: { id: 'before-id' }, after: { id: 'after-id' } }}
@@ -115,63 +111,30 @@ describe('EventRelationFieldDiffValues', () => {
       />,
     );
 
-    expect(screen.getByText('Tim Apple')).toBeInTheDocument();
-    expect(screen.queryByText('Tim A')).not.toBeInTheDocument();
-    expect(screen.queryByText('Empty')).not.toBeInTheDocument();
+    expect(useFindManyRecords).toHaveBeenCalledWith(
+      expect.objectContaining({
+        filter: { id: { in: ['before-id', 'after-id'] } },
+        skip: false,
+      }),
+    );
   });
 
-  // Hovering the value reveals a tooltip with the full before -> after change,
-  // even though only the after value is shown inline.
-  describe('before -> after tooltip on hover', () => {
-    it('does not render the tooltip until the value is hovered', () => {
-      renderWithI18n(
-        <EventRelationFieldDiffValues
-          fieldDiff={{ before: { id: 'before-id' }, after: { id: null } }}
-          fieldMetadataItem={relationFieldMetadataItem}
-        />,
-      );
+  // While loading, the side that has a record is neither "Empty" (that would be
+  // false) nor the raw id: it shows a neutral placeholder.
+  it('shows a neutral placeholder while the record is loading', () => {
+    useFindManyRecords.mockReturnValue({ records: [], loading: true });
 
-      expect(screen.queryByText('Tim A → Empty')).not.toBeInTheDocument();
-    });
+    const { container } = renderWithI18n(
+      <EventRelationFieldDiffValues
+        fieldDiff={{ before: { id: null }, after: { id: 'after-id' } }}
+        fieldMetadataItem={relationFieldMetadataItem}
+      />,
+    );
 
-    it('shows "before → Empty" when a relation is cleared', async () => {
-      renderWithI18n(
-        <EventRelationFieldDiffValues
-          fieldDiff={{ before: { id: 'before-id' }, after: { id: null } }}
-          fieldMetadataItem={relationFieldMetadataItem}
-        />,
-      );
-
-      fireEvent.mouseEnter(screen.getByText('Empty'));
-
-      expect(await screen.findByText('Tim A → Empty')).toBeInTheDocument();
-    });
-
-    it('shows "Empty → after" when a relation is set from null', async () => {
-      renderWithI18n(
-        <EventRelationFieldDiffValues
-          fieldDiff={{ before: { id: null }, after: { id: 'after-id' } }}
-          fieldMetadataItem={relationFieldMetadataItem}
-        />,
-      );
-
-      fireEvent.mouseEnter(screen.getByText('Tim Apple'));
-
-      expect(await screen.findByText('Empty → Tim Apple')).toBeInTheDocument();
-    });
-
-    it('shows "before → after" when a relation changes between two values', async () => {
-      renderWithI18n(
-        <EventRelationFieldDiffValues
-          fieldDiff={{ before: { id: 'before-id' }, after: { id: 'after-id' } }}
-          fieldMetadataItem={relationFieldMetadataItem}
-        />,
-      );
-
-      fireEvent.mouseEnter(screen.getByText('Tim Apple'));
-
-      expect(await screen.findByText('Tim A → Tim Apple')).toBeInTheDocument();
-    });
+    expect(container).toHaveTextContent('Empty→…');
+    expect(screen.getAllByText('Empty')).toHaveLength(1);
+    expect(screen.getByTestId('relation-diff-loading')).toBeInTheDocument();
+    expect(screen.queryByText('after-id')).not.toBeInTheDocument();
   });
 
   // Fallback branch: when the relation has no target object metadata, the
@@ -183,26 +146,27 @@ describe('EventRelationFieldDiffValues', () => {
       type: FieldMetadataType.RELATION,
     } as unknown as FieldMetadataItem;
 
-    it('renders "Empty" when changed from a value to null', () => {
-      renderWithI18n(
+    it('renders "Empty" on the cleared side', () => {
+      const { container } = renderWithI18n(
         <EventRelationFieldDiffValues
           fieldDiff={{ before: { id: 'before-id' }, after: { id: null } }}
           fieldMetadataItem={fieldMetadataItemWithoutTarget}
         />,
       );
 
-      expect(screen.getByText('Empty')).toBeInTheDocument();
+      expect(container).toHaveTextContent('before-id→Empty');
+      expect(useFindManyRecords).not.toHaveBeenCalled();
     });
 
     it('renders the raw record id when set to a value', () => {
-      renderWithI18n(
+      const { container } = renderWithI18n(
         <EventRelationFieldDiffValues
           fieldDiff={{ before: { id: null }, after: { id: 'after-id' } }}
           fieldMetadataItem={fieldMetadataItemWithoutTarget}
         />,
       );
 
-      expect(screen.getByText('after-id')).toBeInTheDocument();
+      expect(container).toHaveTextContent('Empty→after-id');
     });
   });
 });
