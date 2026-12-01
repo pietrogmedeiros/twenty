@@ -409,11 +409,6 @@ msgstr "{decimals, plural, one {z. B. {0} für {decimals} Dezimalstelle} other {
 msgid "{deletedCount, plural, one {Successfully deleted {deletedCount} job} other {Successfully deleted {deletedCount} jobs}}"
 msgstr "{deletedCount, plural, one {Erfolgreich {deletedCount} Aufgabe gelöscht} other {Erfolgreich {deletedCount} Aufgaben gelöscht}}"
 
-#. js-lingui-id: JBSWmp
-#: src/modules/activities/timeline-activities/rows/activity/components/EventRowActivity.tsx
-msgid "{eventAction} a related {eventObject}"
-msgstr "{eventAction} ein zugehöriges {eventObject}"
-
 #. js-lingui-id: nRKZKb
 #: src/modules/settings/admin-panel/utils/getWorkspacesUpgradeHealthText.ts
 #: src/pages/settings/admin-panel/SettingsAdminWorkspacesStatus.tsx
@@ -425,11 +420,6 @@ msgstr "{failedCount, plural, one {# Arbeitsbereich fehlgeschlagen} other {# Arb
 msgid "{failedCount} file(s) failed to upload"
 msgstr "{failedCount} Datei(en) konnte(n) nicht hochgeladen werden"
 
-#. js-lingui-id: bPZh8X
-#: src/modules/activities/timeline-activities/rows/main-object/components/EventRowMainObjectUpdated.tsx
-msgid "{fieldCount} fields on {recordLabel}"
-msgstr "{fieldCount} Felder in {recordLabel}"
-
 #. js-lingui-id: fO/Qa9
 #: src/modules/settings/applications/hooks/useComputeObjectAndFieldsContentForApplication.ts
 msgid "{fieldsCount} fields"
@@ -439,6 +429,11 @@ msgstr "{fieldsCount} Felder"
 #: src/modules/spreadsheet-import/steps/components/UploadStep/components/DropZone.tsx
 msgid "{fileName} upload rejected"
 msgstr "Upload von {fileName} abgelehnt"
+
+#. js-lingui-id: fD8g6E
+#: src/modules/precatur-documents/components/PrecaturDocumentChecklist.tsx
+msgid "{filledCount} of {requiredCount} required"
+msgstr ""
 
 #. js-lingui-id: bv2QCV
 #: src/modules/side-panel/pages/page-layout/hooks/useChartSettingsValues.ts
@@ -1667,6 +1662,13 @@ msgstr "Nach einer festgelegten Zeitspanne"
 msgid "After or equal"
 msgstr "Nach oder gleich"
 
+#. js-lingui-id: E5jCIr
+#: src/modules/precatur-documents/constants/PrecaturDocumentLaterNotes.ts
+#: src/modules/precatur-documents/constants/PrecaturDocumentLaterNotes.ts
+#: src/modules/precatur-documents/constants/PrecaturDocumentLaterNotes.ts
+msgid "after the deal is closed"
+msgstr ""
+
 #. js-lingui-id: fcYF58
 #: src/modules/metadata-error-handler/hooks/useMetadataErrorHandler.ts
 #: src/pages/settings/applications/SettingsApplicationDetails.tsx
@@ -2731,6 +2733,16 @@ msgstr "in den Minuten {remainingValues} und {0}"
 #: src/modules/workflow/workflow-trigger/utils/cron-to-human/descriptors/getMinutesDescription.ts
 msgid "at the top of the hour"
 msgstr "am Anfang der Stunde"
+
+#. js-lingui-id: igVDFt
+#: src/modules/precatur-documents/components/PrecaturDocumentChecklist.tsx
+msgid "Attach"
+msgstr ""
+
+#. js-lingui-id: pKXLGO
+#: src/modules/precatur-documents/components/PrecaturDocumentChecklist.tsx
+msgid "Attach another file"
+msgstr ""
 
 #. js-lingui-id: N7m8E+
 #: src/modules/ai/components/internal/AgentChatFileUploadButton.tsx
@@ -4077,6 +4089,11 @@ msgstr "Kommas und Punkt"
 #: src/pages/settings/ai/SettingsAgentTurnDetail.tsx
 msgid "Comment"
 msgstr "Kommentar"
+
+#. js-lingui-id: gyjsV2
+#: src/modules/precatur-documents/components/PrecaturDocumentChecklist.tsx
+msgid "Commercial"
+msgstr ""
 
 #. js-lingui-id: hZotg6
 #: src/modules/settings/accounts/components/SettingsAccountsNewEmailGroupChannel.tsx
@@ -6376,6 +6393,11 @@ msgstr "Dokumentation"
 msgid "Document"
 msgstr "Dokument"
 
+#. js-lingui-id: Ah85XA
+#: src/modules/precatur-documents/utils/getPrecaturDocumentRuleCandidates.ts
+msgid "Document: Marriage certificate (if married or in a common-law union)"
+msgstr ""
+
 #. js-lingui-id: TvY/XA
 #: src/modules/navigation/components/NavigationDrawerOtherSection.tsx
 #: src/modules/settings/hooks/useSettingsNavigationItems.tsx
@@ -6859,6 +6881,11 @@ msgstr "E-Mail-Editor"
 msgid "Email is required"
 msgstr "E-Mail ist erforderlich"
 
+#. js-lingui-id: /+a5i7
+#: src/modules/activities/timeline-activities/utils/getTimelineEventTitle.ts
+msgid "Email linked"
+msgstr ""
+
 #. js-lingui-id: pHx2eA
 #: src/modules/auth/sign-in-up/hooks/useSignInUpForm.ts
 msgid "Email must be a valid email"
@@ -6960,7 +6987,6 @@ msgstr "Mitarbeiter"
 
 #. js-lingui-id: N2S1rs
 #: src/modules/activities/timeline-activities/rows/main-object/components/EventFieldDiff.tsx
-#: src/modules/activities/timeline-activities/rows/main-object/components/EventRelationFieldDiffValues.tsx
 #: src/modules/activities/timeline-activities/rows/main-object/components/EventRelationFieldDiffValues.tsx
 #: src/modules/object-record/record-board/record-board-column/utils/getAggregateOperationShortLabel.ts
 #: src/modules/object-record/record-inline-cell/components/RecordInlineCellDisplayMode.tsx
@@ -7605,6 +7631,11 @@ msgstr "Auswertung"
 #: src/modules/settings/event-logs/utils/getColumnsForEventLogTable.tsx
 msgid "Event"
 msgstr "Ereignis"
+
+#. js-lingui-id: aUcLri
+#: src/modules/activities/timeline-activities/utils/getTimelineEventTitle.ts
+msgid "Event linked"
+msgstr ""
 
 #. js-lingui-id: cW8SdW
 #: src/modules/settings/event-logs/components/EventLogFilters.tsx
@@ -8276,6 +8307,11 @@ msgstr "feld"
 msgid "Field"
 msgstr "Feld"
 
+#. js-lingui-id: TYsbJk
+#: src/modules/activities/timeline-activities/utils/getTimelineEventTitle.ts
+msgid "Field changed"
+msgstr ""
+
 #. js-lingui-id: LX8Pu1
 #: src/pages/settings/data-model/SettingsObjectFieldEdit.tsx
 msgid "Field deleted"
@@ -8349,6 +8385,11 @@ msgstr "Felder (optional)"
 #: src/pages/settings/applications/tabs/SettingsApplicationDetailContentTab.tsx
 msgid "Fields added to other objects"
 msgstr "Zu anderen Objekten hinzugefügte Felder"
+
+#. js-lingui-id: xQOHFE
+#: src/modules/activities/timeline-activities/utils/getTimelineEventTitle.ts
+msgid "Fields changed"
+msgstr ""
 
 #. js-lingui-id: Tnz22x
 #: src/modules/object-record/record-merge/components/MergeSettingsTab.tsx
@@ -10654,6 +10695,7 @@ msgid "Legacy HS256 verifications across all tokens"
 msgstr "Verifizierungen mit Legacy HS256 über alle Token hinweg"
 
 #. js-lingui-id: vifyyw
+#: src/modules/precatur-documents/components/PrecaturDocumentChecklist.tsx
 #: src/pages/settings/legal/SettingsLegalDpa.tsx
 #: src/pages/settings/legal/SettingsLegalDpaNew.tsx
 msgid "Legal"
@@ -10766,11 +10808,6 @@ msgstr "Link in die Zwischenablage kopiert"
 msgid "Link label"
 msgstr "Linkbezeichnung"
 
-#. js-lingui-id: fKQhnY
-#: src/modules/activities/timeline-activities/rows/generic/components/EventRowGenericLinked.tsx
-msgid "linked a {objectLabel}"
-msgstr "hat ein {objectLabel} verknüpft"
-
 #. js-lingui-id: JYFFGu
 #: src/modules/activities/timeline-activities/rows/calendar/components/EventRowCalendarEvent.tsx
 msgid "linked a calendar event with {labelIdentifierValue}"
@@ -10780,6 +10817,33 @@ msgstr "hat ein Kalenderereignis mit {labelIdentifierValue} verknüpft"
 #: src/modules/activities/timeline-activities/rows/message/components/EventRowMessage.tsx
 msgid "linked an email with"
 msgstr "hat eine E-Mail verknüpft mit"
+
+#. js-lingui-id: 9xPGRW
+#: src/modules/activities/timeline-activities/rows/generic/components/EventRowGenericLinked.tsx
+#: src/modules/activities/timeline-activities/utils/getTimelineEventTitle.ts
+#: src/modules/activities/timeline-activities/utils/getTimelineEventTitle.ts
+msgid "Linked record"
+msgstr ""
+
+#. js-lingui-id: +A23oD
+#: src/modules/activities/timeline-activities/utils/getTimelineEventTitle.ts
+msgid "Linked record created"
+msgstr ""
+
+#. js-lingui-id: BFasKZ
+#: src/modules/activities/timeline-activities/utils/getTimelineEventTitle.ts
+msgid "Linked record deleted"
+msgstr ""
+
+#. js-lingui-id: E8cmCN
+#: src/modules/activities/timeline-activities/utils/getTimelineEventTitle.ts
+msgid "Linked record restored"
+msgstr ""
+
+#. js-lingui-id: u7m06U
+#: src/modules/activities/timeline-activities/utils/getTimelineEventTitle.ts
+msgid "Linked record updated"
+msgstr ""
 
 #. js-lingui-id: 82kQhK
 #: src/modules/advanced-text-editor/extensions/slash-command/DefaultSlashCommands.ts
@@ -10897,6 +10961,11 @@ msgstr "Ladevorgang für Aufbewahrungskonfiguration..."
 #: src/modules/ai/utils/tool-display/get-tool-display-message.ts
 msgid "Loading skills..."
 msgstr "Skills werden geladen..."
+
+#. js-lingui-id: NME2G/
+#: src/modules/page-layout/widgets/precatur-chat/components/PrecaturChatWidget.tsx
+msgid "Loading the case conversation…"
+msgstr ""
 
 #. js-lingui-id: 7YK6ap
 #: src/modules/page-layout/widgets/email-thread/components/EmailThreadWidget.tsx
@@ -11819,6 +11888,11 @@ msgstr ""
 msgid "Needs a Select field"
 msgstr ""
 
+#. js-lingui-id: LIA6jy
+#: src/modules/page-layout/widgets/precatur-chat/components/PrecaturChatWidget.tsx
+msgid "Negotiation"
+msgstr ""
+
 #. js-lingui-id: wW3b68
 #: src/modules/workflow/workflow-run/observability/WorkflowRunStepLogsHttpRequestDetail.tsx
 msgid "Network error"
@@ -12108,6 +12182,7 @@ msgid "Ninth"
 msgstr "Neunte"
 
 #. js-lingui-id: 1UzENP
+#: src/modules/activities/timeline-activities/utils/getTimelineDiffValueText.ts
 #: src/modules/settings/admin-panel/apps/components/SettingsAdminApps.tsx
 #: src/modules/settings/admin-panel/apps/components/SettingsAdminApps.tsx
 #: src/modules/settings/roles/role-permissions/object-level-permissions/components/SettingsRolePermissionsObjectLevelSeeFieldsValueForObject.tsx
@@ -12156,6 +12231,7 @@ msgstr "Kein aktives Abonnement."
 
 #. js-lingui-id: aXFOuf
 #: src/modules/activities/timeline-activities/components/TimelineCard.tsx
+#: src/modules/activities/timeline-activities/components/TimelineEmptyPlaceholder.tsx
 msgid "No activity yet"
 msgstr "Noch keine Aktivität"
 
@@ -12582,6 +12658,11 @@ msgstr "Keine Parameter"
 msgid "No payment method found. Please update your billing details."
 msgstr "Keine Zahlungsmethode gefunden. Bitte aktualisieren Sie Ihre Rechnungsdaten."
 
+#. js-lingui-id: RPqrOK
+#: src/modules/precatur-documents/components/PrecaturDocumentChecklist.tsx
+msgid "No pending documents for the next stages."
+msgstr ""
+
 #. js-lingui-id: orE/ux
 #: src/pages/settings/applications/SettingsApplicationDetails.tsx
 msgid "No permission defined for this application"
@@ -12747,6 +12828,11 @@ msgstr "Für diese Funktion ist kein Trigger konfiguriert."
 msgid "No trigger is enabled. Toggle one of the options above to choose how this function gets invoked."
 msgstr "Es ist kein Trigger aktiviert. Aktivieren Sie eine der obigen Optionen, um festzulegen, wie diese Funktion aufgerufen wird."
 
+#. js-lingui-id: 08YMQK
+#: src/modules/precatur-documents/components/PrecaturDocumentChecklist.tsx
+msgid "no type or type \"Other\""
+msgstr ""
+
 #. js-lingui-id: WwlPOG
 #: src/pages/settings/ai/SettingsAiUsageUserDetail.tsx
 #: src/pages/settings/billing/SettingsUsageUserDetail.tsx
@@ -12902,6 +12988,11 @@ msgstr "Nicht verfügbar für Standardansicht"
 msgid "Not available on Default View"
 msgstr "Nicht verfügbar in der Standardansicht"
 
+#. js-lingui-id: 1QQvBI
+#: src/modules/precatur-documents/components/PrecaturDocumentChecklist.tsx
+msgid "not counted for the stage rules"
+msgstr ""
+
 #. js-lingui-id: 4wUkDk
 #: src/modules/object-record/record-board/record-board-column/utils/getAggregateOperationShortLabel.ts
 msgid "Not empty"
@@ -12944,6 +13035,32 @@ msgstr "Nicht geteilt von {notSharedByFullName}"
 #: src/modules/settings/accounts/components/SettingsAccountsConnectedAccountsRowRightContainer.tsx
 msgid "Not synced"
 msgstr "Nicht synchronisiert"
+
+#. js-lingui-id: WL4Kh+
+#: src/modules/activities/timeline-activities/utils/getTimelineEventTitle.ts
+msgid "Note created"
+msgstr ""
+
+#. js-lingui-id: d2dC4T
+#: src/modules/activities/timeline-activities/utils/getTimelineEventTitle.ts
+msgid "Note deleted"
+msgstr ""
+
+#. js-lingui-id: 1cB8K/
+#: src/modules/activities/timeline-activities/utils/getTimelineEventTitle.ts
+#: src/modules/activities/timeline-activities/utils/getTimelineEventTitle.ts
+msgid "Note linked"
+msgstr ""
+
+#. js-lingui-id: 0W9VUF
+#: src/modules/activities/timeline-activities/utils/getTimelineEventTitle.ts
+msgid "Note restored"
+msgstr ""
+
+#. js-lingui-id: j1A9rm
+#: src/modules/activities/timeline-activities/utils/getTimelineEventTitle.ts
+msgid "Note updated"
+msgstr ""
 
 #. js-lingui-id: VngD1z
 #: src/pages/settings/applications/SettingsApplicationDetails.tsx
@@ -13288,6 +13405,16 @@ msgstr ""
 msgid "Only date & participants will be shared with your team."
 msgstr "Nur Datum & Teilnehmer werden mit Ihrem Team geteilt."
 
+#. js-lingui-id: cIuAd0
+#: src/modules/precatur-documents/utils/getPrecaturDocumentRequirements.ts
+msgid "only if married or in a common-law union"
+msgstr ""
+
+#. js-lingui-id: A5QWt7
+#: src/modules/precatur-documents/utils/getPrecaturDocumentRequirements.ts
+msgid "only if there is a positive certificate"
+msgstr ""
+
 #. js-lingui-id: Ecstfp
 #: src/modules/workflow/workflow-trigger/utils/cron-to-human/descriptors/getMonthsDescription.ts
 msgid "only in {firstMonth} and {secondMonth}"
@@ -13321,6 +13448,11 @@ msgstr "nur am {firstDay} und {secondDay}"
 #: src/modules/workflow/workflow-trigger/utils/cron-to-human/descriptors/getDayOfWeekDescription.ts
 msgid "only on {remainingDays} and {0}"
 msgstr "nur an {remainingDays} und {0}"
+
+#. js-lingui-id: djZGaN
+#: src/modules/precatur-documents/components/PrecaturDocumentChecklist.tsx
+msgid "Only on this record"
+msgstr ""
 
 #. js-lingui-id: saaSLd
 #: src/modules/activities/emails/components/EmailThreadNotShared.tsx
@@ -13551,6 +13683,7 @@ msgid "Other workspaces"
 msgstr "Andere Arbeitsbereiche"
 
 #. js-lingui-id: NuKR0h
+#: src/modules/precatur-documents/components/PrecaturDocumentChecklist.tsx
 #: src/modules/side-panel/pages/workflow/trigger-type/components/SidePanelWorkflowSelectTriggerTypeContent.tsx
 msgid "Others"
 msgstr "Andere"
@@ -14577,7 +14710,6 @@ msgid "Reconnect needed"
 msgstr "Erneute Verbindung erforderlich"
 
 #. js-lingui-id: hVS0gK
-#: src/modules/activities/timeline-activities/rows/generic/components/EventRowGenericLinked.tsx
 #: src/modules/workflow/workflow-steps/workflow-actions/form-action/components/WorkflowFormFieldSettingsRecordPicker.tsx
 msgid "record"
 msgstr "Datensatz"
@@ -14599,10 +14731,20 @@ msgstr "Datensatz"
 msgid "Record (ID)"
 msgstr "Datensatz (ID)"
 
+#. js-lingui-id: AeD2BI
+#: src/modules/activities/timeline-activities/utils/getTimelineEventTitle.ts
+msgid "Record created"
+msgstr ""
+
 #. js-lingui-id: 2CUci6
 #: src/modules/object-record/hooks/useBatchCreateManyRecords.ts
 msgid "Record creation stopped. {formattedCreatedRecordsCount} records created."
 msgstr "Datensatz-Erstellung gestoppt. {formattedCreatedRecordsCount} Datensätze erstellt."
+
+#. js-lingui-id: ibEJ+C
+#: src/modules/activities/timeline-activities/utils/getTimelineEventTitle.ts
+msgid "Record deleted"
+msgstr ""
 
 #. js-lingui-id: S2Kvcv
 #: src/modules/object-record/advanced-filter/components/AdvancedFilterRecordFilterOptionsDropdown.tsx
@@ -14638,6 +14780,11 @@ msgstr "Datensatzseite"
 msgid "Record Page"
 msgstr "Rekordseite"
 
+#. js-lingui-id: 6JVt+v
+#: src/modules/activities/timeline-activities/utils/getTimelineEventTitle.ts
+msgid "Record restored"
+msgstr ""
+
 #. js-lingui-id: NxW0+c
 #: src/modules/side-panel/pages/page-layout/utils/getPageLayoutPageTitle.ts
 msgid "Record Table Settings"
@@ -14647,6 +14794,11 @@ msgstr "Einstellungen für die Datensatztabelle"
 #: src/modules/workflow/workflow-trigger/components/WorkflowEditTriggerDatabaseEventForm.tsx
 msgid "Record Type"
 msgstr "Datensatztyp"
+
+#. js-lingui-id: p6j9sN
+#: src/modules/activities/timeline-activities/utils/getTimelineEventTitle.ts
+msgid "Record updated"
+msgstr ""
 
 #. js-lingui-id: bSHWVY
 #: src/modules/onboarding/constants/OnboardingInstallableApps.ts
@@ -15042,6 +15194,16 @@ msgstr "Authentifizierung erforderlich"
 #: src/pages/settings/ai/components/SettingsToolParameterTable.tsx
 msgid "Required"
 msgstr "Erforderlich"
+
+#. js-lingui-id: nfHxSQ
+#: src/modules/precatur-documents/utils/getPrecaturDocumentRequirements.ts
+msgid "required for {stageLabel}"
+msgstr ""
+
+#. js-lingui-id: q14Lp+
+#: src/modules/page-layout/widgets/fields/components/FieldsWidgetFieldItem.tsx
+msgid "Required to move to \"{missingRequiredStageLabel}\""
+msgstr ""
 
 #. js-lingui-id: G42SNI
 #: src/modules/auth/sign-in-up/components/EmailVerificationSent.tsx
@@ -16600,6 +16762,16 @@ msgstr "Signierschlüssel widerrufen"
 msgid "Signing Keys"
 msgstr "Signierschlüssel"
 
+#. js-lingui-id: DWrSKR
+#: src/modules/page-layout/widgets/precatur-chat/components/PrecaturChatWidget.tsx
+msgid "Single conversation for the case, on the deal \"{anchorLabel}\": sales, legal and finance all write here."
+msgstr ""
+
+#. js-lingui-id: 2wB3sg
+#: src/modules/page-layout/widgets/precatur-chat/components/PrecaturChatWidget.tsx
+msgid "Single conversation for the case, on the deal: sales, legal and finance all write here."
+msgstr ""
+
 #. js-lingui-id: BZdVGR
 #: src/modules/settings/data-model/fields/forms/select/components/SettingsDataModelFieldSelectForm.tsx
 msgid "Single edit"
@@ -16924,6 +17096,11 @@ msgstr "Gestapelte Balken"
 #. js-lingui-id: bQSDyq
 #: src/modules/side-panel/pages/page-layout/constants/settings/ChartConfigurationSettingLabels.ts
 msgid "Stacked lines"
+msgstr ""
+
+#. js-lingui-id: rb/1Wl
+#: src/modules/activities/timeline-activities/utils/getTimelineEventTitle.ts
+msgid "Stage changed"
 msgstr ""
 
 #. js-lingui-id: ErU1td
@@ -17356,6 +17533,7 @@ msgid "Synchronize Objects Labels and API Names"
 msgstr "Objektbezeichnung und API-Namen synchronisieren"
 
 #. js-lingui-id: D+NlUC
+#: src/modules/activities/timeline-activities/components/EventRow.tsx
 #: src/modules/ui/navigation/navigation-drawer/components/MultiWorkspaceDropdown/internal/MultiWorkspaceDropdownThemesComponents.tsx
 #: src/pages/settings/ai/SettingsAgentTurnDetail.tsx
 msgid "System"
@@ -17466,6 +17644,27 @@ msgstr "Zielbeziehung am Verknüpfungsobjekt"
 msgid "Target workspace subdomain"
 msgstr "Ziel-Subdomain des Arbeitsbereichs"
 
+#. js-lingui-id: cI8fS/
+#: src/modules/activities/timeline-activities/utils/getTimelineEventTitle.ts
+msgid "Task created"
+msgstr ""
+
+#. js-lingui-id: zb+aRg
+#: src/modules/activities/timeline-activities/utils/getTimelineEventTitle.ts
+msgid "Task deleted"
+msgstr ""
+
+#. js-lingui-id: GvjBKG
+#: src/modules/activities/timeline-activities/utils/getTimelineEventTitle.ts
+#: src/modules/activities/timeline-activities/utils/getTimelineEventTitle.ts
+msgid "Task linked"
+msgstr ""
+
+#. js-lingui-id: XrKVOk
+#: src/modules/activities/timeline-activities/utils/getTimelineEventTitle.ts
+msgid "Task restored"
+msgstr ""
+
 #. js-lingui-id: R+s8S+
 #: src/modules/activities/tasks/components/TaskRow.tsx
 msgid "Task title"
@@ -17475,6 +17674,11 @@ msgstr "Aufgabentitel"
 #: src/modules/activities/notes/components/NoteTile.tsx
 msgid "Task Title"
 msgstr "Aufgabentitel"
+
+#. js-lingui-id: LCAgjp
+#: src/modules/activities/timeline-activities/utils/getTimelineEventTitle.ts
+msgid "Task updated"
+msgstr ""
 
 #. js-lingui-id: KM6m8p
 #: src/pages/settings/members/SettingsWorkspaceMembers.tsx
@@ -17715,6 +17919,11 @@ msgstr "Die Seite, auf die Ihre Benutzer weitergeleitet werden, um sich von Ihre
 msgid "The PDF is pre-signed by Twenty and executed with your legal entity and authorized signatory."
 msgstr "Das PDF ist von Twenty vorausunterzeichnet und wird mit Ihrer Rechtseinheit und Ihrer zeichnungsberechtigten Person ausgeführt."
 
+#. js-lingui-id: Z6PdHi
+#: src/modules/page-layout/widgets/precatur-chat/components/PrecaturChatWidget.tsx
+msgid "The precatório of this record has more than one deal (several creditors), so this record keeps its own conversation."
+msgstr ""
+
 #. js-lingui-id: wxyrqd
 #: src/modules/workflow/workflow-steps/workflow-actions/pick-record-action/components/WorkflowEditActionPickRecord.tsx
 msgid "the selected object"
@@ -17802,6 +18011,7 @@ msgstr "Bei Ihrem Abonnement liegt ein Zahlungsproblem vor. Bitte aktualisieren 
 
 #. js-lingui-id: WQk7Cf
 #: src/modules/activities/timeline-activities/components/TimelineCard.tsx
+#: src/modules/activities/timeline-activities/components/TimelineEmptyPlaceholder.tsx
 msgid "There is no activity associated with this record."
 msgstr "Mit diesem Datensatz ist keine Aktivität verknüpft."
 
@@ -18019,6 +18229,11 @@ msgstr "Dieses Modell wird vom Anbieter entfernt. Sie können es später erneut 
 msgid "This page has no content"
 msgstr "Diese Seite hat keinen Inhalt"
 
+#. js-lingui-id: rAAkb0
+#: src/modules/page-layout/widgets/precatur-chat/components/PrecaturChatWidget.tsx
+msgid "This precatório has more than one deal (several creditors): each deal has its own conversation. This is the general conversation of the precatório."
+msgstr ""
+
 #. js-lingui-id: R/PuIn
 #: src/pages/settings/admin-panel/SettingsAdminNewAiProvider.tsx
 msgid "This provider doesn't have a native SDK yet — it will use OpenAI-compatible mode. Need native support? Reach out to us."
@@ -18235,7 +18450,13 @@ msgstr "Titel"
 msgid "To"
 msgstr "An"
 
+#. js-lingui-id: yq7L4B
+#: src/modules/precatur-documents/components/PrecaturDocumentChecklist.tsx
+msgid "To move to <0>{blockingStageLabel}</0>, missing: {blockingSummary}."
+msgstr ""
+
 #. js-lingui-id: ecUA8p
+#: src/modules/activities/timeline-activities/components/EventList.tsx
 #: src/modules/ai/utils/groupThreadsByDate.ts
 #: src/modules/localization/utils/formatDateISOStringToRelativeDate.ts
 #: src/modules/object-record/record-calendar/components/RecordCalendarTopBar.tsx
@@ -19050,11 +19271,6 @@ msgstr "Ansicht aktualisieren"
 msgid "Update your account's configuration. Configure any combination of IMAP, SMTP, and CalDAV as needed."
 msgstr "Aktualisieren Sie die Einstellungen Ihres Kontos. Konfigurieren Sie nach Bedarf jede Kombination von IMAP, SMTP und CalDAV."
 
-#. js-lingui-id: x4Xp3c
-#: src/modules/activities/timeline-activities/rows/main-object/components/EventRowMainObjectUpdated.tsx
-msgid "updated"
-msgstr "aktualisiert"
-
 #. js-lingui-id: +b7T3G
 #: src/modules/settings/components/SettingsDatabaseEventsForm.tsx
 #: src/pages/settings/admin-panel/SettingsAdminWorkspaceDetail.tsx
@@ -19857,21 +20073,6 @@ msgstr "Warnung"
 msgid "Warp"
 msgstr "Warp"
 
-#. js-lingui-id: zFSQY3
-#: src/modules/activities/timeline-activities/rows/main-object/components/EventRowMainObject.tsx
-msgid "was created by"
-msgstr "wurde erstellt von"
-
-#. js-lingui-id: uHpu1c
-#: src/modules/activities/timeline-activities/rows/main-object/components/EventRowMainObject.tsx
-msgid "was deleted by"
-msgstr "wurde gelöscht von"
-
-#. js-lingui-id: S0enzB
-#: src/modules/activities/timeline-activities/rows/main-object/components/EventRowMainObject.tsx
-msgid "was restored by"
-msgstr "wurde wiederhergestellt von"
-
 #. js-lingui-id: 0WPnTI
 #: src/pages/settings/ai/SettingsAI.tsx
 msgid "Watch AI demo"
@@ -20488,6 +20689,7 @@ msgid "yes"
 msgstr "ja"
 
 #. js-lingui-id: l75CjT
+#: src/modules/activities/timeline-activities/utils/getTimelineDiffValueText.ts
 #: src/modules/settings/admin-panel/apps/components/SettingsAdminApps.tsx
 #: src/modules/settings/admin-panel/apps/components/SettingsAdminApps.tsx
 #: src/modules/settings/admin-panel/components/SettingsAdminServerAdmins.tsx
@@ -20503,6 +20705,7 @@ msgid "Yes"
 msgstr "Ja"
 
 #. js-lingui-id: y/0uwd
+#: src/modules/activities/timeline-activities/components/EventList.tsx
 #: src/modules/ai/utils/groupThreadsByDate.ts
 #: src/modules/localization/utils/formatDateISOStringToRelativeDate.ts
 msgid "Yesterday"

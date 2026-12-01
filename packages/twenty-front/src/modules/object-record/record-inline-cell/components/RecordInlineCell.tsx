@@ -183,6 +183,11 @@ export const RecordInlineCell = ({
     label: fieldDefinition.label,
     labelWidth: fieldDefinition.labelWidth,
     showLabel: fieldDefinition.showLabel,
+    // Célula com o nome do campo visível e altura livre (painel do registro).
+    // Altura fixa (registro expandido de uma relação, kanban, calendário):
+    // uma linha só, cortada com "...", como no Twenty original
+    isMultilineDisplay:
+      fieldDefinition.showLabel === true && isDisplayModeFixHeight !== true,
     isCentered,
     editModeContent: <FieldInput />,
     displayModeContent: <FieldDisplay />,

@@ -1,0 +1,66 @@
+import { isFieldValueEmpty } from '@/object-record/record-field/ui/utils/isFieldValueEmpty';
+import { recordStoreFamilyState } from '@/object-record/record-store/states/recordStoreFamilyState';
+import { FieldsWidgetFieldList } from '@/page-layout/widgets/fields/components/FieldsWidgetFieldList';
+import { FieldsWidgetGroupContainer } from '@/page-layout/widgets/fields/components/FieldsWidgetGroupContainer';
+import { type FieldsWidgetGroup as FieldsWidgetGroupType } from '@/page-layout/widgets/fields/types/FieldsWidgetGroup';
+import { useTargetRecord } from '@/ui/layout/contexts/useTargetRecord';
+import { useAtomFamilyStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilyStateValue';
+import { styled } from '@linaria/react';
+import { themeCssVariables } from 'twenty-ui/theme-constants';
+
+const StyledPropertyBox = styled.div`
+  align-self: stretch;
+  border-radius: ${themeCssVariables.border.radius.sm};
+  display: flex;
+  flex-direction: column;
+  gap: ${themeCssVariables.spacing[2]};
+  padding-bottom: ${themeCssVariables.spacing[2]};
+  padding-top: ${themeCssVariables.spacing[2]};
+`;
+
+type FieldsWidgetGroupProps = {
+  group: FieldsWidgetGroupType;
+  instanceId: string;
+  missingRequiredFields: Map<string, string>;
+};
+
+// Uma seção do painel do card, com o contador de campos preenchidos.
+export const FieldsWidgetGroup = ({
+  group,
+  instanceId,
+  missingRequiredFields,
+}: FieldsWidgetGroupProps) => {
+  const targetRecord = useTargetRecord();
+
+  const recordStore = useAtomFamilyStateValue(
+    recordStoreFamilyState,
+    targetRecord.id,
+  );
+
+  const filledCount = group.fields.filter(
+    ({ fieldMetadataItem }) =>
+      !isFieldValueEmpty({
+        fieldDefinition: { type: fieldMetadataItem.type },
+        fieldValue: recordStore?.[fieldMetadataItem.name],
+        selectOptionValues: fieldMetadataItem.options?.map(
+          (option) => option.value,
+        ),
+      }),
+  ).length;
+
+  return (
+    <FieldsWidgetGroupContainer
+      title={group.name}
+      filledCount={filledCount}
+      totalCount={group.fields.length}
+    >
+      <StyledPropertyBox>
+        <FieldsWidgetFieldList
+          fields={group.fields}
+          instanceId={instanceId}
+          missingRequiredFields={missingRequiredFields}
+        />
+      </StyledPropertyBox>
+    </FieldsWidgetGroupContainer>
+  );
+};

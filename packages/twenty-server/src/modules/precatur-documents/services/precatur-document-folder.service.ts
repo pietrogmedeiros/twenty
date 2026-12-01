@@ -11,10 +11,12 @@ import { buildObjectIdByNameMaps } from 'src/engine/metadata-modules/flat-object
 import { GlobalWorkspaceOrmManager } from 'src/engine/twenty-orm/global-workspace-datasource/global-workspace-orm.manager';
 import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
 import {
+  PRECATUR_CIVIL_STATUS_FIELD_NAME,
   PRECATUR_DOCUMENT_FOLDER_OBJECT_NAME,
   PRECATUR_DOCUMENT_FOLDER_RELATION_FIELD_NAME,
   PRECATUR_DOCUMENT_TYPE_FIELD_NAME,
 } from 'src/modules/precatur-documents/constants/precatur-documents.constants';
+import { isPrecaturDocumentRuleItem } from 'src/modules/precatur-documents/utils/get-precatur-missing-documents.util';
 
 type AttachmentRecord = Record<string, unknown> & { id: string };
 
@@ -28,6 +30,9 @@ const FOLDER_TARGET_ID_NAME = getAttachmentTargetIdName(
 );
 
 const FOLDER_RELATION_ID_NAME = `${PRECATUR_DOCUMENT_FOLDER_RELATION_FIELD_NAME}Id`;
+
+const PRECATUR_DEAL_OBJECT_NAME = 'negociacao';
+const PRECATUR_ANALYSIS_OBJECT_NAME = 'analiseJuridica';
 
 export type PrecaturDocumentFolderContext = {
   documentTypeLabelByValue: Map<string, string>;
@@ -178,6 +183,195 @@ export class PrecaturDocumentFolderService {
     }
 
     return typesByRecordId;
+  }
+
+  // Tipos de documento de cada Análise Jurídica: pasta do precatório + anexos da
+  // própria análise + anexos que ficaram direto na negociação ligada a ela
+  // (a aba Arquivos da negociação mostra esses anexos como parte da pasta).
+  // Precisa rodar dentro de executeInWorkspaceContext
+  async getDocumentTypesForAnalyses({
+    workspaceId,
+    analyses,
+    analysisFolderContext,
+  }: {
+    workspaceId: string;
+    analyses: (Record<string, unknown> & {
+      id: string;
+      negociacaoId?: string | null;
+    })[];
+    analysisFolderContext: PrecaturDocumentFolderContext;
+  }): Promise<Map<string, Set<string>>> {
+    const typesByAnalysisId = await this.getDocumentTypesByRecordId({
+      workspaceId,
+      objectName: PRECATUR_ANALYSIS_OBJECT_NAME,
+      records: analyses,
+      folderContext: analysisFolderContext,
+    });
+
+    const dealIds = [
+      ...new Set(analyses.map((analysis) => analysis.negociacaoId)),
+    ].filter(isDefined);
+    const dealFolderContext =
+      dealIds.length > 0
+        ? await this.getFolderContext(workspaceId, PRECATUR_DEAL_OBJECT_NAME)
+        : null;
+
+    if (!isDefined(dealFolderContext)) {
+      return typesByAnalysisId;
+    }
+
+    const dealRepository = await this.globalWorkspaceOrmManager.getRepository<
+      Record<string, unknown> & { id: string }
+    >(workspaceId, PRECATUR_DEAL_OBJECT_NAME, {
+      shouldBypassPermissionChecks: true,
+    });
+    const deals = await dealRepository.find({ where: { id: In(dealIds) } });
+    const typesByDealId = await this.getDocumentTypesByRecordId({
+      workspaceId,
+      objectName: PRECATUR_DEAL_OBJECT_NAME,
+      records: deals,
+      folderContext: dealFolderContext,
+    });
+
+    for (const analysis of analyses) {
+      const dealTypes = isDefined(analysis.negociacaoId)
+        ? typesByDealId.get(analysis.negociacaoId)
+        : undefined;
+      const types = typesByAnalysisId.get(analysis.id);
+
+      for (const documentType of dealTypes ?? []) {
+        types?.add(documentType);
+      }
+    }
+
+    return typesByAnalysisId;
+  }
+
+  // Ponto único para "que documentos este registro já tem": a Análise conta
+  // também o que está na negociação ligada (mesma regra da cobrança diária, do
+  // Aceite e da aba Arquivos); os demais objetos contam pasta + próprio card.
+  // Precisa rodar dentro de executeInWorkspaceContext
+  async getDocumentTypesForRecords({
+    workspaceId,
+    objectName,
+    records,
+    folderContext,
+  }: {
+    workspaceId: string;
+    objectName: string;
+    records: Record<string, unknown>[];
+    folderContext: PrecaturDocumentFolderContext;
+  }): Promise<Map<string, Set<string>>> {
+    if (objectName === PRECATUR_ANALYSIS_OBJECT_NAME) {
+      return this.getDocumentTypesForAnalyses({
+        workspaceId,
+        analyses: records as (Record<string, unknown> & {
+          id: string;
+          negociacaoId?: string | null;
+        })[],
+        analysisFolderContext: folderContext,
+      });
+    }
+
+    return this.getDocumentTypesByRecordId({
+      workspaceId,
+      objectName,
+      records,
+      folderContext,
+    });
+  }
+
+  // A certidão de casamento depende do estado civil, que fica na Negociação:
+  // registros ligados a uma negociação (Análise, Pós-compra) recebem o valor
+  // dela. Usado pelo validador de etapa, pela cobrança diária e pelo Aceite,
+  // para os três cobrarem a mesma coisa. Precisa rodar dentro de
+  // executeInWorkspaceContext
+  async withDealCivilStatus<TRecord extends Record<string, unknown>>({
+    workspaceId,
+    records,
+  }: {
+    workspaceId: string;
+    records: TRecord[];
+  }): Promise<TRecord[]> {
+    const dealIds = [
+      ...new Set(
+        records
+          .filter(
+            (record) => record[PRECATUR_CIVIL_STATUS_FIELD_NAME] === undefined,
+          )
+          .map((record) => record.negociacaoId)
+          .filter((dealId): dealId is string => typeof dealId === 'string'),
+      ),
+    ];
+
+    if (dealIds.length === 0) {
+      return records;
+    }
+
+    const dealRepository = await this.globalWorkspaceOrmManager.getRepository<
+      Record<string, unknown> & { id: string }
+    >(workspaceId, PRECATUR_DEAL_OBJECT_NAME, {
+      shouldBypassPermissionChecks: true,
+    });
+    const deals = await dealRepository.find({ where: { id: In(dealIds) } });
+    const civilStatusByDealId = new Map(
+      deals.map((deal) => [
+        String(deal.id),
+        deal[PRECATUR_CIVIL_STATUS_FIELD_NAME] ?? null,
+      ]),
+    );
+
+    return records.map((record) =>
+      record[PRECATUR_CIVIL_STATUS_FIELD_NAME] === undefined &&
+      typeof record.negociacaoId === 'string'
+        ? {
+            ...record,
+            [PRECATUR_CIVIL_STATUS_FIELD_NAME]:
+              civilStatusByDealId.get(record.negociacaoId) ?? null,
+          }
+        : record,
+    );
+  }
+
+  // Itens "documento:..." que a regra de etapa (Configurações → Regras de
+  // etapa) exige para entrar na etapa. Precisa rodar dentro de
+  // executeInWorkspaceContext
+  async getRequiredDocumentRuleItems({
+    workspaceId,
+    objectName,
+    stageFieldName,
+    stageValue,
+  }: {
+    workspaceId: string;
+    objectName: string;
+    stageFieldName: string;
+    stageValue: string;
+  }): Promise<string[]> {
+    const ruleRepository = await this.globalWorkspaceOrmManager.getRepository<{
+      objectNameSingular: string;
+      stageFieldName: string;
+      stageValue: string;
+      requiredFieldNames: unknown;
+      createdAt?: string;
+    }>(workspaceId, 'regraEtapa', { shouldBypassPermissionChecks: true });
+    // Regra duplicada: vale a última criada, como no validador de etapas e na tela
+    const rules = await ruleRepository.find({
+      where: { objectNameSingular: objectName, stageFieldName, stageValue },
+      order: { createdAt: 'ASC' },
+    });
+    const rule = rules.length > 0 ? rules[rules.length - 1] : undefined;
+    const items: unknown[] = Array.isArray(rule?.requiredFieldNames)
+      ? rule.requiredFieldNames
+      : [];
+
+    return [
+      ...new Set(
+        items.filter(
+          (item): item is string =>
+            typeof item === 'string' && isPrecaturDocumentRuleItem(item),
+        ),
+      ),
+    ];
   }
 
   // Card ganhou precatório: o que foi anexado nele vai para a pasta do processo

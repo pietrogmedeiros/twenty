@@ -1,64 +1,170 @@
 import { getPrecaturJuridicoGateBlock } from 'src/modules/precatur-juridico/utils/get-precatur-juridico-gate-block.util';
 
+// Mesma ordem do funil da Negociação no CRM
 const stageOptions = [
-  { value: 'PROSPECCAO', position: 0 },
-  { value: 'EM_NEGOCIACAO', position: 1 },
+  { value: 'NOVO_LEAD', position: 0 },
+  { value: 'QUALIFICACAO', position: 1 },
   { value: 'JURIDICO_NO_PIPELINE', position: 2 },
-  { value: 'ACEITO', position: 3 },
-  { value: 'PERDIDO', position: 4 },
+  { value: 'PROPOSTA_ENVIADA', position: 3 },
+  { value: 'EM_NEGOCIACAO', position: 4 },
   { value: 'FECHADO', position: 5 },
+  { value: 'PERDIDO', position: 6 },
 ];
 
 describe('getPrecaturJuridicoGateBlock', () => {
-  it('should block leaving Jurídico forward while waiting for the decision', () => {
-    expect(
-      getPrecaturJuridicoGateBlock({
-        stageOptions,
-        currentStage: 'JURIDICO_NO_PIPELINE',
-        targetStage: 'ACEITO',
-        decision: 'AGUARDANDO',
-      }),
-    ).toBe('WAITING_DECISION');
-  });
-
-  it('should block skipping over Jurídico without an analysis', () => {
-    expect(
-      getPrecaturJuridicoGateBlock({
-        stageOptions,
-        currentStage: 'EM_NEGOCIACAO',
-        targetStage: 'FECHADO',
-        decision: null,
-      }),
-    ).toBe('WAITING_DECISION');
-  });
-
-  it('should release when approved or approved with caveats', () => {
-    for (const decision of ['APROVADO', 'COM_RESSALVAS'] as const) {
+  describe('leaving Jurídico (proposal)', () => {
+    it('should block while the pre-analysis is not finished', () => {
       expect(
         getPrecaturJuridicoGateBlock({
           stageOptions,
           currentStage: 'JURIDICO_NO_PIPELINE',
-          targetStage: 'ACEITO',
-          decision,
+          targetStage: 'PROPOSTA_ENVIADA',
+          decision: 'AGUARDANDO',
         }),
-      ).toBeNull();
-    }
+      ).toBe('WAITING_DECISION');
+    });
+
+    it('should release the proposal when the pre-analysis is finished', () => {
+      for (const targetStage of ['PROPOSTA_ENVIADA', 'EM_NEGOCIACAO']) {
+        expect(
+          getPrecaturJuridicoGateBlock({
+            stageOptions,
+            currentStage: 'JURIDICO_NO_PIPELINE',
+            targetStage,
+            decision: 'PRE_ANALISE_FINALIZADA',
+          }),
+        ).toBeNull();
+      }
+    });
+
+    it('should also release the proposal after a final approval', () => {
+      for (const decision of ['APROVADO', 'COM_RESSALVAS'] as const) {
+        expect(
+          getPrecaturJuridicoGateBlock({
+            stageOptions,
+            currentStage: 'JURIDICO_NO_PIPELINE',
+            targetStage: 'PROPOSTA_ENVIADA',
+            decision,
+          }),
+        ).toBeNull();
+      }
+    });
+
+    it('should block skipping over Jurídico without an analysis', () => {
+      expect(
+        getPrecaturJuridicoGateBlock({
+          stageOptions,
+          currentStage: 'QUALIFICACAO',
+          targetStage: 'PROPOSTA_ENVIADA',
+          decision: null,
+        }),
+      ).toBe('WAITING_DECISION');
+    });
+
+    it('should report a rejected analysis', () => {
+      expect(
+        getPrecaturJuridicoGateBlock({
+          stageOptions,
+          currentStage: 'JURIDICO_NO_PIPELINE',
+          targetStage: 'PROPOSTA_ENVIADA',
+          decision: 'REPROVADO',
+        }),
+      ).toBe('REJECTED');
+    });
   });
 
-  it('should report a rejected analysis', () => {
-    expect(
-      getPrecaturJuridicoGateBlock({
-        stageOptions,
-        currentStage: 'JURIDICO_NO_PIPELINE',
-        targetStage: 'ACEITO',
-        decision: 'REPROVADO',
-      }),
-    ).toBe('REJECTED');
+  describe('reaching Fechado', () => {
+    it('should block while the analysis is only pre-analysed', () => {
+      expect(
+        getPrecaturJuridicoGateBlock({
+          stageOptions,
+          currentStage: 'EM_NEGOCIACAO',
+          targetStage: 'FECHADO',
+          decision: 'PRE_ANALISE_FINALIZADA',
+        }),
+      ).toBe('WAITING_APPROVAL');
+    });
+
+    it('should block while Due / final analysis are running', () => {
+      expect(
+        getPrecaturJuridicoGateBlock({
+          stageOptions,
+          currentStage: 'EM_NEGOCIACAO',
+          targetStage: 'FECHADO',
+          decision: 'AGUARDANDO',
+        }),
+      ).toBe('WAITING_APPROVAL');
+    });
+
+    it('should release when approved or approved with caveats', () => {
+      for (const decision of ['APROVADO', 'COM_RESSALVAS'] as const) {
+        expect(
+          getPrecaturJuridicoGateBlock({
+            stageOptions,
+            currentStage: 'EM_NEGOCIACAO',
+            targetStage: 'FECHADO',
+            decision,
+          }),
+        ).toBeNull();
+      }
+    });
+
+    it('should report a rejected analysis', () => {
+      expect(
+        getPrecaturJuridicoGateBlock({
+          stageOptions,
+          currentStage: 'EM_NEGOCIACAO',
+          targetStage: 'FECHADO',
+          decision: 'REPROVADO',
+        }),
+      ).toBe('REJECTED');
+    });
+
+    it('should not stop a deal that already passed Jurídico without any analysis', () => {
+      expect(
+        getPrecaturJuridicoGateBlock({
+          stageOptions,
+          currentStage: 'EM_NEGOCIACAO',
+          targetStage: 'FECHADO',
+          decision: null,
+        }),
+      ).toBeNull();
+    });
+
+    it('should need approval when reopening a lost deal straight into Fechado', () => {
+      expect(
+        getPrecaturJuridicoGateBlock({
+          stageOptions,
+          currentStage: 'PERDIDO',
+          targetStage: 'FECHADO',
+          decision: 'REPROVADO',
+        }),
+      ).toBe('REJECTED');
+      expect(
+        getPrecaturJuridicoGateBlock({
+          stageOptions,
+          currentStage: 'PERDIDO',
+          targetStage: 'FECHADO',
+          decision: 'APROVADO',
+        }),
+      ).toBeNull();
+    });
+
+    it('should need approval even when jumping straight from Jurídico', () => {
+      expect(
+        getPrecaturJuridicoGateBlock({
+          stageOptions,
+          currentStage: 'JURIDICO_NO_PIPELINE',
+          targetStage: 'FECHADO',
+          decision: 'PRE_ANALISE_FINALIZADA',
+        }),
+      ).toBe('WAITING_APPROVAL');
+    });
   });
 
   it('should always allow going back, staying, or moving to Perdido', () => {
     for (const targetStage of [
-      'EM_NEGOCIACAO',
+      'QUALIFICACAO',
       'JURIDICO_NO_PIPELINE',
       'PERDIDO',
     ]) {
@@ -73,13 +179,13 @@ describe('getPrecaturJuridicoGateBlock', () => {
     }
   });
 
-  it('should not affect deals already past Jurídico', () => {
+  it('should not affect moves between the proposal stages', () => {
     expect(
       getPrecaturJuridicoGateBlock({
         stageOptions,
-        currentStage: 'ACEITO',
-        targetStage: 'FECHADO',
-        decision: null,
+        currentStage: 'PROPOSTA_ENVIADA',
+        targetStage: 'EM_NEGOCIACAO',
+        decision: 'PRE_ANALISE_FINALIZADA',
       }),
     ).toBeNull();
   });

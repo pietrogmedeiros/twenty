@@ -1,6 +1,7 @@
 import { type EnrichedObjectMetadataItem } from '@/object-metadata/types/EnrichedObjectMetadataItem';
 import { PRECATUR_DOCUMENT_FOLDER } from '@/precatur-documents/constants/PrecaturDocumentFolder';
 import { type PrecaturStageRuleCandidate } from '@/precatur-stage-rules/types/PrecaturStageRuleCandidate';
+import { t } from '@lingui/core/macro';
 import { CoreObjectNameSingular } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 
@@ -46,14 +47,35 @@ export const getPrecaturDocumentRuleCandidates = (
     field.name.startsWith('situacaoCertidao'),
   );
 
-  return hasCertificateFields
-    ? [
-        ...typeCandidates,
-        {
-          id: `${PRECATUR_DOCUMENT_FOLDER.ruleItemPrefix}${PRECATUR_DOCUMENT_FOLDER.fiscalMirrorIfPositiveRuleKey}`,
-          name: `${PRECATUR_DOCUMENT_FOLDER.ruleItemPrefix}${PRECATUR_DOCUMENT_FOLDER.fiscalMirrorIfPositiveRuleKey}`,
-          label: 'Documento: Espelho fiscal (se houver certidão positiva)',
-        },
-      ]
-    : typeCandidates;
+  // Estado civil fica na Negociação: vale para ela e para o que se liga a ela
+  const hasCivilStatus =
+    selectedObject.nameSingular === PRECATUR_DOCUMENT_FOLDER.dealObjectName ||
+    selectedObject.fields.some(
+      (field) => field.name === PRECATUR_DOCUMENT_FOLDER.dealObjectName,
+    );
+
+  const fiscalMirrorRuleItem = `${PRECATUR_DOCUMENT_FOLDER.ruleItemPrefix}${PRECATUR_DOCUMENT_FOLDER.fiscalMirrorIfPositiveRuleKey}`;
+  const civilCertificateRuleItem = `${PRECATUR_DOCUMENT_FOLDER.ruleItemPrefix}${PRECATUR_DOCUMENT_FOLDER.civilCertificateIfMarriedRuleKey}`;
+
+  return [
+    ...typeCandidates,
+    ...(hasCertificateFields
+      ? [
+          {
+            id: fiscalMirrorRuleItem,
+            name: fiscalMirrorRuleItem,
+            label: 'Documento: Espelho fiscal (se houver certidão positiva)',
+          },
+        ]
+      : []),
+    ...(hasCivilStatus
+      ? [
+          {
+            id: civilCertificateRuleItem,
+            name: civilCertificateRuleItem,
+            label: t`Document: Marriage certificate (if married or in a common-law union)`,
+          },
+        ]
+      : []),
+  ];
 };

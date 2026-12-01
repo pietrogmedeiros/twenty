@@ -2,14 +2,21 @@ import { Module } from '@nestjs/common';
 
 import { PrecaturChatModule } from 'src/modules/precatur-chat/precatur-chat.module';
 import { PrecaturDireitoCreditorioListener } from 'src/modules/precatur-direito-creditorio/listeners/precatur-direito-creditorio.listener';
+import { PrecaturDireitoCreditorioUpdateManyPreQueryHook } from 'src/modules/precatur-direito-creditorio/query-hooks/precatur-direito-creditorio.update-many.pre-query-hook';
+import { PrecaturDireitoCreditorioUpdateOnePreQueryHook } from 'src/modules/precatur-direito-creditorio/query-hooks/precatur-direito-creditorio.update-one.pre-query-hook';
+import { PrecaturDireitoCreditorioGateService } from 'src/modules/precatur-direito-creditorio/services/precatur-direito-creditorio-gate.service';
 import { PrecaturDireitoCreditorioService } from 'src/modules/precatur-direito-creditorio/services/precatur-direito-creditorio.service';
 
-// Precatur: workflow Direito creditório (crédito que ainda não virou precatório)
+// Precatur: workflow Direito creditório (crédito que ainda não virou precatório);
+// a análise só entra nessa etapa se o precatório ainda não tem número
 @Module({
   imports: [PrecaturChatModule],
   providers: [
     PrecaturDireitoCreditorioService,
+    PrecaturDireitoCreditorioGateService,
     PrecaturDireitoCreditorioListener,
+    PrecaturDireitoCreditorioUpdateOnePreQueryHook,
+    PrecaturDireitoCreditorioUpdateManyPreQueryHook,
   ],
 })
 export class PrecaturDireitoCreditorioModule {}

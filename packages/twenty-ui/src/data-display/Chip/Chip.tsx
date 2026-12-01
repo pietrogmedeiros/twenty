@@ -43,6 +43,9 @@ export type ChipProps = {
   className?: string;
   forceEmptyText?: boolean;
   emptyLabel?: string;
+  // Acima de 1, o nome pode ocupar várias linhas (até esse limite) em vez de ser
+  // cortado com "..." em uma só. Com 1 ou sem valor, o chip fica igual ao original.
+  labelMaxRows?: number;
 };
 
 const renderRightComponent = (
@@ -86,7 +89,11 @@ export const Chip = ({
   maxWidth,
   forceEmptyText = false,
   emptyLabel = 'Untitled',
+  labelMaxRows,
 }: ChipProps) => {
+  // Tabelas e quadros passam 1: nesse caso nada muda (altura fixa, "...").
+  const isMultilineLabel = isDefined(labelMaxRows) && labelMaxRows > 1;
+
   // Cursor precedence mirrors the Linaria ternary:
   // transparent > clickable > disabled > inherit.
   const cursorClass =
@@ -121,6 +128,7 @@ export const Chip = ({
         cursorClass,
         backgroundClass,
         maxWidth ? styles.hasMaxWidth : undefined,
+        isMultilineLabel ? styles.multilineLabel : undefined,
         variant === ChipVariant.Transparent && styles.paddingLeftNone,
         className,
       )}
@@ -137,6 +145,7 @@ export const Chip = ({
           text={label}
           tooltipContent={tooltipLabel}
           alwaysShowTooltip={alwaysShowTooltip}
+          displayedMaxRows={isMultilineLabel ? labelMaxRows : undefined}
         />
       ) : !forceEmptyText && !isLabelHidden ? (
         <div className={styles.emptyLabel}>{emptyLabel}</div>

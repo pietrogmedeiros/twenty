@@ -15,6 +15,7 @@ import {
   PRECATUR_JURIDICO_DEAL_STAGE_VALUE,
   PRECATUR_JURIDICO_PAYMENT_OBJECT_NAME,
 } from 'src/modules/precatur-juridico/constants/precatur-juridico.constants';
+import { PrecaturJuridicoPaymentService } from 'src/modules/precatur-juridico/services/precatur-juridico-payment.service';
 import { PrecaturJuridicoPostPurchaseService } from 'src/modules/precatur-juridico/services/precatur-juridico-post-purchase.service';
 import { PrecaturJuridicoService } from 'src/modules/precatur-juridico/services/precatur-juridico.service';
 import {
@@ -26,6 +27,7 @@ import { isPrecaturJuridicoPaidToAssignor } from 'src/modules/precatur-juridico/
 
 // Negócio entrou em "Jurídico" → espelha na Análise Jurídica.
 // Status da análise mudou → devolve a decisão para o negócio.
+// Pagamento criado pela negociação → completa com os dados do negócio.
 // Pagamento ao cedente pago → abre o Acompanhamento Pós-Compra.
 @Injectable()
 export class PrecaturJuridicoListener {
@@ -34,6 +36,7 @@ export class PrecaturJuridicoListener {
   constructor(
     private readonly precaturJuridicoService: PrecaturJuridicoService,
     private readonly precaturJuridicoPostPurchaseService: PrecaturJuridicoPostPurchaseService,
+    private readonly precaturJuridicoPaymentService: PrecaturJuridicoPaymentService,
   ) {}
 
   @OnDatabaseBatchEvent(
@@ -67,6 +70,20 @@ export class PrecaturJuridicoListener {
     for (const event of payload.events) {
       const { before, after } = event.properties;
 
+      // Comercial marcou o aceite da proposta → análise vai para a Due
+      if (
+        isDefined(event.properties.diff?.aceite) &&
+        after.aceite === true &&
+        before.aceite !== true
+      ) {
+        await this.run(() =>
+          this.precaturJuridicoService.startDueOnProposalAccepted(
+            payload.workspaceId,
+            after.id,
+          ),
+        );
+      }
+
       if (
         !isDefined(event.properties.diff?.status) ||
         after.status === before.status ||
@@ -96,21 +113,40 @@ export class PrecaturJuridicoListener {
     for (const event of payload.events) {
       const { before, after } = event.properties;
 
-      if (
-        !isDefined(event.properties.diff?.status) ||
-        after.status === before.status ||
-        !isDefined(after.negociacaoId)
-      ) {
+      if (!isDefined(after.negociacaoId)) {
         continue;
       }
 
       const dealId = after.negociacaoId;
+
+      // Advogado responsável mudou: o negócio mostra o mesmo advogado
+      if (
+        (before.advogadoResponsavelId ?? null) !==
+        (after.advogadoResponsavelId ?? null)
+      ) {
+        await this.run(() =>
+          this.precaturJuridicoService.syncLawyerToDeal(
+            payload.workspaceId,
+            dealId,
+            after.advogadoResponsavelId ?? null,
+          ),
+        );
+      }
+
+      if (
+        !isDefined(event.properties.diff?.status) ||
+        after.status === before.status
+      ) {
+        continue;
+      }
 
       await this.run(() =>
         this.precaturJuridicoService.syncDecisionToDeal(
           payload.workspaceId,
           dealId,
           after.status,
+          after.id,
+          before.status,
         ),
       );
     }
@@ -128,7 +164,18 @@ export class PrecaturJuridicoListener {
     for (const event of payload.events) {
       const payment = event.properties.after;
 
-      if (isPrecaturJuridicoPaidToAssignor(payment)) {
+      // Criado pela negociação: completa com os dados do negócio antes de abrir
+      // o Pós-compra (que relê o pagamento e confere se está pago ao cedente).
+      const filled = isDefined(payment.negociacaoId)
+        ? await this.runAndReturn(() =>
+            this.precaturJuridicoPaymentService.fillFromDeal(
+              payload.workspaceId,
+              payment.id,
+            ),
+          )
+        : false;
+
+      if (filled === true || isPrecaturJuridicoPaidToAssignor(payment)) {
         await this.run(() =>
           this.precaturJuridicoPostPurchaseService.openForPaidPayment(
             payload.workspaceId,
@@ -150,11 +197,34 @@ export class PrecaturJuridicoListener {
   ) {
     for (const event of payload.events) {
       const { before, after } = event.properties;
+      // O diff do evento guarda relações pelo nome do campo ("negociacao"),
+      // não pela coluna ("negociacaoId"): compara os registros direto.
+      const dealChanged =
+        (before.negociacaoId ?? null) !== (after.negociacaoId ?? null);
+      const precatorioChanged =
+        (before.precatorioId ?? null) !== (after.precatorioId ?? null);
 
-      if (
-        isPrecaturJuridicoPaidToAssignor(before) ||
-        !isPrecaturJuridicoPaidToAssignor(after)
-      ) {
+      // Pagamento existente ligado agora a uma negociação: completa também
+      if (isDefined(after.negociacaoId) && !isDefined(before.negociacaoId)) {
+        await this.run(async () => {
+          await this.precaturJuridicoPaymentService.fillFromDeal(
+            payload.workspaceId,
+            after.id,
+          );
+        });
+      }
+
+      // Abre o Pós-compra quando passa a ser pago, ou quando um pagamento já
+      // pago ganha o vínculo (precatório/negociação) completado pelo sistema.
+      // A abertura é idempotente (um acompanhamento por pagamento).
+      const becamePaid =
+        !isPrecaturJuridicoPaidToAssignor(before) &&
+        isPrecaturJuridicoPaidToAssignor(after);
+      const gotLinkedWhilePaid =
+        isPrecaturJuridicoPaidToAssignor(after) &&
+        (precatorioChanged || dealChanged);
+
+      if (!becamePaid && !gotLinkedWhilePaid) {
         continue;
       }
 
@@ -168,12 +238,18 @@ export class PrecaturJuridicoListener {
   }
 
   private async run(action: () => Promise<void>) {
+    await this.runAndReturn(action);
+  }
+
+  private async runAndReturn<T>(action: () => Promise<T>) {
     try {
-      await action();
+      return await action();
     } catch (error) {
       this.logger.error(
         `Jurídico mirror failed: ${error instanceof Error ? error.message : String(error)}`,
       );
+
+      return undefined;
     }
   }
 }

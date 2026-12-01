@@ -10,6 +10,8 @@ export const getPrecaturJuridicoDecision = (
   analysisStatus: string | null | undefined,
 ): PrecaturJuridicoDecision => {
   switch (analysisStatus) {
+    case PRECATUR_JURIDICO_ANALYSIS_STATUS.PRE_ANALYSIS_DONE:
+      return PRECATUR_JURIDICO_DECISION.PRE_ANALYSIS_DONE;
     case PRECATUR_JURIDICO_ANALYSIS_STATUS.APPROVED:
       return PRECATUR_JURIDICO_DECISION.APPROVED;
     case PRECATUR_JURIDICO_ANALYSIS_STATUS.APPROVED_WITH_CAVEATS:
@@ -20,3 +22,20 @@ export const getPrecaturJuridicoDecision = (
       return PRECATUR_JURIDICO_DECISION.WAITING;
   }
 };
+
+// Para as travas do negócio: Due e Análise definitiva só existem depois da
+// pré-análise finalizada (e do aceite), então contam como pré-análise
+// finalizada (o negócio pode sair do Jurídico); o Fechado segue exigindo a
+// aprovação.
+const ANALYSIS_STATUSES_PAST_PRE_ANALYSIS: readonly string[] = [
+  PRECATUR_JURIDICO_ANALYSIS_STATUS.DUE,
+  PRECATUR_JURIDICO_ANALYSIS_STATUS.FINAL_ANALYSIS,
+];
+
+export const getPrecaturJuridicoGateDecision = (
+  analysisStatus: string | null | undefined,
+): PrecaturJuridicoDecision =>
+  typeof analysisStatus === 'string' &&
+  ANALYSIS_STATUSES_PAST_PRE_ANALYSIS.includes(analysisStatus)
+    ? PRECATUR_JURIDICO_DECISION.PRE_ANALYSIS_DONE
+    : getPrecaturJuridicoDecision(analysisStatus);
