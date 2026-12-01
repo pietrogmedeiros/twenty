@@ -24,14 +24,15 @@ import {
   type PrecaturJuridicoAnalysis,
   type PrecaturJuridicoDeal,
 } from 'src/modules/precatur-juridico/types/precatur-juridico.types';
-import { getPrecaturJuridicoDecision } from 'src/modules/precatur-juridico/utils/get-precatur-juridico-decision.util';
+import { getPrecaturJuridicoGateDecision } from 'src/modules/precatur-juridico/utils/get-precatur-juridico-decision.util';
 import { getPrecaturJuridicoGateBlock } from 'src/modules/precatur-juridico/utils/get-precatur-juridico-gate-block.util';
 
 type StageOption = { value: string; position: number };
 
-// Precatur: o negócio fica preso em "Jurídico" até a Análise Jurídica ligada
-// a ele ser aprovada (ou aprovada com ressalvas). A decisão é lida da própria
-// análise, não do campo do negócio, para o comercial não conseguir driblar.
+// Precatur: o negócio fica preso em "Jurídico" até a pré-análise ser finalizada
+// e não chega em "Fechado" sem a Análise Jurídica aprovada (ou aprovada com
+// ressalvas). A decisão é lida da própria análise, não do campo do negócio,
+// para o comercial não conseguir driblar.
 @Injectable()
 export class PrecaturJuridicoGateService {
   constructor(
@@ -104,7 +105,7 @@ export class PrecaturJuridicoGateService {
           currentStage: deal.status,
           targetStage,
           decision: isDefined(latestAnalysis)
-            ? getPrecaturJuridicoDecision(latestAnalysis.status)
+            ? getPrecaturJuridicoGateDecision(latestAnalysis.status)
             : null,
         });
 
@@ -123,7 +124,17 @@ export class PrecaturJuridicoGateService {
             `Deal ${deal.id} is waiting for Jurídico`,
             CommonQueryRunnerExceptionCode.INVALID_QUERY_INPUT,
             {
-              userFriendlyMessage: msg`Aguardando decisão do jurídico: o negócio passa por "Jurídico" e só avança depois que a Análise Jurídica for aprovada.`,
+              userFriendlyMessage: msg`Aguardando o jurídico: o negócio passa por "Jurídico" e só avança para a proposta depois que a pré-análise for finalizada.`,
+            },
+          );
+        }
+
+        if (block === 'WAITING_APPROVAL') {
+          throw new CommonQueryRunnerException(
+            `Deal ${deal.id} is waiting for Jurídico approval`,
+            CommonQueryRunnerExceptionCode.INVALID_QUERY_INPUT,
+            {
+              userFriendlyMessage: msg`Aguardando aprovação do jurídico: o negócio só pode ir para "Fechado" depois que a Análise Jurídica (Due e Análise definitiva) for aprovada.`,
             },
           );
         }

@@ -1,6 +1,7 @@
 import { isDefined } from 'twenty-shared/utils';
 
 import {
+  PRECATUR_JURIDICO_DEAL_CLOSED_STAGE_VALUE,
   PRECATUR_JURIDICO_DEAL_REJECTED_STAGE_VALUE,
   PRECATUR_JURIDICO_DEAL_STAGE_VALUE,
   PRECATUR_JURIDICO_DECISION,
@@ -9,11 +10,18 @@ import {
 
 type StageOption = { value: string; position: number };
 
-export type PrecaturJuridicoGateBlock = 'WAITING_DECISION' | 'REJECTED';
+export type PrecaturJuridicoGateBlock =
+  | 'WAITING_DECISION'
+  | 'WAITING_APPROVAL'
+  | 'REJECTED';
 
-// Bloqueia passar da etapa "Jurídico" (saindo dela ou pulando por cima) sem
-// análise aprovada. Voltar, ficar e ir para "Perdido" são sempre permitidos;
-// negócio que já estava depois do Jurídico não é afetado.
+// Duas travas. Voltar, ficar e ir para "Perdido" são sempre permitidos.
+//  1. Sair da etapa "Jurídico" (ou pular por cima dela) exige a pré-análise
+//     finalizada ou uma decisão final: o jurídico devolve o negócio ao comercial
+//     com valor atualizado e deságio para o closer fazer a proposta.
+//  2. Chegar em "Fechado" exige a análise aprovada (Due e Análise definitiva
+//     acontecem depois do aceite da proposta). Negócio que já passou do Jurídico
+//     sem nenhuma análise ligada (importados) não é afetado.
 export const getPrecaturJuridicoGateBlock = ({
   stageOptions,
   currentStage,
@@ -39,23 +47,45 @@ export const getPrecaturJuridicoGateBlock = ({
     return null;
   }
 
+  const closedPosition = positionOf(PRECATUR_JURIDICO_DEAL_CLOSED_STAGE_VALUE);
   const currentPosition = positionOf(currentStage) ?? -Infinity;
 
-  if (
-    targetPosition <= juridicoPosition ||
-    currentPosition > juridicoPosition
-  ) {
-    return null;
-  }
+  const isLeavingJuridico =
+    targetPosition > juridicoPosition && currentPosition <= juridicoPosition;
+  // Vale também a partir de "Perdido", que fica depois de "Fechado" no funil
+  const isReachingClosed =
+    isDefined(closedPosition) &&
+    targetPosition >= closedPosition &&
+    currentStage !== PRECATUR_JURIDICO_DEAL_CLOSED_STAGE_VALUE;
+  const isPastJuridicoWithAnalysis =
+    currentPosition > juridicoPosition && decision !== null;
 
-  if (
+  const isApproved =
     decision === PRECATUR_JURIDICO_DECISION.APPROVED ||
-    decision === PRECATUR_JURIDICO_DECISION.APPROVED_WITH_CAVEATS
-  ) {
-    return null;
+    decision === PRECATUR_JURIDICO_DECISION.APPROVED_WITH_CAVEATS;
+
+  if (isReachingClosed && (isLeavingJuridico || isPastJuridicoWithAnalysis)) {
+    if (isApproved) {
+      return null;
+    }
+
+    return decision === PRECATUR_JURIDICO_DECISION.REJECTED
+      ? 'REJECTED'
+      : 'WAITING_APPROVAL';
   }
 
-  return decision === PRECATUR_JURIDICO_DECISION.REJECTED
-    ? 'REJECTED'
-    : 'WAITING_DECISION';
+  if (isLeavingJuridico) {
+    if (
+      isApproved ||
+      decision === PRECATUR_JURIDICO_DECISION.PRE_ANALYSIS_DONE
+    ) {
+      return null;
+    }
+
+    return decision === PRECATUR_JURIDICO_DECISION.REJECTED
+      ? 'REJECTED'
+      : 'WAITING_DECISION';
+  }
+
+  return null;
 };
