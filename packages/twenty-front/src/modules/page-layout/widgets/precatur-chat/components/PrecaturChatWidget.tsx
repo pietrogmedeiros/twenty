@@ -1,11 +1,16 @@
 import { useObjectMetadataItem } from '@/object-metadata/hooks/useObjectMetadataItem';
+import { useObjectMetadataItems } from '@/object-metadata/hooks/useObjectMetadataItems';
 import { getObjectRecordIdentifier } from '@/object-metadata/utils/getObjectRecordIdentifier';
 import { recordStoreFamilyState } from '@/object-record/record-store/states/recordStoreFamilyState';
 import { type PageLayoutWidget } from '@/page-layout/types/PageLayoutWidget';
 import { PrecaturChatThread } from '@/precatur-chat/components/PrecaturChatThread';
+import { PRECATUR_CHAT_DEAL_OBJECT_NAME } from '@/precatur-chat/constants/PrecaturChatDealObjectName';
 import { PRECATUR_CHAT_PRECATORIO_OBJECT_NAME } from '@/precatur-chat/constants/PrecaturChatPrecatorioObjectName';
+import { PRECATUR_CHAT_CASE_OBJECTS } from '@/precatur-chat/constants/PrecaturChatThreadAnchors';
 import { useIsPrecaturChatEnabled } from '@/precatur-chat/hooks/useIsPrecaturChatEnabled';
 import { usePrecaturChatThreadTarget } from '@/precatur-chat/hooks/usePrecaturChatThreadTarget';
+import { type PrecaturChatTarget } from '@/precatur-chat/types/PrecaturChatTarget';
+import { type PrecaturChatThreadTarget } from '@/precatur-chat/utils/getPrecaturChatThreadTarget';
 import { useTargetRecord } from '@/ui/layout/contexts/useTargetRecord';
 import { useAtomFamilyStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilyStateValue';
 import { styled } from '@linaria/react';
@@ -59,7 +64,6 @@ export const PrecaturChatWidget = ({
 };
 
 const PrecaturChatWidgetContent = () => {
-  const { t } = useLingui();
   const targetRecord = useTargetRecord();
 
   const { objectMetadataItem } = useObjectMetadataItem({
@@ -80,12 +84,84 @@ const PrecaturChatWidgetContent = () => {
       }).name
     : objectMetadataItem.labelSingular;
 
-  // Uma conversa por caso: Análise, Pós-compra, Pagamento, Precatório... usam
-  // a conversa da negociação (ver PRECATUR_CHAT_CASE_OBJECTS)
-  const threadTarget = usePrecaturChatThreadTarget({
+  const { objectMetadataItems } = useObjectMetadataItems();
+
+  const target: PrecaturChatTarget = {
     targetObjectNameSingular: targetRecord.targetObjectNameSingular,
     targetRecordId: targetRecord.id,
-  });
+  };
+
+  // Uma conversa por caso: Análise, Pós-compra, Pagamento, Precatório... usam
+  // a conversa da negociação (ver PRECATUR_CHAT_CASE_OBJECTS). Só monta a
+  // busca do caso quando o workspace tem o objeto Negociação: buscar um objeto
+  // que não existe quebra o widget (ex.: Filial Salvador, que usa outro funil)
+  const hasDealObject = objectMetadataItems.some(
+    (item) =>
+      item.nameSingular === PRECATUR_CHAT_DEAL_OBJECT_NAME && item.isActive,
+  );
+  const isCaseObject = isDefined(
+    PRECATUR_CHAT_CASE_OBJECTS[targetRecord.targetObjectNameSingular],
+  );
+
+  if (isCaseObject && hasDealObject) {
+    return (
+      <PrecaturChatWidgetCaseThread
+        target={target}
+        targetRecordLabel={targetRecordLabel}
+      />
+    );
+  }
+
+  return (
+    <PrecaturChatWidgetThreadView
+      threadTarget={{
+        ...target,
+        anchorLabel: null,
+        isAnchored: false,
+        isResolving: false,
+        hasSeveralDeals: false,
+      }}
+      targetRecordLabel={targetRecordLabel}
+      isPrecatorioPage={false}
+    />
+  );
+};
+
+type PrecaturChatWidgetCaseThreadProps = {
+  target: PrecaturChatTarget;
+  targetRecordLabel: string;
+};
+
+const PrecaturChatWidgetCaseThread = ({
+  target,
+  targetRecordLabel,
+}: PrecaturChatWidgetCaseThreadProps) => {
+  const threadTarget = usePrecaturChatThreadTarget(target);
+
+  return (
+    <PrecaturChatWidgetThreadView
+      threadTarget={threadTarget}
+      targetRecordLabel={targetRecordLabel}
+      isPrecatorioPage={
+        target.targetObjectNameSingular === PRECATUR_CHAT_PRECATORIO_OBJECT_NAME
+      }
+    />
+  );
+};
+
+type PrecaturChatWidgetThreadViewProps = {
+  threadTarget: PrecaturChatThreadTarget;
+  targetRecordLabel: string;
+  isPrecatorioPage: boolean;
+};
+
+const PrecaturChatWidgetThreadView = ({
+  threadTarget,
+  targetRecordLabel,
+  isPrecatorioPage,
+}: PrecaturChatWidgetThreadViewProps) => {
+  const { t } = useLingui();
+
   const threadLabel = threadTarget.isAnchored
     ? (threadTarget.anchorLabel ?? t`Negotiation`)
     : targetRecordLabel;
@@ -99,9 +175,6 @@ const PrecaturChatWidgetContent = () => {
   }
 
   const anchorLabel = threadTarget.anchorLabel;
-  const isPrecatorioPage =
-    targetRecord.targetObjectNameSingular ===
-    PRECATUR_CHAT_PRECATORIO_OBJECT_NAME;
 
   return (
     <StyledContainer>

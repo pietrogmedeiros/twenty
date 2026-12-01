@@ -134,9 +134,22 @@ export const usePrecaturDocumentRequirementContext = (
 
   const canQuery = isEnabled && isCaseObject && isDefined(analysisMetadata);
 
+  // A aba Arquivos usa este hook em todo registro. Buscar um objeto que não
+  // existe no workspace quebra o widget mesmo com a consulta desligada (o
+  // Twenty procura os metadados antes de olhar o skip). Ex.: Filial Salvador,
+  // sem Negociação nem Análise. Nesse caso a consulta, que já fica desligada,
+  // aponta para o objeto da própria página, que sempre existe.
+  const queryableObjectName = (
+    objectMetadataItem: EnrichedObjectMetadataItem | undefined,
+    nameSingular: string,
+  ) => (isDefined(objectMetadataItem) ? nameSingular : targetObjectName);
+
   const { records: analyses, loading: isAnalysisLoading } =
     useFindManyRecords<ObjectRecord>({
-      objectNameSingular: analysisObjectName,
+      objectNameSingular: queryableObjectName(
+        analysisMetadata,
+        analysisObjectName,
+      ),
       filter: analysisFilter ?? undefined,
       orderBy: [{ createdAt: 'DescNullsLast' }],
       limit: 1,
@@ -154,11 +167,14 @@ export const usePrecaturDocumentRequirementContext = (
   // Ordem de criação: com regra duplicada vale a última, como no servidor
   const { records: rules, loading: isRulesLoading } =
     useFindManyRecords<PrecaturStageRule>({
-      objectNameSingular: PRECATUR_STAGE_RULE_OBJECT_NAME,
+      objectNameSingular: queryableObjectName(
+        ruleMetadata,
+        PRECATUR_STAGE_RULE_OBJECT_NAME,
+      ),
       filter: rulesFilter,
       orderBy: [{ createdAt: 'AscNullsFirst' }],
       recordGqlFields: PRECATUR_STAGE_RULE_RECORD_GQL_FIELDS,
-      skip: !canQuery,
+      skip: !canQuery || !isDefined(ruleMetadata),
     });
 
   const isTargetAnalysis = targetObjectName === analysisObjectName;
@@ -202,11 +218,11 @@ export const usePrecaturDocumentRequirementContext = (
 
   const { records: deals, loading: isDealLoading } =
     useFindManyRecords<ObjectRecord>({
-      objectNameSingular: dealObjectName,
+      objectNameSingular: queryableObjectName(dealMetadata, dealObjectName),
       filter: dealFilter,
       recordGqlFields: dealRecordGqlFields,
       limit: 1,
-      skip: !canQuery || !needsDeal,
+      skip: !canQuery || !needsDeal || !isDefined(dealMetadata),
     });
 
   const deal = deals[0] as Record<string, unknown> | undefined;

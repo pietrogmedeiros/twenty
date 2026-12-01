@@ -31,9 +31,15 @@ export const usePrecaturMissingRequiredFields = ({
     [objectNameSingular],
   );
 
-  // Ordem de criação: com regra duplicada vale a última, como no servidor
+  // Ordem de criação: com regra duplicada vale a última, como no servidor.
+  // Este hook roda no painel de campos de todo registro: sem o objeto de
+  // regras no workspace, buscar por ele quebraria o painel inteiro (o Twenty
+  // procura os metadados antes de olhar o skip). Nesse caso a consulta, que já
+  // fica desligada, aponta para o objeto do próprio painel, que sempre existe.
   const { records: rules } = useFindManyRecords<PrecaturStageRule>({
-    objectNameSingular: PRECATUR_STAGE_RULE_OBJECT_NAME,
+    objectNameSingular: isEnabled
+      ? PRECATUR_STAGE_RULE_OBJECT_NAME
+      : objectNameSingular,
     filter,
     orderBy: [{ createdAt: 'AscNullsFirst' }],
     recordGqlFields: PRECATUR_STAGE_RULE_RECORD_GQL_FIELDS,
