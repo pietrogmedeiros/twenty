@@ -7,6 +7,10 @@ export type RecordInlineCellContextProps = {
   label?: string;
   labelWidth?: number;
   showLabel?: boolean;
+  // Precatur: valor em várias linhas e vazio como "—" (o nome do campo já está
+  // ao lado). Só no painel do registro; os balões dos cards do kanban e do
+  // calendário passam false. Sem valor, segue showLabel.
+  isMultilineDisplay?: boolean;
   buttonIcon?: IconComponent;
   editModeContent?: ReactElement;
   editModeContentOnly?: boolean;

@@ -13,6 +13,7 @@ declare const classNames: {
   readonly interactiveRegular: 'interactiveRegular';
   readonly hasMaxWidth: 'hasMaxWidth';
   readonly paddingLeftNone: 'paddingLeftNone';
+  readonly multilineLabel: 'multilineLabel';
   readonly emptyLabel: 'emptyLabel';
   readonly rightComponentDivider: 'rightComponentDivider';
 };

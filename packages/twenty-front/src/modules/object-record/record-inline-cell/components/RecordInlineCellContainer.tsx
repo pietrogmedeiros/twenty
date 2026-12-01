@@ -9,11 +9,7 @@ import { getRecordFieldInputInstanceId } from '@/object-record/utils/getRecordFi
 
 import { assertFieldMetadata } from '@/object-record/record-field/ui/types/guards/assertFieldMetadata';
 import { isFieldText } from '@/object-record/record-field/ui/types/guards/isFieldText';
-import {
-  AppTooltip,
-  OverflowingTextWithTooltip,
-  TooltipDelay,
-} from 'twenty-ui/surfaces';
+import { AppTooltip, TooltipDelay } from 'twenty-ui/surfaces';
 import { FieldMetadataType } from '~/generated-metadata/graphql';
 import { useRecordInlineCellContext } from './RecordInlineCellContext';
 
@@ -21,6 +17,8 @@ const StyledIconContainer = styled.div`
   align-items: center;
   color: ${themeCssVariables.font.color.tertiary};
   display: flex;
+  flex-shrink: 0;
+  height: 24px;
   width: 16px;
 
   svg {
@@ -32,17 +30,26 @@ const StyledIconContainer = styled.div`
   }
 `;
 
-const StyledLabelAndIconContainer = styled.div`
-  align-items: center;
+// Com o nome visível (painel do card), a linha cresce para o nome quebrar em mais
+// de uma linha em vez de ser cortado com "...". Sem nome (cards do kanban): igual ao original.
+const StyledLabelAndIconContainer = styled.div<{ isLabelShown: boolean }>`
+  align-items: ${({ isLabelShown }) =>
+    isLabelShown ? 'flex-start' : 'center'};
   align-self: flex-start;
   color: ${themeCssVariables.font.color.tertiary};
   display: flex;
   gap: ${themeCssVariables.spacing[1]};
-  height: 24px;
+  height: ${({ isLabelShown }) => (isLabelShown ? 'auto' : '24px')};
+  min-height: 24px;
 `;
 
-const StyledValueContainer = styled.div<{ readonly: boolean }>`
+const StyledValueContainer = styled.div<{
+  readonly: boolean;
+  isLabelShown: boolean;
+}>`
+  align-items: ${({ isLabelShown }) => (isLabelShown ? 'center' : 'normal')};
   display: flex;
+  min-height: ${({ isLabelShown }) => (isLabelShown ? '24px' : 'auto')};
   min-width: 0;
   position: relative;
   user-select: text;
@@ -50,13 +57,23 @@ const StyledValueContainer = styled.div<{ readonly: boolean }>`
 `;
 
 const StyledLabelContainer = styled.div<{ width?: number }>`
+  align-items: center;
   color: ${themeCssVariables.font.color.tertiary};
+  display: flex;
   font-size: ${themeCssVariables.font.size.sm};
+  line-height: 1.3;
+  min-height: 24px;
+  overflow-wrap: anywhere;
+  white-space: normal;
   width: ${({ width }) => (width !== undefined ? `${width}px` : 'auto')};
 `;
 
-const StyledInlineCellBaseContainer = styled.div<{ readonly: boolean }>`
-  align-items: center;
+const StyledInlineCellBaseContainer = styled.div<{
+  readonly: boolean;
+  isLabelShown: boolean;
+}>`
+  align-items: ${({ isLabelShown }) =>
+    isLabelShown ? 'flex-start' : 'center'};
   box-sizing: border-box;
   cursor: ${({ readonly }) => (readonly ? 'default' : 'pointer')};
   display: flex;
@@ -106,19 +123,27 @@ export const RecordInlineCellContainer = () => {
   return (
     <StyledInlineCellBaseContainer
       readonly={readonly ?? false}
+      isLabelShown={showLabel ?? false}
       onMouseEnter={handleContainerMouseEnter}
       onMouseLeave={handleContainerMouseLeave}
     >
       {(IconLabel || label) && (
-        <StyledLabelAndIconContainer id={labelId}>
-          {IconLabel && (
+        <StyledLabelAndIconContainer
+          id={labelId}
+          isLabelShown={showLabel ?? false}
+        >
+          {IconLabel ? (
             <StyledIconContainer>
               <IconLabel stroke={theme.icon.stroke.sm} />
             </StyledIconContainer>
+          ) : (
+            // Campo sem ícone: reserva o espaço dele, para o nome e o valor
+            // ficarem alinhados com os demais campos do painel
+            showLabel && <StyledIconContainer />
           )}
           {showLabel && (
             <StyledLabelContainer width={labelWidth}>
-              <OverflowingTextWithTooltip text={label} displayedMaxRows={1} />
+              {label}
             </StyledLabelContainer>
           )}
           {/* TODO: Displaying Tooltips on the board is causing performance issues https://react-tooltip.com/docs/examples/render */}
@@ -135,7 +160,11 @@ export const RecordInlineCellContainer = () => {
           )}
         </StyledLabelAndIconContainer>
       )}
-      <StyledValueContainer readonly={readonly ?? false} id={anchorId}>
+      <StyledValueContainer
+        readonly={readonly ?? false}
+        isLabelShown={showLabel ?? false}
+        id={anchorId}
+      >
         <RecordInlineCellValue />
       </StyledValueContainer>
     </StyledInlineCellBaseContainer>

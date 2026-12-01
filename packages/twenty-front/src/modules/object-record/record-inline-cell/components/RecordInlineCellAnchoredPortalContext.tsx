@@ -12,10 +12,12 @@ import { useIcons } from 'twenty-ui/icon';
 
 type RecordInlineCellAnchoredPortalContextProps = {
   children: ReactNode;
+  isMultilineDisplay?: boolean;
 };
 
 export const RecordInlineCellAnchoredPortalContext = ({
   children,
+  isMultilineDisplay = false,
 }: RecordInlineCellAnchoredPortalContextProps) => {
   const {
     isRecordFieldReadOnly,
@@ -38,6 +40,7 @@ export const RecordInlineCellAnchoredPortalContext = ({
     label: fieldDefinition.label,
     labelWidth: fieldDefinition.labelWidth,
     showLabel: fieldDefinition.showLabel,
+    isMultilineDisplay,
     isCentered,
     editModeContent: <FieldInput />,
     displayModeContent: <FieldDisplay />,

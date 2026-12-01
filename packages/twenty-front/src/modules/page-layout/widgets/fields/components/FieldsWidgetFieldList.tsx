@@ -13,11 +13,14 @@ import { useSetAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useSe
 type FieldsWidgetFieldListProps = {
   fields: FieldsWidgetGroupField[];
   instanceId: string;
+  // Campo → etapa que o exige (calculado uma vez no FieldsWidget)
+  missingRequiredFields: Map<string, string>;
 };
 
 export const FieldsWidgetFieldList = ({
   fields,
   instanceId,
+  missingRequiredFields,
 }: FieldsWidgetFieldListProps) => {
   const targetRecord = useTargetRecord();
 
@@ -49,6 +52,9 @@ export const FieldsWidgetFieldList = ({
   return fields.map(({ fieldMetadataItem, globalIndex }) => (
     <FieldsWidgetFieldItem
       key={targetRecord.id + fieldMetadataItem.id}
+      missingRequiredStageLabel={missingRequiredFields.get(
+        fieldMetadataItem.name,
+      )}
       fieldMetadataItem={fieldMetadataItem}
       globalIndex={globalIndex}
       recordId={targetRecord.id}

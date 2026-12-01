@@ -12,12 +12,18 @@ import {
 import { RecordFieldComponentInstanceContext } from '@/object-record/record-field/ui/states/contexts/RecordFieldComponentInstanceContext';
 import { isJunctionRelationForbidden } from '@/object-record/record-field/ui/utils/junction/isJunctionRelationForbidden';
 import { RecordInlineCell } from '@/object-record/record-inline-cell/components/RecordInlineCell';
+import { RECORD_INLINE_CELL_LABEL_WIDTH_IN_PX } from '@/object-record/record-inline-cell/constants/RecordInlineCellLabelWidthInPx';
+import { RECORD_INLINE_CELL_MULTILINE_MAX_ROWS } from '@/object-record/record-inline-cell/constants/RecordInlineCellMultilineMaxRows';
 import { getRecordFieldInputInstanceId } from '@/object-record/utils/getRecordFieldInputId';
 import { getObjectPermissionsFromMapByObjectMetadataId } from '@/settings/roles/role-permissions/objects-permissions/utils/getObjectPermissionsFromMapByObjectMetadataId';
+import { styled } from '@linaria/react';
+import { t } from '@lingui/core/macro';
 import {
   type CoreObjectNameSingular,
   type ObjectPermissions,
 } from 'twenty-shared/types';
+import { isDefined } from 'twenty-shared/utils';
+import { themeCssVariables } from 'twenty-ui/theme-constants';
 
 type FieldsWidgetFieldItemProps = {
   fieldMetadataItem: FieldMetadataItem;
@@ -35,7 +41,28 @@ type FieldsWidgetFieldItemProps = {
   recordLoading: boolean;
   instanceId: string;
   onMouseEnter: () => void;
+  // Rótulo da próxima etapa que exige este campo e ainda não foi preenchido
+  missingRequiredStageLabel?: string;
 };
+
+// Linha do campo + ponto vermelho (sobre o canto do ícone, sem mudar o alinhamento)
+const StyledFieldRow = styled.div`
+  position: relative;
+  width: 100%;
+`;
+
+const StyledMissingRequiredDot = styled.span`
+  background: ${themeCssVariables.color.red5};
+  border: 1px solid ${themeCssVariables.background.primary};
+  border-radius: 50%;
+  height: 7px;
+  left: 12px;
+  pointer-events: auto;
+  position: absolute;
+  top: 1px;
+  width: 7px;
+  z-index: 1;
+`;
 
 export const FieldsWidgetFieldItem = ({
   fieldMetadataItem,
@@ -50,6 +77,7 @@ export const FieldsWidgetFieldItem = ({
   recordLoading,
   instanceId,
   onMouseEnter,
+  missingRequiredStageLabel,
 }: FieldsWidgetFieldItemProps) => {
   const getIsMetadataItemFromStandardApplication =
     useGetIsMetadataItemFromStandardApplication();
@@ -64,7 +92,7 @@ export const FieldsWidgetFieldItem = ({
     position: globalIndex,
     objectMetadataItem,
     showLabel: true,
-    labelWidth: 90,
+    labelWidth: RECORD_INLINE_CELL_LABEL_WIDTH_IN_PX,
   });
 
   return (
@@ -76,7 +104,11 @@ export const FieldsWidgetFieldItem = ({
         isLabelIdentifier: false,
         fieldDefinition,
         useUpdateRecord,
-        isDisplayModeFixHeight: true,
+        // Valores longos (texto, nome do registro relacionado) quebram em linhas
+        // em vez de serem cortados com "..." (os balões de hover/edição do
+        // FieldsWidget repetem isto: FieldsWidgetCell*Portal)
+        isDisplayModeFixHeight: false,
+        displayedMaxRows: RECORD_INLINE_CELL_MULTILINE_MAX_ROWS,
         isRecordFieldReadOnly: isRecordFieldReadOnly({
           isRecordReadOnly,
           isSystemObject: objectMetadataItem.isSystem,
@@ -107,35 +139,42 @@ export const FieldsWidgetFieldItem = ({
         }),
       }}
     >
-      {isActivityTarget ? (
-        <ActivityTargetsInlineCell
-          componentInstanceId={getRecordFieldInputInstanceId({
-            recordId,
-            fieldName: fieldMetadataItem.name,
-            prefix: instanceId,
-          })}
-          activityObjectNameSingular={
-            targetObjectNameSingular as
-              | CoreObjectNameSingular.Note
-              | CoreObjectNameSingular.Task
-          }
-          activityRecordId={recordId}
-          showLabel={true}
-          maxWidth={200}
-        />
-      ) : (
-        <RecordFieldComponentInstanceContext.Provider
-          value={{
-            instanceId: getRecordFieldInputInstanceId({
+      <StyledFieldRow>
+        {isDefined(missingRequiredStageLabel) && (
+          <StyledMissingRequiredDot
+            title={t`Required to move to "${missingRequiredStageLabel}"`}
+          />
+        )}
+        {isActivityTarget ? (
+          <ActivityTargetsInlineCell
+            componentInstanceId={getRecordFieldInputInstanceId({
               recordId,
               fieldName: fieldMetadataItem.name,
               prefix: instanceId,
-            }),
-          }}
-        >
-          <RecordInlineCell loading={recordLoading} />
-        </RecordFieldComponentInstanceContext.Provider>
-      )}
+            })}
+            activityObjectNameSingular={
+              targetObjectNameSingular as
+                | CoreObjectNameSingular.Note
+                | CoreObjectNameSingular.Task
+            }
+            activityRecordId={recordId}
+            showLabel={true}
+            maxWidth={200}
+          />
+        ) : (
+          <RecordFieldComponentInstanceContext.Provider
+            value={{
+              instanceId: getRecordFieldInputInstanceId({
+                recordId,
+                fieldName: fieldMetadataItem.name,
+                prefix: instanceId,
+              }),
+            }}
+          >
+            <RecordInlineCell loading={recordLoading} />
+          </RecordFieldComponentInstanceContext.Provider>
+        )}
+      </StyledFieldRow>
     </FieldContext.Provider>
   );
 };

@@ -40,6 +40,7 @@ export const LinkChip = ({
   triggerEvent,
   target,
   emptyLabel,
+  labelMaxRows,
 }: LinkChipProps) => {
   const { onClick: onClickHandler, onMouseDown: onMouseDownHandler } =
     useMouseDownNavigation({
@@ -75,6 +76,7 @@ export const LinkChip = ({
           className={className}
           maxWidth={maxWidth}
           emptyLabel={emptyLabel}
+          labelMaxRows={labelMaxRows}
         />
       </Link>
     </span>

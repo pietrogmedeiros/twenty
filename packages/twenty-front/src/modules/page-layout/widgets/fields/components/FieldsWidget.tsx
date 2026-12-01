@@ -5,9 +5,11 @@ import { type PageLayoutWidget } from '@/page-layout/types/PageLayoutWidget';
 import { FieldsWidgetCellEditModePortal } from '@/page-layout/widgets/fields/components/FieldsWidgetCellEditModePortal';
 import { FieldsWidgetCellHoveredPortal } from '@/page-layout/widgets/fields/components/FieldsWidgetCellHoveredPortal';
 import { FieldsWidgetFieldList } from '@/page-layout/widgets/fields/components/FieldsWidgetFieldList';
+import { FieldsWidgetGroup } from '@/page-layout/widgets/fields/components/FieldsWidgetGroup';
 import { FieldsWidgetGroupContainer } from '@/page-layout/widgets/fields/components/FieldsWidgetGroupContainer';
 import { useFieldsWidgetGroupsForDisplay } from '@/page-layout/widgets/fields/hooks/useFieldsWidgetGroupsForDisplay';
 import { useFieldsWidgetHiddenFieldsForDisplay } from '@/page-layout/widgets/fields/hooks/useFieldsWidgetHiddenFieldsForDisplay';
+import { usePrecaturMissingRequiredFields } from '@/precatur-stage-rules/hooks/usePrecaturMissingRequiredFields';
 import { useLayoutRenderingContext } from '@/ui/layout/contexts/LayoutRenderingContext';
 import { useTargetRecord } from '@/ui/layout/contexts/useTargetRecord';
 import { SidePanelProvider } from '@/ui/layout/side-panel/contexts/SidePanelContext';
@@ -81,6 +83,13 @@ export const FieldsWidget = ({ widget }: FieldsWidgetProps) => {
     objectNameSingular: targetRecord.targetObjectNameSingular,
   });
 
+  // Campos que faltam para avançar de etapa (Regras de etapa), marcados com
+  // ponto vermelho: uma consulta só para o painel inteiro
+  const missingRequiredFields = usePrecaturMissingRequiredFields({
+    objectNameSingular: targetRecord.targetObjectNameSingular,
+    recordId: targetRecord.id,
+  });
+
   const shouldShowHiddenFields =
     fieldsConfiguration.shouldAllowUserToSeeHiddenFields === true &&
     hiddenFields.length > 0;
@@ -138,18 +147,17 @@ export const FieldsWidget = ({ widget }: FieldsWidgetProps) => {
               <FieldsWidgetFieldList
                 fields={groups.flatMap((group) => group.fields)}
                 instanceId={instanceId}
+                missingRequiredFields={missingRequiredFields}
               />
             </StyledInlineFieldsPropertyBox>
           ) : (
             groups.map((group) => (
-              <FieldsWidgetGroupContainer key={group.id} title={group.name}>
-                <StyledPropertyBox>
-                  <FieldsWidgetFieldList
-                    fields={group.fields}
-                    instanceId={instanceId}
-                  />
-                </StyledPropertyBox>
-              </FieldsWidgetGroupContainer>
+              <FieldsWidgetGroup
+                key={group.id}
+                group={group}
+                instanceId={instanceId}
+                missingRequiredFields={missingRequiredFields}
+              />
             ))
           )}
 
@@ -162,6 +170,7 @@ export const FieldsWidget = ({ widget }: FieldsWidgetProps) => {
                 <FieldsWidgetFieldList
                   fields={hiddenFieldsWithOffsetGlobalIndex}
                   instanceId={instanceId}
+                  missingRequiredFields={missingRequiredFields}
                 />
               </StyledPropertyBox>
             </FieldsWidgetGroupContainer>

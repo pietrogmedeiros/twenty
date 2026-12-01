@@ -20,10 +20,13 @@ export const StyledPageInfoIcon = styled.div<{ iconColor?: string }>`
   padding: ${themeCssVariables.spacing[1]};
 `;
 
+// Título longo ocupa a largura toda (quebrando em linhas) e a data ("Criado ...")
+// desce para a linha de baixo, em vez de o título ser cortado em 150px.
 export const StyledPageInfoTextContainer = styled.div`
   align-items: center;
   display: flex;
   flex: 1;
+  flex-wrap: wrap;
   gap: ${themeCssVariables.spacing[0.5]};
   min-width: 0;
 `;
@@ -32,7 +35,7 @@ export const StyledPageInfoTitleContainer = styled.div`
   color: ${themeCssVariables.font.color.primary};
   font-size: ${themeCssVariables.font.size.md};
   font-weight: ${themeCssVariables.font.weight.semiBold};
-  max-width: 150px;
+  max-width: 100%;
   min-width: 0;
   padding-inline: ${themeCssVariables.spacing[1]};
 `;
