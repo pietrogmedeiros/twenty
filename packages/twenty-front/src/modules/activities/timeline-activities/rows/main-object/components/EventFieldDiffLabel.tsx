@@ -1,7 +1,6 @@
 import { styled } from '@linaria/react';
 
 import { type FieldMetadataItem } from '@/object-metadata/types/FieldMetadataItem';
-import { Icon123, useIcons } from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
 type EventFieldDiffLabelProps = {
@@ -9,35 +8,19 @@ type EventFieldDiffLabelProps = {
 };
 
 const StyledUpdatedFieldContainer = styled.div`
-  align-items: center;
-  color: ${themeCssVariables.font.color.tertiary};
-  display: flex;
-  gap: ${themeCssVariables.spacing[1]};
+  color: ${themeCssVariables.font.color.secondary};
+  font-weight: ${themeCssVariables.font.weight.medium};
+  overflow-wrap: anywhere;
+  white-space: normal;
 `;
 
-const StyledUpdatedFieldIconContainer = styled.div`
-  align-items: center;
-  display: flex;
-  flex-direction: row;
-  height: 14px;
-  width: 14px;
-`;
-
+// "Etapa:" — sem ícone, no formato "Campo: antes → depois".
 export const EventFieldDiffLabel = ({
   fieldMetadataItem,
 }: EventFieldDiffLabelProps) => {
-  const { getIcon } = useIcons();
-
-  const IconComponent = fieldMetadataItem?.icon
-    ? getIcon(fieldMetadataItem?.icon)
-    : Icon123;
-
   return (
     <StyledUpdatedFieldContainer>
-      <StyledUpdatedFieldIconContainer>
-        <IconComponent />
-      </StyledUpdatedFieldIconContainer>
-      {fieldMetadataItem.label}
+      {fieldMetadataItem.label}:
     </StyledUpdatedFieldContainer>
   );
 };
