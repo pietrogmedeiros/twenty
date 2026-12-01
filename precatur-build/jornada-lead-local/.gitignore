@@ -1,0 +1,4 @@
+.twenty.env
+.twenty.local.env
+backups_twenty/
+__pycache__/
