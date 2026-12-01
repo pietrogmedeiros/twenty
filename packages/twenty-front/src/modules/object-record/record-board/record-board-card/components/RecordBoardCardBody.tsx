@@ -4,6 +4,7 @@ import { RecordBoardContext } from '@/object-record/record-board/contexts/Record
 import { StopPropagationContainer } from '@/object-record/record-board/record-board-card/components/StopPropagationContainer';
 import { RECORD_BOARD_CARD_INPUT_ID_PREFIX } from '@/object-record/record-board/record-board-card/constants/RecordBoardCardInputIdPrefix';
 import { RecordBoardCardContext } from '@/object-record/record-board/record-board-card/contexts/RecordBoardCardContext';
+import { recordBoardCardEditModePositionComponentState } from '@/object-record/record-board/record-board-card/states/recordBoardCardEditModePositionComponentState';
 import { recordBoardCardHoverPositionComponentState } from '@/object-record/record-board/record-board-card/states/recordBoardCardHoverPositionComponentState';
 import { RecordCardBodyContainer } from '@/object-record/record-card/components/RecordCardBodyContainer';
 import { visibleRecordFieldsComponentSelector } from '@/object-record/record-field/states/visibleRecordFieldsComponentSelector';
@@ -13,12 +14,17 @@ import {
   type RecordUpdateHookParams,
 } from '@/object-record/record-field/ui/contexts/FieldContext';
 import { RecordFieldComponentInstanceContext } from '@/object-record/record-field/ui/states/contexts/RecordFieldComponentInstanceContext';
+import { isFieldValueEmpty } from '@/object-record/record-field/ui/utils/isFieldValueEmpty';
 import { useRecordIndexContextOrThrow } from '@/object-record/record-index/contexts/RecordIndexContext';
 import { RecordInlineCell } from '@/object-record/record-inline-cell/components/RecordInlineCell';
+import { recordStoreFamilyState } from '@/object-record/record-store/states/recordStoreFamilyState';
 import { getRecordFieldInputInstanceId } from '@/object-record/utils/getRecordFieldInputId';
 import { useAtomComponentSelectorValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentSelectorValue';
+import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
+import { useAtomFamilyStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilyStateValue';
 import { useSetAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useSetAtomComponentState';
 import { useContext } from 'react';
+import { isDefined } from 'twenty-shared/utils';
 
 export const RecordBoardCardBody = () => {
   const { recordId, isRecordReadOnly, isDragOverlay } = useContext(
@@ -54,6 +60,42 @@ export const RecordBoardCardBody = () => {
       recordField.fieldMetadataItemId !== labelIdentifierFieldMetadataItem?.id,
   );
 
+  // Precatur: o cartão não mostra campos vazios (só repetiam o nome do campo em
+  // cinza e deixavam o cartão alto). A posição de hover/edição continua sendo o
+  // índice na lista COMPLETA acima, que é a que os balões usam
+  // (useRecordBoardCardMetadataFromPosition): esconder um campo não desloca o
+  // balão para outro campo. O campo em edição fica visível mesmo se esvaziar,
+  // para o balão não perder a âncora.
+  const recordStore = useAtomFamilyStateValue(recordStoreFamilyState, recordId);
+
+  const recordBoardCardEditModePosition = useAtomComponentStateValue(
+    recordBoardCardEditModePositionComponentState,
+  );
+
+  const recordFieldsToRender = visibleRecordFieldsExceptLabelIdentifier
+    .map((recordField, index) => ({ recordField, index }))
+    .filter(({ recordField, index }) => {
+      const fieldDefinition =
+        fieldDefinitionByFieldMetadataItemId[recordField.fieldMetadataItemId];
+
+      // Sem os dados do registro ainda (ou sem definição): mostra, não esconde
+      if (
+        index === recordBoardCardEditModePosition ||
+        !isDefined(recordStore) ||
+        !isDefined(fieldDefinition)
+      ) {
+        return true;
+      }
+
+      return !isFieldValueEmpty({
+        fieldDefinition,
+        fieldValue: recordStore[fieldDefinition.metadata.fieldName],
+        selectOptionValues: (
+          fieldDefinition.metadata as { options?: { value: string }[] }
+        ).options?.map((option) => option.value),
+      });
+    });
+
   const setRecordBoardCardHoverPosition = useSetAtomComponentState(
     recordBoardCardHoverPositionComponentState,
   );
@@ -66,7 +108,7 @@ export const RecordBoardCardBody = () => {
 
   return (
     <RecordCardBodyContainer>
-      {visibleRecordFieldsExceptLabelIdentifier.map((recordField, index) => {
+      {recordFieldsToRender.map(({ recordField, index }) => {
         const correspondingFieldDefinition =
           fieldDefinitionByFieldMetadataItemId[recordField.fieldMetadataItemId];
 
