@@ -52,4 +52,29 @@ describe('getPrecaturMissingDocuments', () => {
       }),
     ).toEqual([]);
   });
+
+  it('should require the marriage certificate only for married sellers', () => {
+    const ruleItems = ['documento:CERTIDAO_CIVIL_SE_CASADO'];
+    const labels = new Map([['CERTIDAO_CIVIL', 'Certidão de casamento']]);
+    const missingFor = (
+      record: Record<string, unknown>,
+      present: string[] = [],
+    ) =>
+      getPrecaturMissingDocuments({
+        ruleItems,
+        record,
+        presentDocumentTypes: new Set(present),
+        documentTypeLabelByValue: labels,
+      });
+
+    expect(missingFor({ estadoCivil: 'SOLTEIRO' })).toEqual([]);
+    expect(missingFor({})).toEqual([]);
+    expect(missingFor({ estadoCivil: 'CASADO' })).toEqual([
+      'Certidão de casamento (cedente casado ou em união estável)',
+    ]);
+    expect(missingFor({ estadoCivil: 'UNIAO_ESTAVEL' })).toHaveLength(1);
+    expect(missingFor({ estadoCivil: 'CASADO' }, ['CERTIDAO_CIVIL'])).toEqual(
+      [],
+    );
+  });
 });

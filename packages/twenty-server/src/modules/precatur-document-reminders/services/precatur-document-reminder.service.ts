@@ -12,12 +12,12 @@ import {
 } from 'src/modules/precatur-chat/utils/build-precatur-chat-system-message.util';
 import { PRECATUR_DOCUMENT_REMINDER } from 'src/modules/precatur-document-reminders/constants/precatur-document-reminder.constants';
 import { getPrecaturDocumentReminderAction } from 'src/modules/precatur-document-reminders/utils/get-precatur-document-reminder-action.util';
+import {
+  getPrecaturMissingDocumentsByStage,
+  type PrecaturRuleItemsByStage,
+} from 'src/modules/precatur-document-reminders/utils/get-precatur-missing-documents-by-stage.util';
 import { getPrecaturSettingWorkspaceMemberId } from 'src/modules/precatur-document-reminders/utils/get-precatur-setting-workspace-member-id.util';
 import { PrecaturDocumentFolderService } from 'src/modules/precatur-documents/services/precatur-document-folder.service';
-import {
-  getPrecaturMissingDocuments,
-  isPrecaturDocumentRuleItem,
-} from 'src/modules/precatur-documents/utils/get-precatur-missing-documents.util';
 
 type AnalysisRecord = {
   id: string;
@@ -35,8 +35,6 @@ type DealRecord = {
   name: string | null;
   responsavelComercialId: string | null;
 };
-
-type StageRuleRecord = { id: string; requiredFieldNames: unknown };
 
 const { status } = PRECATUR_DOCUMENT_REMINDER;
 
@@ -95,14 +93,27 @@ export class PrecaturDocumentReminderService {
         return;
       }
 
-      const ruleItems = await this.getRequiredRuleItems(workspaceId);
+      const ruleItemsByStage = await this.getRuleItemsByStage(workspaceId);
       const typesByRecordId =
-        await this.precaturDocumentFolderService.getDocumentTypesByRecordId({
+        await this.precaturDocumentFolderService.getDocumentTypesForAnalyses({
           workspaceId,
-          objectName: PRECATUR_DOCUMENT_REMINDER.analysisObjectName,
-          records: analyses as unknown as Record<string, unknown>[],
-          folderContext,
+          analyses: analyses as unknown as (Record<string, unknown> & {
+            id: string;
+            negociacaoId?: string | null;
+          })[],
+          analysisFolderContext: folderContext,
         });
+      // Estado civil da negociação: decide se a certidão de casamento é cobrada
+      const recordByAnalysisId = new Map(
+        (
+          await this.precaturDocumentFolderService.withDealCivilStatus({
+            workspaceId,
+            records: analyses as unknown as (Record<string, unknown> & {
+              id: string;
+            })[],
+          })
+        ).map((record) => [record.id, record]),
+      );
       const dealById = await this.getDealsById(workspaceId, analyses);
       const memberById = await this.getMembersById(workspaceId, [
         ...dealById.values(),
@@ -110,12 +121,15 @@ export class PrecaturDocumentReminderService {
       const manager = await this.getManager(workspaceId);
 
       for (const analysis of analyses) {
-        const missing = getPrecaturMissingDocuments({
-          ruleItems,
-          record: analysis as unknown as Record<string, unknown>,
+        const missingByStage = getPrecaturMissingDocumentsByStage({
+          ruleItemsByStage,
+          record:
+            recordByAnalysisId.get(analysis.id) ??
+            (analysis as unknown as Record<string, unknown>),
           presentDocumentTypes: typesByRecordId.get(analysis.id) ?? new Set(),
           documentTypeLabelByValue: folderContext.documentTypeLabelByValue,
         });
+        const missing = missingByStage.flatMap((group) => group.missing);
         const sentCount = analysis.cobrancaDocumentosEnviadas ?? 0;
         const action = getPrecaturDocumentReminderAction({
           isStopped: PRECATUR_DOCUMENT_REMINDER.stopStages.includes(
@@ -150,7 +164,9 @@ export class PrecaturDocumentReminderService {
           ? memberById.get(deal.responsavelComercialId)
           : undefined;
         const label = deal?.name ?? analysis.name ?? 'Análise Jurídica';
-        const missingText = missing.join(', ');
+        const missingText = missingByStage
+          .map((group) => `${group.missing.join(', ')} (para ${group.label})`)
+          .join('; ');
 
         // Cobrança fica no bate-papo do negócio (é o comercial quem junta os
         // documentos); sem negócio, no da própria análise
@@ -168,7 +184,7 @@ export class PrecaturDocumentReminderService {
             targetRecordId: target.recordId,
             targetRecordLabel: label,
             mentionedMembers: isDefined(responsible) ? [responsible] : [],
-            text: `faltam documentos na pasta do precatório de "${label}" para a Due: ${missingText}. Anexe na aba Arquivos (cobrança ${sentCount + 1} de ${PRECATUR_DOCUMENT_REMINDER.maxReminders}).`,
+            text: `faltam documentos na pasta do precatório de "${label}": ${missingText}. Anexe na aba Arquivos (cobrança ${sentCount + 1} de ${PRECATUR_DOCUMENT_REMINDER.maxReminders}).`,
           });
 
           await analysisRepository.update(
@@ -201,30 +217,41 @@ export class PrecaturDocumentReminderService {
     });
   }
 
-  // Documentos exigidos pela regra da Due (ajustável na tela de regras)
-  private async getRequiredRuleItems(workspaceId: string) {
-    const ruleRepository = await this.globalWorkspaceOrmManager.getRepository<
-      StageRuleRecord & Record<string, unknown>
-    >(workspaceId, 'regraEtapa', { shouldBypassPermissionChecks: true });
-    const rules = await ruleRepository.find({
-      where: {
-        objectNameSingular: PRECATUR_DOCUMENT_REMINDER.analysisObjectName,
-        stageFieldName: PRECATUR_DOCUMENT_REMINDER.stageFieldName,
-        stageValue: PRECATUR_DOCUMENT_REMINDER.ruleStage,
-      },
-    });
-    const items = rules
-      .flatMap((rule) =>
-        Array.isArray(rule.requiredFieldNames) ? rule.requiredFieldNames : [],
-      )
-      .filter(
-        (item): item is string =>
-          typeof item === 'string' && isPrecaturDocumentRuleItem(item),
-      );
+  // Documentos exigidos pelas regras da Due e da Análise definitiva (ajustáveis
+  // na tela de regras), sem os que o jurídico mesmo produz
+  private async getRuleItemsByStage(
+    workspaceId: string,
+  ): Promise<PrecaturRuleItemsByStage> {
+    const result: PrecaturRuleItemsByStage = [];
 
-    return items.length > 0
-      ? [...new Set(items)]
-      : [...PRECATUR_DOCUMENT_REMINDER.fallbackRuleItems];
+    for (const {
+      stage,
+      label,
+      fallbackItems,
+    } of PRECATUR_DOCUMENT_REMINDER.ruleStages) {
+      const ruleItems =
+        await this.precaturDocumentFolderService.getRequiredDocumentRuleItems({
+          workspaceId,
+          objectName: PRECATUR_DOCUMENT_REMINDER.analysisObjectName,
+          stageFieldName: PRECATUR_DOCUMENT_REMINDER.stageFieldName,
+          stageValue: stage,
+        });
+
+      // O padrão só vale para etapa sem nenhum documento na regra: se a regra
+      // só tem o que o jurídico produz, não há nada a cobrar do comercial
+      result.push({
+        label,
+        items:
+          ruleItems.length > 0
+            ? ruleItems.filter(
+                (item) =>
+                  !PRECATUR_DOCUMENT_REMINDER.ignoredRuleItems.includes(item),
+              )
+            : [...fallbackItems],
+      });
+    }
+
+    return result;
   }
 
   private async getDealsById(workspaceId: string, analyses: AnalysisRecord[]) {

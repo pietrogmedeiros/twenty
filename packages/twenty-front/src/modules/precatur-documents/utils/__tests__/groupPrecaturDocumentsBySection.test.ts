@@ -1,0 +1,137 @@
+import { type FieldMetadataItemOption } from '@/object-metadata/types/FieldMetadataItem';
+import { groupPrecaturDocumentsBySection } from '@/precatur-documents/utils/groupPrecaturDocumentsBySection';
+
+const option = (value: string, label: string, position: number) =>
+  ({
+    id: value,
+    value,
+    label,
+    color: 'gray',
+    position,
+  }) as FieldMetadataItemOption;
+
+const documentTypeOptions = [
+  option('DOCUMENTO_PESSOAL', 'Documento pessoal', 0),
+  option('COMPROVANTE_RESIDENCIA', 'Comprovante de residência', 1),
+  option('CERTIDAO_CIVIL', 'Certidão civil', 2),
+  option('PROCESSO_PRECATORIO', 'Processo do precatório', 3),
+  option('CALCULO', 'Cálculo', 4),
+  option('OUTRO', 'Outro', 5),
+];
+
+const file = (id: string, tipoDocumento: string | null) => ({
+  id,
+  tipoDocumento,
+});
+
+describe('groupPrecaturDocumentsBySection', () => {
+  it('should list the expected documents of each area even with no files', () => {
+    const { sections, others } = groupPrecaturDocumentsBySection(
+      [],
+      documentTypeOptions,
+    );
+
+    const personal = sections.find(
+      (section) => section.key === 'documentos-pessoais',
+    );
+
+    expect(personal?.area).toBe('Comercial');
+    expect(personal?.items.map((item) => item.label)).toEqual([
+      'Documento pessoal',
+      'Comprovante de residência',
+      'Certidão civil',
+    ]);
+    expect(personal?.filledCount).toBe(0);
+    expect(others).toEqual([]);
+  });
+
+  it('should fill an item and count the block when a typed file is attached', () => {
+    const { sections } = groupPrecaturDocumentsBySection(
+      [file('a', 'DOCUMENTO_PESSOAL'), file('b', 'DOCUMENTO_PESSOAL')],
+      documentTypeOptions,
+    );
+
+    const personal = sections.find(
+      (section) => section.key === 'documentos-pessoais',
+    );
+
+    expect(personal?.items[0].attachments).toHaveLength(2);
+    expect(personal?.filledCount).toBe(1);
+  });
+
+  it('should keep the legal area apart from the commercial one', () => {
+    const { sections } = groupPrecaturDocumentsBySection(
+      [],
+      documentTypeOptions,
+    );
+
+    expect(
+      sections.find((section) => section.key === 'pecas-do-precatorio')?.area,
+    ).toBe('Jurídico');
+    expect(sections.find((section) => section.key === 'processo')?.area).toBe(
+      'Comercial',
+    );
+  });
+
+  it('should send untyped, "Outro" and unknown types to others', () => {
+    const { sections, others } = groupPrecaturDocumentsBySection(
+      [
+        file('a', null),
+        file('b', 'OUTRO'),
+        file('c', 'TIPO_QUE_NAO_EXISTE'),
+        file('d', 'CALCULO'),
+      ],
+      documentTypeOptions,
+    );
+
+    expect(others.map((attachment) => attachment.id)).toEqual(['a', 'b', 'c']);
+    expect(
+      sections
+        .flatMap((section) => section.items)
+        .flatMap((item) => item.attachments)
+        .map((attachment) => attachment.id),
+    ).toEqual(['d']);
+  });
+
+  it('should skip document types that are not active in the workspace', () => {
+    const { sections } = groupPrecaturDocumentsBySection(
+      [],
+      documentTypeOptions.filter((item) => item.value !== 'CALCULO'),
+    );
+
+    expect(
+      sections
+        .flatMap((section) => section.items)
+        .some((item) => item.value === 'CALCULO'),
+    ).toBe(false);
+  });
+  it('should give a row to required types that have no block on screen', () => {
+    const { requiredOthers, others } = groupPrecaturDocumentsBySection(
+      [file('a', 'OUTRO'), file('b', 'TIPO_NOVO'), file('c', null)],
+      documentTypeOptions.filter((item) => item.value !== 'CALCULO'),
+      ['OUTRO', 'TIPO_NOVO', 'CALCULO', 'DOCUMENTO_PESSOAL'],
+    );
+
+    expect(
+      requiredOthers.map((item) => [
+        item.value,
+        item.label,
+        item.attachments.map((attachment) => attachment.id),
+      ]),
+    ).toEqual([
+      ['OUTRO', 'Outro', ['a']],
+      ['TIPO_NOVO', 'TIPO_NOVO', ['b']],
+      ['CALCULO', 'CALCULO', []],
+    ]);
+    expect(others.map((attachment) => attachment.id)).toEqual(['c']);
+  });
+
+  it('should not lose files of a block type whose option was deactivated', () => {
+    const { others } = groupPrecaturDocumentsBySection(
+      [file('a', 'CALCULO')],
+      documentTypeOptions.filter((item) => item.value !== 'CALCULO'),
+    );
+
+    expect(others.map((attachment) => attachment.id)).toEqual(['a']);
+  });
+});
