@@ -1,0 +1,17 @@
+export const PRECATUR_MIGRACAO_LOTE_RECORD_GQL_FIELDS = {
+  id: true,
+  name: true,
+  numero: true,
+  status: true,
+  funil: true,
+  negociosTotal: true,
+  negociosOk: true,
+  negociosErro: true,
+  comentarios: true,
+  arquivos: true,
+  arquivosErro: true,
+  bytes: true,
+  iniciadoEm: true,
+  concluidoEm: true,
+  erros: true,
+};

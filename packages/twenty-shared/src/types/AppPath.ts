@@ -33,6 +33,9 @@ export enum AppPath {
   // Precatur — caixa de entrada do chat interno por registro (estilo Bitrix)
   PrecaturChats = '/chats',
 
+  // Precatur — acompanhamento da migração do Bitrix (lotes gravados pelo script)
+  PrecaturMigracao = '/migracao',
+
   Settings = `settings`,
   SettingsCatchAll = `/${Settings}/*`,
   Developers = `developers`,

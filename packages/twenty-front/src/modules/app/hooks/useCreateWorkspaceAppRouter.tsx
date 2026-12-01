@@ -137,6 +137,13 @@ const PrecaturChatInboxPage = lazy(() =>
   })),
 );
 
+// Precatur — acompanhamento da migração do Bitrix.
+const PrecaturMigracaoPage = lazy(() =>
+  import('~/pages/precatur/PrecaturMigracaoPage').then((module) => ({
+    default: module.PrecaturMigracaoPage,
+  })),
+);
+
 const preloadOnboardingPages = () => {
   void WorkspaceActivation.preload();
   void CreateProfile.preload();
@@ -183,6 +190,14 @@ const createWorkspaceAppRouter = (
                 element={
                   <LazyRoute>
                     <PrecaturChatInboxPage />
+                  </LazyRoute>
+                }
+              />
+              <Route
+                path={AppPath.PrecaturMigracao}
+                element={
+                  <LazyRoute>
+                    <PrecaturMigracaoPage />
                   </LazyRoute>
                 }
               />

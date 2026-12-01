@@ -50,16 +50,27 @@ def sql_local(q):
     return r.stdout.strip()
 
 
+# Campo de etapa de cada funil: com mais de um Kanban, vale o agrupado por ele
+# (ex.: no HML a Análise tem "por Risco" antes de "por Status").
+CAMPO_ETAPA = {"analiseJuridica": "status", "negociacao": "status", "acompanhamentoPosCompra": "etapa",
+               "direitoCreditorio": "etapa"}
+
+
 def ids_objetos():
-    d = gql("/metadata", "{ objects(paging:{first:200}) { edges { node { id nameSingular } } } }")
-    return {e["node"]["nameSingular"]: e["node"]["id"] for e in d["objects"]["edges"]}
+    d = gql("/metadata", "{ objects(paging:{first:200}) { edges { node { id nameSingular "
+                         "fields(paging:{first:500}) { edges { node { id name } } } } } } }")
+    return {e["node"]["nameSingular"]: (e["node"]["id"], {f["node"]["name"]: f["node"]["id"] for f in e["node"]["fields"]["edges"]})
+            for e in d["objects"]["edges"]}
 
 
-def descobrir(obj_id):
-    vs = gql("/metadata", "query($o: String){ getViews(objectMetadataId: $o) { id name type key position } }", {"o": obj_id})["getViews"]
+def descobrir(obj, obj_id, campos):
+    vs = gql("/metadata", "query($o: String){ getViews(objectMetadataId: $o) { id name type key position mainGroupByFieldMetadataId } }",
+             {"o": obj_id})["getViews"]
     vs = sorted([v for v in vs if v["type"] in ("TABLE", "KANBAN")], key=lambda v: (v["position"], v["name"]))
     indice = next((v for v in vs if v["key"] == "INDEX"), None)
-    kanban = next((v for v in vs if v["type"] == "KANBAN"), None)
+    kanbans = [v for v in vs if v["type"] == "KANBAN"]
+    etapa_id = campos.get(CAMPO_ETAPA.get(obj, ""))
+    kanban = next((v for v in kanbans if etapa_id and v["mainGroupByFieldMetadataId"] == etapa_id), kanbans[0] if kanbans else None)
     return indice, kanban
 
 
@@ -90,7 +101,7 @@ def main():
     for obj in objs:
         if obj not in ids:
             print(f"{obj}: objeto não existe neste ambiente"); continue
-        indice, kanban = descobrir(ids[obj])
+        indice, kanban = descobrir(obj, *ids[obj])
         if modo == "desfazer":
             if obj not in bkp:
                 print(f"{obj}: sem backup"); continue

@@ -1,0 +1,5 @@
+.bitrix.env
+.twenty.*.env
+saida/
+__pycache__/
+*.log
