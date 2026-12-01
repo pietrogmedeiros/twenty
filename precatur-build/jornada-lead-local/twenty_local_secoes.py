@@ -1,11 +1,11 @@
-"""Organiza o painel do card em SEÇÕES e encurta rótulos — SOMENTE NO TWENTY LOCAL.
+"""Organiza o painel do card em SEÇÕES e encurta rótulos. Ambiente: --ambiente local|hml|prd (ver _ambiente.py).
 
 Uso:
   python -I twenty_local_secoes.py plano    [objeto|todos]
   python -I twenty_local_secoes.py aplicar  [objeto|todos]
   python -I twenty_local_secoes.py desfazer [objeto|todos]   # volta ao estado ORIGINAL (backup mais antigo)
 Objetos: negociacao, analiseJuridica, acompanhamentoPosCompra.
-Lê a chave de .twenty.local.env e RECUSA qualquer URL que não seja localhost.
+Ambiente: --ambiente local|hml|prd; fora do local, gravar exige --sim.
 """
 import glob
 import json
@@ -17,14 +17,13 @@ import uuid
 from datetime import datetime
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
-cfg = dict(l.strip().split("=", 1) for l in open(os.path.join(AQUI, ".twenty.local.env"), encoding="utf-8") if "=" in l)
-URL = cfg["TWENTY_URL"].rstrip("/")
-if not URL.startswith("http://localhost"):
-    sys.exit("RECUSADO: este script só roda contra o Twenty local (localhost).")
+sys.path.insert(0, AQUI)
+from _ambiente import carregar  # noqa: E402
+
+cfg, URL, AMBIENTE, PASTA_BACKUP = carregar()
 
 OBJETOS = {
     "negociacao": {
-        "widget": "0dc877ee-c670-4460-8670-f6610a325dc9",
         "secoes": [
             ("Resumo", ["status", "tags", "responsavelComercial", "advogadoJuridico", "valorOfertado", "followUpStatus", "followUpProximoEm"]),
             ("Identificação", ["cedente", "nomeCedente", "cpfCnpjCedente", "telefone", "canalOrigem"]),
@@ -44,7 +43,6 @@ OBJETOS = {
         },
     },
     "analiseJuridica": {
-        "widget": "e80e8871-97ef-482c-bd60-e82129ab5bb7",
         "secoes": [
             ("Resumo", ["status", "risco", "advogadoResponsavel", "valorLiquidoEstimado", "previsaoPagamentoAno"]),
             ("Vínculos e datas", ["dataAnalise", "entrouNaEtapaEm", "precatorio", "negociacao", "direitosCreditorios"]),
@@ -71,7 +69,6 @@ OBJETOS = {
         },
     },
     "acompanhamentoPosCompra": {
-        "widget": "33d43adb-4160-401f-9d57-3a070a50888b",
         "secoes": [
             ("Resumo", ["etapa", "proximoPrazo", "proximoPrazoDescricao", "previsaoPagamento", "valorRecebido"]),
             ("Acompanhamento", ["entrouNaEtapaEm", "responsavelJuridico", "precatorio", "negociacao", "pagamento"]),
@@ -108,8 +105,19 @@ def estado(obj):
     r = gql("{ getViews { id type objectMetadataId viewFieldGroups { id name position isVisible } viewFields { id fieldMetadataId position isVisible viewFieldGroupId } } }")
     if "errors" in r:
         sys.exit("ERRO getViews: " + str(r["errors"])[:400])
-    v = [x for x in r["data"]["getViews"] if x["objectMetadataId"] == o["id"] and x["type"] == "FIELDS_WIDGET"][0]
-    return campos, v
+    vistas = {x["id"]: x for x in r["data"]["getViews"] if x["objectMetadataId"] == o["id"] and x["type"] == "FIELDS_WIDGET"}
+    # O id do widget muda de um ambiente para outro: acha o widget de campos da página do registro
+    # que aponta para uma dessas visões.
+    r = gql('query($o:String!){ getPageLayouts(objectMetadataId:$o, pageLayoutType: RECORD_PAGE) '
+            '{ id tabs { id title widgets { id type configuration { ... on FieldsConfiguration { viewId } } } } } }', {"o": o["id"]})
+    if "errors" in r:
+        sys.exit("ERRO getPageLayouts: " + str(r["errors"])[:400])
+    achados = [(w["id"], w["configuration"]["viewId"]) for lay in r["data"]["getPageLayouts"] for t in lay["tabs"]
+               for w in t["widgets"] if (w.get("configuration") or {}).get("viewId") in vistas]
+    if len(achados) != 1:
+        sys.exit(f"{obj}: esperava 1 widget de campos ligado a uma visão FIELDS_WIDGET, achei {len(achados)}: {achados}")
+    widget_id, view_id = achados[0]
+    return campos, vistas[view_id], widget_id
 
 
 def montar(secoes, campos, view):
@@ -137,15 +145,16 @@ def montar(secoes, campos, view):
 
 def backups(obj):
     pad = f"local_antes_{obj}_*.json"
-    fs = sorted(glob.glob(os.path.join(AQUI, "backups_twenty", pad)))
+    fs = sorted(glob.glob(os.path.join(PASTA_BACKUP, pad)))
     if obj == "negociacao":  # backups antigos, sem o nome do objeto no arquivo
-        fs = sorted(glob.glob(os.path.join(AQUI, "backups_twenty", "local_antes_2*.json"))) + fs
+        fs = sorted(glob.glob(os.path.join(PASTA_BACKUP, "local_antes_2*.json"))) + fs
     return fs
 
 
 def processa(obj, modo):
     conf = OBJETOS[obj]
-    campos, view = estado(obj)
+    campos, view, widget_id = estado(obj)
+    print("  widget de campos:", widget_id)
     print(f"\n=== {obj} ===")
     if modo == "desfazer":
         fs = backups(obj)
@@ -159,7 +168,7 @@ def processa(obj, modo):
         # restaura posições/visibilidade (sem grupos): "fields" sem "groups"
         vfs = ant["view"]["viewFields"]
         r = gql("mutation($i: UpsertFieldsWidgetInput!){ upsertFieldsWidget(input:$i){ __typename } }",
-                {"i": {"widgetId": conf["widget"], "fields": [
+                {"i": {"widgetId": widget_id, "fields": [
                     {"viewFieldId": x["id"], "fieldMetadataId": x["fieldMetadataId"], "isVisible": x["isVisible"], "position": x["position"]} for x in vfs]}})
         print("  layout restaurado a partir de", os.path.basename(fs[0]), "ERRO " + str(r["errors"])[:300] if "errors" in r else "ok")
         return
@@ -179,7 +188,7 @@ def processa(obj, modo):
         sys.exit("há campos faltando; não aplico")
     ant = {"quando": datetime.now().isoformat(timespec="seconds"), "view": view,
            "rotulos": {n: {"label": campos[n]["label"], "description": campos[n]["description"]} for n in ren}}
-    arq = os.path.join(AQUI, "backups_twenty", f"local_antes_{obj}_{datetime.now():%Y%m%d_%H%M%S}.json")
+    arq = os.path.join(PASTA_BACKUP, f"local_antes_{obj}_{datetime.now():%Y%m%d_%H%M%S}.json")
     json.dump(ant, open(arq, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print("  estado anterior salvo em", os.path.basename(arq))
     for n, novo in ren.items():
@@ -193,7 +202,7 @@ def processa(obj, modo):
     if soltos:
         grupos.append({"id": str(uuid.uuid4()), "name": "Sistema", "position": 99.0, "isVisible": False, "fields": soltos})
     r = gql("mutation($i: UpsertFieldsWidgetInput!){ upsertFieldsWidget(input:$i){ __typename } }",
-            {"i": {"widgetId": conf["widget"], "groups": grupos}})
+            {"i": {"widgetId": widget_id, "groups": grupos}})
     print("  seções:", "ERRO " + str(r["errors"])[:500] if "errors" in r else "aplicadas")
 
 

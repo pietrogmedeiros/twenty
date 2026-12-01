@@ -1,49 +1,63 @@
-# Jornada do lead — metadados (scripts do ambiente local)
+# Jornada do lead — metadados (local, HML e PRD)
 
 Parte das melhorias desta branch não é código: são campos, opções, regras de etapa,
-seções do painel, traduções e visões, gravados no banco do Twenty. No ambiente local
-eles foram criados por estes scripts. **Todos recusam rodar fora de `http://localhost`**
-(e os que usam SQL só falam com o container local `twenty_pg`). Para o PRD, a ideia é
-revisarmos juntos e rodar uma versão liberada, campo a campo, com backup antes.
+seções do painel, traduções e visões, gravados no banco do Twenty. Estes scripts criam isso
+no local, no HML e no PRD.
 
-Cada script tem `plano` (só mostra), `aplicar` e `desfazer`/`remover` (quando faz
-sentido), e guarda backup em `backups_twenty/` (ignorado pelo git, como os `.env`).
+Cada script tem `plano` (só mostra), `aplicar` e `desfazer`/`remover` (quando faz sentido),
+e guarda backup em `backups_twenty/<ambiente>/` (ignorado pelo git, como os `.env`).
 
-## Configuração
+## Ambientes
 
-Na mesma pasta dos scripts, um arquivo `.twenty.local.env` (ignorado pelo git):
+Todos aceitam `--ambiente <nome>` (padrão: `local`). A chave fica em `.twenty.<nome>.env`
+(ignorado pelo git), na mesma pasta:
 
 ```
-TWENTY_URL=http://localhost:3000
-TWENTY_API_KEY=<chave de API do workspace local>
+TWENTY_URL=https://bold-rose-tiger.twenty-hml.ti-preactur.space
+TWENTY_API_KEY=<chave de API do workspace>
 ```
 
-Rodar com Python 3: `python -I <script>.py plano`.
+| Nome | Arquivo | Endereço aceito |
+|---|---|---|
+| `local` | `.twenty.local.env` | `http://localhost...` |
+| `hml`, `hml-salvador` | `.twenty.hml.env`, `.twenty.hml-salvador.env` | `https://*.twenty-hml.ti-preactur.space` |
+| `prd`, `prd-salvador` | `.twenty.prd.env`, `.twenty.prd-salvador.env` | `https://crm.precatur.pro`, `https://salvador.crm.precatur.pro` |
 
-## Ordem para levar ao PRD
+Fora do local, todo modo que grava exige `--sim`; sem ele só o `plano` roda. O script recusa
+um endereço que não seja do ambiente escolhido (ex.: `--ambiente prd` com URL do HML).
 
-O código desta branch lê campos e opções novos, então **os metadados vêm antes do código**.
-Se o código subir antes, o que já funciona continua funcionando (o advogado jurídico é
-gravado à parte da decisão, e o chat só pede relações que existem), mas gravar a etapa
-"Pré-análise finalizada" depende de a opção existir.
+Exemplo: `python -I twenty_local_estado_civil.py plano --ambiente hml`, depois
+`python -I twenty_local_estado_civil.py aplicar --ambiente hml --sim`.
 
-| # | Script | O que faz | Tipo |
-|---|---|---|---|
-| 0 | `twenty_backup_esquema.py` | Backup só-leitura do esquema (objetos, campos, visões). Rodar antes de tudo. Lê `.twenty.env`. | leitura |
-| 1 | `twenty_local_pre_analise_finalizada.py` | Opção `PRE_ANALISE_FINALIZADA` em `analiseJuridica.status` e `negociacao.decisaoJuridica`, campo `desagioAplicado`, regra da etapa. | API |
-| 2 | `twenty_local_estado_civil.py` | Campos `estadoCivil` e `regimeDeBens` na Negociação. | API |
-| 3 | `twenty_local_advogado_juridico.py` | Relação `negociacao.advogadoJuridico` (espelho do advogado da análise). | API |
-| 4 | `twenty_local_pagamento_negociacao.py` | Relação `pagamento.negociacao` ↔ `negociacao.pagamentos`. | API |
-| 5 | `twenty_local_regras_documentos_due.py` | Regras de documentos da Due, Análise definitiva e Aprovado (inclui a certidão de casamento se casado). | API |
-| 6 | `twenty_local_moedas_brl.py` | Campos CURRENCY com BRL e 2 casas decimais (o PRD tem o mesmo defeito: abre em USD, sem centavos). | API |
-| 7 | `twenty_local_secoes.py` | Seções do painel do card e rótulos encurtados (ids de widget do workspace local: conferir no PRD). | API |
-| 8 | `twenty_local_icones.py` | Ícone nos campos antigos do Bitrix. | API |
-| 9 | `twenty_local_aba_historico.py` | Aba "Timeline" → "Histórico". | API |
-| 10 | `twenty_local_catalogo.py` | Catálogo pt-BR/pt-PT da aplicação Custom em `core."applicationTranslation"` (o `REGISTRATION_ID` é o do workspace local: conferir no PRD). | SQL |
-| 11 | `twenty_local_visao_padrao.py` | Kanban como visão padrão dos 7 pipelines (`view.key = INDEX`). | SQL |
-| 12 | `twenty_local_unificar_chat.py` | **Depois do código:** move mensagens antigas das conversas próprias (Análise, Pós-compra…) para a conversa do negócio, com a mesma regra da tela. Rodar `plano` primeiro. | API |
+**SQL:** a API não permite trocar a visão padrão nem gravar o catálogo de traduções. Nesses dois
+(10 e 11), no local o script executa no container `twenty_pg`; em HML/PRD ele **só gera um `.sql`**
+em `backups_twenty/<ambiente>/` para colar no console do Postgres. O 11 mostra também o comando que
+limpa só o cache de visões daquele workspace (o Redis é compartilhado entre HML e PRD: nada de FLUSHALL).
+O catálogo é relido sozinho em até 30 s.
 
-A ordem das colunas do Kanban (`viewGroup.position`) foi ajustada à mão no local.
+## Ordem para levar ao HML e ao PRD
+
+O código desta branch lê campos e opções novos, então **quase todos os metadados vêm antes do código**.
+Duas exceções vêm **depois**: o 5, porque o código atual não entende a regra "certidão civil se casado"
+e trataria o item como documento sempre faltando, travando Aprovado e Com ressalvas; e o 12.
+
+| # | Script | O que faz | Quando | Tipo |
+|---|---|---|---|---|
+| 0 | `twenty_backup_esquema.py` | Backup só-leitura do esquema (objetos, campos, visões). | antes de tudo | leitura |
+| 1 | `twenty_local_pre_analise_finalizada.py` | Opção `PRE_ANALISE_FINALIZADA` em `analiseJuridica.status` e `negociacao.decisaoJuridica`, campo `desagioAplicado`, regras da etapa; reordena as colunas do Kanban da análise. | antes do código | API |
+| 2 | `twenty_local_estado_civil.py` | Campos `estadoCivil` e `regimeDeBens` na Negociação. | antes do código | API |
+| 3 | `twenty_local_advogado_juridico.py` | Relação `negociacao.advogadoJuridico` (espelho do advogado da análise). | antes do código | API |
+| 4 | `twenty_local_pagamento_negociacao.py` | Relação `pagamento.negociacao` ↔ `negociacao.pagamentos`. | antes do código | API |
+| 6 | `twenty_local_moedas_brl.py` | Campos CURRENCY com BRL e 2 casas decimais (o PRD abre em USD, sem centavos). | antes do código | API |
+| 7 | `twenty_local_secoes.py` | Seções do painel do card e rótulos encurtados (o widget é achado pela API). | antes do código | API |
+| 8 | `twenty_local_icones.py` | Ícone nos campos antigos do Bitrix. | antes do código | API |
+| 9 | `twenty_local_aba_historico.py` | Aba "Timeline" → "Histórico". | antes do código | API |
+| 10 | `twenty_local_catalogo.py` | Catálogo pt-BR/pt-PT da aplicação Custom (o registro da aplicação é achado no próprio SQL). | antes do código | SQL |
+| 11 | `twenty_local_visao_padrao.py` | Kanban como visão padrão dos 7 pipelines (`view.key = INDEX`). | antes do código | SQL |
+| 5 | `twenty_local_regras_documentos_due.py` | Regras de documentos da Due, Análise definitiva e Aprovado (inclui a certidão de casamento se casado). | **depois do código** | API |
+| 12 | `twenty_local_unificar_chat.py` | Move mensagens antigas das conversas próprias (Análise, Pós-compra…) para a conversa do negócio, com a mesma regra da tela, e ajusta as leituras (contador de não lidas) sem esconder nenhuma não lida. Rodar `plano` primeiro. | **depois do código** | API |
+
+A ordem das demais colunas do Kanban (`viewGroup.position`) foi ajustada à mão no local.
 
 O documento com todas as melhorias, o porquê de cada uma e as duas rodadas de revisão
 está com o Victor (`melhorias_crm_local.html`).

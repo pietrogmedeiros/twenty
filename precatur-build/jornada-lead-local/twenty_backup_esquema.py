@@ -1,8 +1,8 @@
 """Backup somente-leitura do esquema do Twenty (objetos, campos, visões).
 
-Uso:  python -I twenty_backup_esquema.py
-Lê TWENTY_URL e TWENTY_API_KEY de .twenty.env (ignorado pelo git).
-Grava em backups_twenty/esquema_AAAAMMDD_HHMMSS.json
+Uso:  python -I twenty_backup_esquema.py [--ambiente local|hml|prd|...]
+Lê TWENTY_URL e TWENTY_API_KEY de .twenty.<ambiente>.env (ignorado pelo git; ver _ambiente.py).
+Grava em backups_twenty/<ambiente>/esquema_AAAAMMDD_HHMMSS.json (no local, em backups_twenty/).
 """
 import json
 import os
@@ -12,20 +12,10 @@ import urllib.request
 from datetime import datetime
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
-ENV = os.path.join(AQUI, ".twenty.env")
+sys.path.insert(0, AQUI)
+from _ambiente import carregar  # noqa: E402
 
-
-def carregar_cfg():
-    cfg = {}
-    for l in open(ENV, encoding="utf-8"):
-        l = l.strip()
-        if "=" in l and not l.startswith("#"):
-            k, v = l.split("=", 1)
-            cfg[k.strip()] = v.strip()
-    return cfg
-
-
-CFG = carregar_cfg()
+CFG, _URL, AMBIENTE, PASTA_BACKUP = carregar()
 
 
 def gql(path, query):
@@ -77,8 +67,7 @@ def main():
     if visoes is None:
         print("AVISO: visões não lidas:", aviso)
 
-    os.makedirs(os.path.join(AQUI, "backups_twenty"), exist_ok=True)
-    arq = os.path.join(AQUI, "backups_twenty", f"esquema_{datetime.now():%Y%m%d_%H%M%S}.json")
+    arq = os.path.join(PASTA_BACKUP, f"esquema_{datetime.now():%Y%m%d_%H%M%S}.json")
     with open(arq, "w", encoding="utf-8") as f:
         json.dump({"objetos": objetos, "visoes": visoes}, f, ensure_ascii=False, indent=1)
     print("Salvo:", arq)

@@ -1,7 +1,7 @@
-"""Renomeia a aba "Timeline" para "Histórico" nas páginas de registro — SOMENTE NO TWENTY LOCAL.
+"""Renomeia a aba "Timeline" para "Histórico" nas páginas de registro. Ambiente: --ambiente local|hml|prd (ver _ambiente.py).
 
 Uso:  python -I twenty_local_aba_historico.py plano|aplicar|desfazer
-O desfazer volta para "Timeline". Recusa qualquer URL que não seja localhost.
+O desfazer volta para "Timeline". Fora do local, gravar exige --sim (ver _ambiente.py).
 """
 import json
 import os
@@ -10,10 +10,10 @@ import urllib.error
 import urllib.request
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
-cfg = dict(l.strip().split("=", 1) for l in open(os.path.join(AQUI, ".twenty.local.env"), encoding="utf-8") if "=" in l)
-URL = cfg["TWENTY_URL"].rstrip("/")
-if not URL.startswith("http://localhost"):
-    sys.exit("RECUSADO: este script só roda contra o Twenty local (localhost).")
+sys.path.insert(0, AQUI)
+from _ambiente import carregar  # noqa: E402
+
+cfg, URL, AMBIENTE, PASTA_BACKUP = carregar()
 
 
 def gql(q, v=None):

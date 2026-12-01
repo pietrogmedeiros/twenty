@@ -1,10 +1,10 @@
-"""Campos de valor (CURRENCY) do Precatur: moeda padrão BRL e 2 casas decimais — SOMENTE NO TWENTY LOCAL.
+"""Campos de valor (CURRENCY) do Precatur: moeda padrão BRL e 2 casas decimais. Ambiente: --ambiente local|hml|prd (ver _ambiente.py).
 
 Sem isso o Twenty abre o campo em USD e não aceita centavos (casas decimais = 0).
 Uso:  python -I twenty_local_moedas_brl.py plano|um|aplicar|desfazer
   um       = só o 1º campo (teste)
   desfazer = volta settings/defaultValue ao que estava (backup em backups_twenty/moedas_antes.json)
-Recusa qualquer URL que não seja localhost.
+Fora do local, gravar exige --sim (ver _ambiente.py).
 """
 import json
 import os
@@ -14,11 +14,11 @@ import urllib.request
 
 sys.stdout.reconfigure(encoding="utf-8")
 AQUI = os.path.dirname(os.path.abspath(__file__))
-cfg = dict(l.strip().split("=", 1) for l in open(os.path.join(AQUI, ".twenty.local.env"), encoding="utf-8") if "=" in l)
-URL = cfg["TWENTY_URL"].rstrip("/")
-if not URL.startswith("http://localhost"):
-    sys.exit("RECUSADO: este script só roda contra o Twenty local (localhost).")
-BKP = os.path.join(AQUI, "backups_twenty", "moedas_antes.json")
+sys.path.insert(0, AQUI)
+from _ambiente import carregar  # noqa: E402
+
+cfg, URL, AMBIENTE, PASTA_BACKUP = carregar()
+BKP = os.path.join(PASTA_BACKUP, "moedas_antes.json")
 OBJETOS = ["negociacao", "analiseJuridica", "precatorio", "pagamento", "acompanhamentoPosCompra", "direitoCreditorio"]
 NOVO_SETTINGS = {"decimals": 2, "format": "full"}
 NOVO_DEFAULT = {"amountMicros": None, "currencyCode": "'BRL'"}

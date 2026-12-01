@@ -1,4 +1,4 @@
-"""Dá ícone aos campos que não têm (campos antigos do Bitrix) — SOMENTE NO TWENTY LOCAL.
+"""Dá ícone aos campos que não têm (campos antigos do Bitrix). Ambiente: --ambiente local|hml|prd (ver _ambiente.py).
 
 Uso:  python -I twenty_local_icones.py plano|aplicar|desfazer
 Só mexe no campo "icon" de campos que hoje estão SEM ícone. desfazer volta a vazio.
@@ -10,10 +10,10 @@ import urllib.error
 import urllib.request
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
-cfg = dict(l.strip().split("=", 1) for l in open(os.path.join(AQUI, ".twenty.local.env"), encoding="utf-8") if "=" in l)
-URL = cfg["TWENTY_URL"].rstrip("/")
-if not URL.startswith("http://localhost"):
-    sys.exit("RECUSADO: só roda contra o Twenty local (localhost).")
+sys.path.insert(0, AQUI)
+from _ambiente import carregar  # noqa: E402
+
+cfg, URL, AMBIENTE, PASTA_BACKUP = carregar()
 
 ICONES = {
     "negociacao": {

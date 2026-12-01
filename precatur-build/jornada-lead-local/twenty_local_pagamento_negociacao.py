@@ -1,9 +1,9 @@
-"""Liga o Pagamento à Negociação (campo "Negociação" no pagamento, "Pagamentos" na negociação) — SOMENTE NO TWENTY LOCAL.
+"""Liga o Pagamento à Negociação (campo "Negociação" no pagamento, "Pagamentos" na negociação). Ambiente: --ambiente local|hml|prd (ver _ambiente.py).
 
 Na negociação, o "+" do campo Pagamentos cria o pagamento já ligado; o sistema (listener) completa
 precatório, tipo, valor, dados bancários e status a partir da negociação.
 Uso:  python -I twenty_local_pagamento_negociacao.py plano|aplicar|desfazer
-Recusa qualquer URL que não seja localhost.
+Fora do local, gravar exige --sim (ver _ambiente.py).
 """
 import json
 import os
@@ -13,10 +13,10 @@ import urllib.request
 
 sys.stdout.reconfigure(encoding="utf-8")
 AQUI = os.path.dirname(os.path.abspath(__file__))
-cfg = dict(l.strip().split("=", 1) for l in open(os.path.join(AQUI, ".twenty.local.env"), encoding="utf-8") if "=" in l)
-URL = cfg["TWENTY_URL"].rstrip("/")
-if not URL.startswith("http://localhost"):
-    sys.exit("RECUSADO: este script só roda contra o Twenty local (localhost).")
+sys.path.insert(0, AQUI)
+from _ambiente import carregar  # noqa: E402
+
+cfg, URL, AMBIENTE, PASTA_BACKUP = carregar()
 NOME = "negociacao"
 
 

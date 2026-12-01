@@ -1,4 +1,4 @@
-"""Cria a etapa "Pré-análise finalizada" no Twenty LOCAL (localhost) — dados, não código.
+"""Cria a etapa "Pré-análise finalizada" (local, HML ou PRD: --ambiente) — dados, não código.
 
 O que faz (modo aplicar):
   1. Análise Jurídica > status: nova opção PRE_ANALISE_FINALIZADA (depois de Direito creditório)
@@ -9,7 +9,7 @@ O que faz (modo aplicar):
 
 Uso:  python -I twenty_local_pre_analise_finalizada.py plano|aplicar|desfazer
 O desfazer remove as regras criadas e as duas opções (se nenhum registro usar). O campo novo fica
-(para removê-lo: Configurações > Modelo de dados). Recusa qualquer URL que não seja localhost.
+(para removê-lo: Configurações > Modelo de dados). Fora do local, gravar exige --sim (ver _ambiente.py).
 Backup do estado anterior em backups_twenty/pre_analise_finalizada_antes.json.
 """
 import json
@@ -21,12 +21,12 @@ from datetime import datetime
 
 sys.stdout.reconfigure(encoding="utf-8")
 AQUI = os.path.dirname(os.path.abspath(__file__))
-cfg = dict(l.strip().split("=", 1) for l in open(os.path.join(AQUI, ".twenty.local.env"), encoding="utf-8") if "=" in l)
-URL = cfg["TWENTY_URL"].rstrip("/")
-if not URL.startswith("http://localhost"):
-    sys.exit("RECUSADO: este script só roda contra o Twenty local (localhost).")
+sys.path.insert(0, AQUI)
+from _ambiente import carregar  # noqa: E402
+
+cfg, URL, AMBIENTE, PASTA_BACKUP = carregar()
 KEY = cfg["TWENTY_API_KEY"]
-BKP = os.path.join(AQUI, "backups_twenty", "pre_analise_finalizada_antes.json")
+BKP = os.path.join(PASTA_BACKUP, "pre_analise_finalizada_antes.json")
 NOVO = "PRE_ANALISE_FINALIZADA"
 DOCS_DUE = ["documento:PROCESSO_PRECATORIO", "documento:DOCUMENTO_PESSOAL"]
 
@@ -87,18 +87,28 @@ def sem_opcao(opcoes):
 
 
 def reordenar_colunas():
-    """A coluna nova nasce no fim do Kanban; coloca cada coluna na ordem das opções do status (só banco LOCAL)."""
-    import subprocess
-    _, f = campo("analiseJuridica", "status")
+    """A coluna nova nasce no fim do Kanban; põe as colunas na ordem das opções do status (via API)."""
+    obj_id, f = campo("analiseJuridica", "status")
     ordem = {o["value"]: i for i, o in enumerate(sorted(f["options"], key=lambda o: o["position"]))}
-    casos = " ".join(f"when '{v}' then {i}" for v, i in ordem.items())
-    sql = f"""update core."viewGroup" vg set position = case vg."fieldValue" {casos} else {len(ordem)} end
-      from core."view" v join core."objectMetadata" o on o.id = v."objectMetadataId"
-      where vg."viewId" = v.id and o."nameSingular" = 'analiseJuridica' and v."mainGroupByFieldMetadataId" = '{f["id"]}' and vg."deletedAt" is null"""
-    r = subprocess.run(["docker", "exec", "-i", "twenty_pg", "psql", "-U", "postgres", "-d", "default", "-At", "-v", "ON_ERROR_STOP=1"],
-                       input=sql, capture_output=True, text=True, encoding="utf-8")
-    print("colunas do Kanban reordenadas:", r.stdout.strip() or r.stderr.strip())
-    subprocess.run(["docker", "exec", "twenty_redis", "redis-cli", "FLUSHALL"], capture_output=True)
+    r = gql('query($o: String){ getViews(objectMetadataId: $o) { id name type mainGroupByFieldMetadataId '
+            'viewGroups { id fieldValue position } } }', {"o": obj_id})
+    if "errors" in r:
+        print("   ERRO ao ler visões:", str(r["errors"])[:300]); return
+    for v in r["data"]["getViews"]:
+        if v["type"] != "KANBAN" or v["mainGroupByFieldMetadataId"] != f["id"]:
+            continue
+        mudou = 0
+        for g in v["viewGroups"]:
+            alvo = ordem.get(g["fieldValue"], len(ordem))
+            if g["position"] == alvo:
+                continue
+            r2 = gql("mutation($i: UpdateViewGroupInput!){ updateViewGroup(input:$i){ id } }",
+                     {"i": {"id": g["id"], "update": {"position": alvo}}})
+            if "errors" in r2:
+                print("   ERRO coluna", g["fieldValue"], str(r2["errors"])[:200])
+            else:
+                mudou += 1
+        print(f"colunas do Kanban '{v['name']}' reordenadas: {mudou}")
 
 
 def main():

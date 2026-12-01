@@ -1,4 +1,4 @@
 .twenty.env
-.twenty.local.env
+.twenty.*.env
 backups_twenty/
 __pycache__/

@@ -1,11 +1,11 @@
-"""Regras de documentos da Due e da Análise definitiva — SOMENTE NO TWENTY LOCAL.
+"""Regras de documentos da Due e da Análise definitiva. Ambiente: --ambiente local|hml|prd (ver _ambiente.py).
 
 Uso:  python -I twenty_local_regras_documentos_due.py plano|aplicar|desfazer
   Due                -> só o documento pessoal (obrigação do comercial)
   Análise definitiva -> espelho fiscal (se certidão positiva) + processo do precatório
   Aprovado / Com ressalvas -> processo, documento pessoal, ofício, sentença/acórdão, cálculo
                               + certidão de casamento se o cedente for casado/união estável
-Backup em backups_twenty/regras_documentos_antes.json. Recusa qualquer URL que não seja localhost.
+Backup em backups_twenty/regras_documentos_antes.json. Fora do local, gravar exige --sim (ver _ambiente.py).
 """
 import json
 import os
@@ -15,11 +15,11 @@ import urllib.request
 
 sys.stdout.reconfigure(encoding="utf-8")
 AQUI = os.path.dirname(os.path.abspath(__file__))
-cfg = dict(l.strip().split("=", 1) for l in open(os.path.join(AQUI, ".twenty.local.env"), encoding="utf-8") if "=" in l)
-URL = cfg["TWENTY_URL"].rstrip("/")
-if not URL.startswith("http://localhost"):
-    sys.exit("RECUSADO: este script só roda contra o Twenty local (localhost).")
-BKP = os.path.join(AQUI, "backups_twenty", "regras_documentos_antes.json")
+sys.path.insert(0, AQUI)
+from _ambiente import carregar  # noqa: E402
+
+cfg, URL, AMBIENTE, PASTA_BACKUP = carregar()
+BKP = os.path.join(PASTA_BACKUP, "regras_documentos_antes.json")
 NOVO = {
     "DUE": ["documento:DOCUMENTO_PESSOAL"],
     "ANALISE_DEFINITIVA": ["documento:ESPELHO_FISCAL_SE_CERTIDAO_POSITIVA", "documento:PROCESSO_PRECATORIO"],
