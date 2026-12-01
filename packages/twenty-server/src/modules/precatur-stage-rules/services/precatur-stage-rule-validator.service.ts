@@ -16,6 +16,10 @@ import { findFlatEntityByIdInFlatEntityMaps } from 'src/engine/metadata-modules/
 import { type FlatFieldMetadata } from 'src/engine/metadata-modules/flat-field-metadata/types/flat-field-metadata.type';
 import { buildObjectIdByNameMaps } from 'src/engine/metadata-modules/flat-object-metadata/utils/build-object-id-by-name-maps.util';
 import { GlobalWorkspaceOrmManager } from 'src/engine/twenty-orm/global-workspace-datasource/global-workspace-orm.manager';
+import {
+  PRECATUR_CIVIL_CERTIFICATE_IF_MARRIED_RULE_KEY,
+  PRECATUR_DOCUMENT_RULE_PREFIX,
+} from 'src/modules/precatur-documents/constants/precatur-documents.constants';
 import { PrecaturDocumentFolderService } from 'src/modules/precatur-documents/services/precatur-document-folder.service';
 import {
   getPrecaturMissingDocuments,
@@ -31,6 +35,7 @@ type StageRuleRecord = {
   stageFieldName: string | null;
   stageValue: string | null;
   requiredFieldNames: unknown;
+  createdAt?: string;
 };
 
 type RecordValues = Record<string, unknown>;
@@ -156,11 +161,13 @@ export class PrecaturStageRuleValidatorService {
           { shouldBypassPermissionChecks: true },
         );
 
+      // Ordem fixa: com regra duplicada vale a última criada (a tela faz igual)
       const rules = await ruleRepository.find({
         where: {
           objectNameSingular: objectName,
           stageFieldName: In(changedStageFields.map((field) => field.name)),
         },
+        order: { createdAt: 'ASC' },
       });
 
       if (rules.length === 0) {
@@ -184,8 +191,12 @@ export class PrecaturStageRuleValidatorService {
           { shouldBypassPermissionChecks: true },
         );
 
-      const records = await recordRepository.find({
-        where: { id: In(recordIds) },
+      const records = await this.withDealCivilStatus({
+        workspaceId,
+        rules,
+        records: await recordRepository.find({
+          where: { id: In(recordIds) },
+        }),
       });
 
       const documentTypesByRecordId = await this.getDocumentTypesByRecordId({
@@ -208,6 +219,34 @@ export class PrecaturStageRuleValidatorService {
         });
       }
     }, authContext);
+  }
+
+  // A certidão de casamento depende do estado civil, que fica na Negociação.
+  // Só busca quando alguma regra exige a certidão.
+  private async withDealCivilStatus({
+    workspaceId,
+    rules,
+    records,
+  }: {
+    workspaceId: string;
+    rules: StageRuleRecord[];
+    records: RecordValues[];
+  }): Promise<RecordValues[]> {
+    const civilRuleItem = `${PRECATUR_DOCUMENT_RULE_PREFIX}${PRECATUR_CIVIL_CERTIFICATE_IF_MARRIED_RULE_KEY}`;
+    const needsCivilStatus = rules.some(
+      (rule) =>
+        Array.isArray(rule.requiredFieldNames) &&
+        rule.requiredFieldNames.includes(civilRuleItem),
+    );
+
+    if (!needsCivilStatus) {
+      return records;
+    }
+
+    return this.precaturDocumentFolderService.withDealCivilStatus({
+      workspaceId,
+      records,
+    });
   }
 
   // Só consulta a pasta quando alguma regra exige documento
@@ -248,7 +287,7 @@ export class PrecaturStageRuleValidatorService {
     return {
       documentTypeLabelByValue: folderContext.documentTypeLabelByValue,
       typesByRecordId:
-        await this.precaturDocumentFolderService.getDocumentTypesByRecordId({
+        await this.precaturDocumentFolderService.getDocumentTypesForRecords({
           workspaceId,
           objectName,
           records,

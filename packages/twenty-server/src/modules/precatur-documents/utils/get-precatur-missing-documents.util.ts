@@ -1,13 +1,28 @@
 import {
   PRECATUR_CERTIFICATE_FIELD_PREFIX,
+  PRECATUR_CIVIL_CERTIFICATE_DOCUMENT_TYPE,
+  PRECATUR_CIVIL_CERTIFICATE_IF_MARRIED_RULE_KEY,
+  PRECATUR_CIVIL_STATUS_FIELD_NAME,
   PRECATUR_DOCUMENT_RULE_PREFIX,
   PRECATUR_FISCAL_MIRROR_DOCUMENT_TYPE,
   PRECATUR_FISCAL_MIRROR_IF_POSITIVE_RULE_KEY,
+  PRECATUR_MARRIED_CIVIL_STATUSES,
   PRECATUR_POSITIVE_CERTIFICATE_VALUE,
 } from 'src/modules/precatur-documents/constants/precatur-documents.constants';
 
 export const isPrecaturDocumentRuleItem = (ruleItem: string) =>
   ruleItem.startsWith(PRECATUR_DOCUMENT_RULE_PREFIX);
+
+// Estado civil vem da Negociação; na Análise o validador o copia para o registro.
+// Sem estado civil informado, a certidão não é cobrada.
+const isMarried = (record: Record<string, unknown>) => {
+  const civilStatus = record[PRECATUR_CIVIL_STATUS_FIELD_NAME];
+
+  return (
+    typeof civilStatus === 'string' &&
+    PRECATUR_MARRIED_CIVIL_STATUSES.includes(civilStatus)
+  );
+};
 
 const hasPositiveCertificate = (record: Record<string, unknown>) =>
   Object.entries(record).some(
@@ -40,6 +55,18 @@ export const getPrecaturMissingDocuments = ({
       ) {
         missing.add(
           `${documentTypeLabelByValue.get(PRECATUR_FISCAL_MIRROR_DOCUMENT_TYPE) ?? 'Espelho fiscal'} (há certidão positiva)`,
+        );
+      }
+      continue;
+    }
+
+    if (key === PRECATUR_CIVIL_CERTIFICATE_IF_MARRIED_RULE_KEY) {
+      if (
+        isMarried(record) &&
+        !presentDocumentTypes.has(PRECATUR_CIVIL_CERTIFICATE_DOCUMENT_TYPE)
+      ) {
+        missing.add(
+          `${documentTypeLabelByValue.get(PRECATUR_CIVIL_CERTIFICATE_DOCUMENT_TYPE) ?? 'Certidão de casamento'} (cedente casado ou em união estável)`,
         );
       }
       continue;

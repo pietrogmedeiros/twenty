@@ -9,9 +9,11 @@ import { useUploadAttachmentFile } from '@/activities/files/hooks/useUploadAttac
 import { useObjectMetadataItem } from '@/object-metadata/hooks/useObjectMetadataItem';
 import { useObjectPermissionsForObject } from '@/object-record/hooks/useObjectPermissionsForObject';
 import { usePublishWidgetHeaderInfo } from '@/page-layout/widgets/hooks/usePublishWidgetHeaderInfo';
+import { PrecaturDocumentChecklist } from '@/precatur-documents/components/PrecaturDocumentChecklist';
 import { PrecaturDocumentTypePicker } from '@/precatur-documents/components/PrecaturDocumentTypePicker';
 import { PRECATUR_DOCUMENT_FOLDER } from '@/precatur-documents/constants/PrecaturDocumentFolder';
 import { usePrecaturDocumentFolder } from '@/precatur-documents/hooks/usePrecaturDocumentFolder';
+import { usePrecaturDocumentRequirementContext } from '@/precatur-documents/hooks/usePrecaturDocumentRequirementContext';
 import { useHasPermissionFlag } from '@/settings/roles/hooks/useHasPermissionFlag';
 import { useTargetRecord } from '@/ui/layout/contexts/useTargetRecord';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -46,8 +48,17 @@ const StyledDropZoneContainer = styled.div`
 export const FilesCard = () => {
   const targetRecord = useTargetRecord();
   const inputFileRef = useRef<HTMLInputElement>(null);
-  // Precatur: pasta do processo = anexos do precatório ligado ao card
-  const documentFolder = usePrecaturDocumentFolder(targetRecord);
+  // Precatur: pasta do processo = anexos do precatório ligado ao card, mais os
+  // lugares que contam para a análise do caso (análise, negociação e pastas)
+  const requirementContext =
+    usePrecaturDocumentRequirementContext(targetRecord);
+  const documentFolder = usePrecaturDocumentFolder(
+    targetRecord,
+    requirementContext.linkedTargets,
+  );
+  // Com tipos de documento, todo upload leva um tipo (botão, arrastar ou "+")
+  const hasDocumentTypes =
+    (documentFolder.documentTypeOptions?.length ?? 0) > 0;
   const { attachments, loading, totalCountAttachments } = useAttachments(
     documentFolder.displayTargets,
   );
@@ -72,9 +83,6 @@ export const FilesCard = () => {
   };
 
   const onUploadFiles = async (files: File[]) => {
-    const hasDocumentTypes =
-      (documentFolder.documentTypeOptions?.length ?? 0) > 0;
-
     if (hasDocumentTypes) {
       setFilesWaitingForType((previous) => [...previous, ...files]);
       return;
@@ -94,6 +102,7 @@ export const FilesCard = () => {
 
   const documentTypePicker =
     filesWaitingForType.length > 0 &&
+    hasDocumentTypes &&
     isDefined(documentFolder.documentTypeOptions) ? (
       <PrecaturDocumentTypePicker
         files={filesWaitingForType}
@@ -152,6 +161,50 @@ export const FilesCard = () => {
 
   if (loading && isAttachmentsEmpty) {
     return <SkeletonLoader />;
+  }
+
+  // Precatur: com tipos de documento, a aba de um caso (precatório e objetos
+  // ligados a ele) é a lista de conferência por área (blocos Comercial/Jurídico
+  // com os documentos esperados, vazios até anexar). Outros objetos ficam com
+  // a lista padrão.
+  if (
+    hasDocumentTypes &&
+    documentFolder.isCaseObject &&
+    isDefined(documentFolder.documentTypeOptions)
+  ) {
+    return (
+      <StyledAttachmentsContainer
+        onDragEnter={() => canUploadFiles && setIsDraggingFile(true)}
+      >
+        <StyledFileInput
+          ref={inputFileRef}
+          onChange={handleFileChange}
+          type="file"
+          multiple
+        />
+        {documentTypePicker}
+        {isDraggingFile && canUploadFiles ? (
+          <DropZone
+            setIsDraggingFile={setIsDraggingFile}
+            onUploadFiles={onUploadFiles}
+          />
+        ) : (
+          <PrecaturDocumentChecklist
+            requirementContext={requirementContext}
+            attachments={attachments ?? []}
+            countedTargets={documentFolder.countedTargets}
+            isAttachmentsLoading={loading}
+            documentTypeOptions={documentFolder.documentTypeOptions}
+            canUpload={canUploadFiles}
+            onUploadForType={(files, documentType) =>
+              uploadFiles(files, {
+                [PRECATUR_DOCUMENT_FOLDER.documentTypeFieldName]: documentType,
+              })
+            }
+          />
+        )}
+      </StyledAttachmentsContainer>
+    );
   }
 
   if (isAttachmentsEmpty) {
