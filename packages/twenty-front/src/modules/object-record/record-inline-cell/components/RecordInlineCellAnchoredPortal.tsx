@@ -15,6 +15,7 @@ import { RecordFieldComponentInstanceContext } from '@/object-record/record-fiel
 import { isJunctionRelationForbidden } from '@/object-record/record-field/ui/utils/junction/isJunctionRelationForbidden';
 import { RecordInlineCellAnchoredPortalContext } from '@/object-record/record-inline-cell/components/RecordInlineCellAnchoredPortalContext';
 import { RecordInlineCellCloseOnSidePanelOpeningEffect } from '@/object-record/record-inline-cell/components/RecordInlineCellCloseOnSidePanelOpeningEffect';
+import { RECORD_INLINE_CELL_LABEL_WIDTH_IN_PX } from '@/object-record/record-inline-cell/constants/RecordInlineCellLabelWidthInPx';
 import { getRecordFieldInputInstanceId } from '@/object-record/utils/getRecordFieldInputId';
 import { createPortal } from 'react-dom';
 import { isDefined } from 'twenty-shared/utils';
@@ -37,6 +38,12 @@ type RecordInlineCellAnchoredPortalProps = {
   instanceIdPrefix: string;
   children: React.ReactNode;
   onCloseEditMode?: () => void;
+  // Precatur: o balão repete a célula de baixo. Painel do registro: valor em
+  // várias linhas (até displayedMaxRows); kanban/calendário e registro
+  // expandido de uma relação (células de altura fixa): uma linha, como no
+  // Twenty original (padrão).
+  isMultilineDisplay?: boolean;
+  displayedMaxRows?: number;
 };
 
 export const RecordInlineCellAnchoredPortal = ({
@@ -46,6 +53,8 @@ export const RecordInlineCellAnchoredPortal = ({
   instanceIdPrefix,
   children,
   onCloseEditMode,
+  isMultilineDisplay = false,
+  displayedMaxRows,
 }: RecordInlineCellAnchoredPortalProps) => {
   const fieldInstanceId = getRecordFieldInputInstanceId({
     recordId,
@@ -102,10 +111,11 @@ export const RecordInlineCellAnchoredPortal = ({
             position: 0,
             objectMetadataItem,
             showLabel: true,
-            labelWidth: 90,
+            labelWidth: RECORD_INLINE_CELL_LABEL_WIDTH_IN_PX,
           }),
           useUpdateRecord: useUpdateOneObjectRecordMutation,
-          isDisplayModeFixHeight: true,
+          isDisplayModeFixHeight: !isMultilineDisplay,
+          displayedMaxRows,
           isRecordFieldReadOnly,
           isForbidden,
           onCloseEditMode,
@@ -118,7 +128,9 @@ export const RecordInlineCellAnchoredPortal = ({
                 instanceId: fieldInstanceId,
               }}
             >
-              <RecordInlineCellAnchoredPortalContext>
+              <RecordInlineCellAnchoredPortalContext
+                isMultilineDisplay={isMultilineDisplay}
+              >
                 {children}
 
                 <RecordInlineCellCloseOnSidePanelOpeningEffect />

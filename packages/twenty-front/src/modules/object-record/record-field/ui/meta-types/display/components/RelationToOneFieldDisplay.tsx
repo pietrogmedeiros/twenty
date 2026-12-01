@@ -14,7 +14,8 @@ export const RelationToOneFieldDisplay = () => {
     foreignKeyFieldValue,
   } = useRelationToOneFieldDisplay();
 
-  const { disableChipClick, triggerEvent } = useContext(FieldContext);
+  const { disableChipClick, triggerEvent, displayedMaxRows } =
+    useContext(FieldContext);
 
   if (!isDefined(fieldValue) && isDefined(foreignKeyFieldValue)) {
     return <ForbiddenFieldDisplay />;
@@ -32,6 +33,13 @@ export const RelationToOneFieldDisplay = () => {
     CoreObjectNameSingular.WorkspaceMember;
   const recordChipData = generateRecordChipData(fieldValue);
 
+  // Só quebra o nome em várias linhas quando pedirem mais de uma: as células de
+  // tabela passam 1 e o chip delas deve ficar igual ao original.
+  const labelMaxRows =
+    isDefined(displayedMaxRows) && displayedMaxRows > 1
+      ? displayedMaxRows
+      : undefined;
+
   return (
     <RecordChip
       key={recordChipData.recordId}
@@ -41,6 +49,7 @@ export const RelationToOneFieldDisplay = () => {
         isWorkspaceMemberFieldMetadataRelation || disableChipClick
       }
       triggerEvent={triggerEvent}
+      labelMaxRows={labelMaxRows}
     />
   );
 };

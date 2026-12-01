@@ -18,6 +18,7 @@ import { FieldContext } from '@/object-record/record-field/ui/contexts/FieldCont
 import { RecordFieldComponentInstanceContext } from '@/object-record/record-field/ui/states/contexts/RecordFieldComponentInstanceContext';
 import { isJunctionRelationForbidden } from '@/object-record/record-field/ui/utils/junction/isJunctionRelationForbidden';
 import { RecordInlineCell } from '@/object-record/record-inline-cell/components/RecordInlineCell';
+import { RECORD_INLINE_CELL_LABEL_WIDTH_IN_PX } from '@/object-record/record-inline-cell/constants/RecordInlineCellLabelWidthInPx';
 import { PropertyBox } from '@/object-record/record-inline-cell/property-box/components/PropertyBox';
 import { useRecordShowContainerActions } from '@/object-record/record-show/hooks/useRecordShowContainerActions';
 import { useRecordShowContainerData } from '@/object-record/record-show/hooks/useRecordShowContainerData';
@@ -104,7 +105,7 @@ export const RecordFieldList = ({
               position: index,
               objectMetadataItem,
               showLabel: true,
-              labelWidth: 90,
+              labelWidth: RECORD_INLINE_CELL_LABEL_WIDTH_IN_PX,
             });
 
             return (
@@ -169,7 +170,7 @@ export const RecordFieldList = ({
             position: index,
             objectMetadataItem,
             showLabel: true,
-            labelWidth: 90,
+            labelWidth: RECORD_INLINE_CELL_LABEL_WIDTH_IN_PX,
           });
 
           return (

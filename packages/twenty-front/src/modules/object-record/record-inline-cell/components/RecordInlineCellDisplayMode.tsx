@@ -40,18 +40,22 @@ const StyledRecordInlineCellNormalModeOuterContainer = styled.div<
   padding-right: ${themeCssVariables.spacing[1]};
 `;
 
-const StyledRecordInlineCellNormalModeInnerContainer = styled.div`
+const StyledRecordInlineCellNormalModeInnerContainer = styled.div<{
+  isMultiline: boolean;
+}>`
   align-content: center;
   align-items: center;
   color: ${themeCssVariables.font.color.primary};
   height: fit-content;
+  min-width: 0;
 
   overflow: hidden;
+  overflow-wrap: ${({ isMultiline }) => (isMultiline ? 'anywhere' : 'normal')};
   padding-bottom: 2px;
   padding-top: 2px;
 
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: ${({ isMultiline }) => (isMultiline ? 'normal' : 'nowrap')};
 `;
 
 const StyledEmptyField = styled.div`
@@ -71,10 +75,27 @@ export const RecordInlineCellDisplayMode = ({
 }>) => {
   const { t } = useLingui();
 
-  const { editModeContentOnly, label, buttonIcon, readonly } =
-    useRecordInlineCellContext();
+  const {
+    editModeContentOnly,
+    label,
+    buttonIcon,
+    readonly,
+    showLabel,
+    isMultilineDisplay,
+    isDisplayModeFixHeight,
+  } = useRecordInlineCellContext();
 
-  const { isForbidden } = useContext(FieldContext);
+  const { isForbidden, isDisplayModeFixHeight: isFieldDisplayModeFixHeight } =
+    useContext(FieldContext);
+
+  // Célula de altura fixa nunca quebra linha: o texto quebrado ficaria
+  // escondido em vez de cortado com "..." (ex.: registro expandido de uma
+  // relação). Quem não informa isMultilineDisplay (ex.: célula de relações de
+  // nota/tarefa) segue o nome visível; os balões dos cards informam false
+  const isFixHeight =
+    (isDisplayModeFixHeight ?? isFieldDisplayModeFixHeight) === true;
+  const isMultiline =
+    !isFixHeight && (isMultilineDisplay ?? showLabel ?? false);
 
   const isFieldEmpty = useIsFieldEmpty();
   const showEditButton =
@@ -86,7 +107,9 @@ export const RecordInlineCellDisplayMode = ({
 
   const isFieldInputOnly = useIsFieldInputOnly();
 
-  const emptyPlaceHolder = label ?? t`Empty`;
+  // Com o nome do campo já visível ao lado (painel do card), o vazio é só "—";
+  // sem o nome (kanban, calendário), o placeholder continua sendo o nome do campo.
+  const emptyPlaceHolder = isMultiline ? '—' : (label ?? t`Empty`);
 
   const shouldShowValue = !isFieldEmpty || isFieldInputOnly || isForbidden;
 
@@ -99,7 +122,9 @@ export const RecordInlineCellDisplayMode = ({
         readonly={readonly}
         onClick={onClick}
       >
-        <StyledRecordInlineCellNormalModeInnerContainer>
+        <StyledRecordInlineCellNormalModeInnerContainer
+          isMultiline={isMultiline}
+        >
           {shouldShowValue ? (
             children
           ) : shouldShowEmptyPlaceholder ? (

@@ -34,6 +34,8 @@ export type RecordChipProps = {
   isIconHidden?: boolean;
   triggerEvent?: TriggerEventType;
   onClick?: (event: MouseEvent) => void;
+  // Nome em várias linhas (até esse limite) em vez de cortado com "..."
+  labelMaxRows?: number;
 };
 
 export const RecordChip = ({
@@ -50,6 +52,7 @@ export const RecordChip = ({
   isIconHidden = false,
   triggerEvent = 'MOUSE_DOWN',
   onClick,
+  labelMaxRows,
 }: RecordChipProps) => {
   const { recordChipData } = useRecordChipData({
     objectNameSingular,
@@ -91,6 +94,7 @@ export const RecordChip = ({
         isBold={isBold}
         size={size}
         maxWidth={maxWidth}
+        labelMaxRows={labelMaxRows}
         className={className}
         variant={ChipVariant.Transparent}
         leftComponent={
@@ -111,6 +115,7 @@ export const RecordChip = ({
     <LinkChip
       size={size}
       maxWidth={maxWidth}
+      labelMaxRows={labelMaxRows}
       label={recordChipData.name}
       emptyLabel={t`Untitled`}
       isBold={isBold}

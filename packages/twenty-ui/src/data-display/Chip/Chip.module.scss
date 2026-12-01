@@ -109,3 +109,11 @@
   align-self: stretch;
   border-left: 1px solid var(--t-border-color-light);
 }
+
+// Nome em várias linhas (labelMaxRows): a altura deixa de ser fixa e cresce com o texto.
+// Fica no fim do arquivo para vencer .sizeSmall / .sizeLarge.
+.multilineLabel {
+  height: auto;
+  min-height: var(--t-spacing-3);
+  align-items: flex-start;
+}
