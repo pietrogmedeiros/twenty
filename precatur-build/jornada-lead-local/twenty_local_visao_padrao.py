@@ -63,6 +63,14 @@ def descobrir(obj_id):
     return indice, kanban
 
 
+def workspace_id():
+    """A chave (JWT) carrega o workspaceId; a API não o expõe para chaves de API."""
+    import base64
+    carga = cfg["TWENTY_API_KEY"].split(".")[1]
+    carga += "=" * (-len(carga) % 4)
+    return json.loads(base64.urlsafe_b64decode(carga))["workspaceId"]
+
+
 def troca(sai, entra):
     """SQL que tira a INDEX de `sai` e dá a `entra` (numa transação; confere se a troca é a esperada)."""
     return f"""begin;
@@ -114,7 +122,7 @@ def main():
         return
     arq = os.path.join(PASTA_BACKUP, f"visao_padrao_{modo}_{datetime.now():%Y%m%d_%H%M%S}.sql")
     open(arq, "w", encoding="utf-8").write(f"-- {AMBIENTE}: visão padrão ({modo}). Colar no console do Postgres.\n\n" + "\n".join(blocos))
-    ws = gql("/graphql", "{ currentWorkspace { id } }")["currentWorkspace"]["id"]
+    ws = workspace_id()
     print(f"\nSQL gerado (não foi executado): {arq}")
     print("Depois de colar o SQL, limpe só o cache de visões deste workspace, no console do serviço do Twenty do ambiente:")
     print(f"  yarn command:prod cache:flush --namespace engine:workspace --pattern 'flat-maps:view:{ws}*'")
