@@ -476,7 +476,7 @@ describe('PrecaturJuridicoService', () => {
       );
       expect(repositories.negociacao.update).toHaveBeenCalledWith(
         { id: DEAL.id },
-        { decisaoJuridica: 'AGUARDANDO' },
+        { decisaoJuridica: 'AGUARDANDO_DUE' },
       );
       expect(chatMessageService.post).toHaveBeenCalledWith(
         expect.objectContaining({

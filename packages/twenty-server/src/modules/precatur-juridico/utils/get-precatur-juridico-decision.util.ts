@@ -5,13 +5,18 @@ import {
 } from 'src/modules/precatur-juridico/constants/precatur-juridico.constants';
 
 // Status da Análise Jurídica → decisão mostrada no card do negócio.
-// Qualquer status sem decisão (Pré-análise, Due, Análise definitiva…) conta como aguardando.
+// Sem decisão final, mostra a etapa: aguardando pré-análise (Pré-análise e
+// Direito creditório), aguardando Due ou aguardando análise definitiva.
 export const getPrecaturJuridicoDecision = (
   analysisStatus: string | null | undefined,
 ): PrecaturJuridicoDecision => {
   switch (analysisStatus) {
     case PRECATUR_JURIDICO_ANALYSIS_STATUS.PRE_ANALYSIS_DONE:
       return PRECATUR_JURIDICO_DECISION.PRE_ANALYSIS_DONE;
+    case PRECATUR_JURIDICO_ANALYSIS_STATUS.DUE:
+      return PRECATUR_JURIDICO_DECISION.WAITING_DUE;
+    case PRECATUR_JURIDICO_ANALYSIS_STATUS.FINAL_ANALYSIS:
+      return PRECATUR_JURIDICO_DECISION.WAITING_FINAL_ANALYSIS;
     case PRECATUR_JURIDICO_ANALYSIS_STATUS.APPROVED:
       return PRECATUR_JURIDICO_DECISION.APPROVED;
     case PRECATUR_JURIDICO_ANALYSIS_STATUS.APPROVED_WITH_CAVEATS:

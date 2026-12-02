@@ -54,6 +54,7 @@ e trataria o item como documento sempre faltando, travando Aprovado e Com ressal
 | 9 | `twenty_local_aba_historico.py` | Aba "Timeline" → "Histórico". | antes do código | API |
 | 10 | `twenty_local_catalogo.py` | Catálogo pt-BR/pt-PT da aplicação Custom (o registro da aplicação é achado no próprio SQL). | antes do código | SQL |
 | 11 | `twenty_local_visao_padrao.py` | Kanban como visão padrão dos 7 pipelines (`view.key = INDEX`). | antes do código | SQL |
+| 13 | `twenty_local_decisao_etapa.py` | Decisão jurídica do negócio mostra a etapa: "Aguardando pré-análise" (rótulo novo do `AGUARDANDO`), "Aguardando Due" e "Aguardando análise definitiva"; corrige os negócios que já estão na Due/Definitiva. Pode rodar de novo depois do deploy. | antes do código (dez/2026) | API |
 | 5 | `twenty_local_regras_documentos_due.py` | Regras de documentos da Due, Análise definitiva e Aprovado (inclui a certidão de casamento se casado). | **depois do código** | API |
 | 12 | `twenty_local_unificar_chat.py` | Move mensagens antigas das conversas próprias (Análise, Pós-compra…) para a conversa do negócio, com a mesma regra da tela, e ajusta as leituras (contador de não lidas) sem esconder nenhuma não lida. Rodar `plano` primeiro. | **depois do código** | API |
 

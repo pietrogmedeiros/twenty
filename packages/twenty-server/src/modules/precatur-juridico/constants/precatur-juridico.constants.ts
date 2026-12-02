@@ -49,9 +49,14 @@ export const PRECATUR_JURIDICO_ACCEPTANCE_FALLBACK_DOCUMENT_ITEMS = [
 export const PRECATUR_JURIDICO_DEAL_DECISION_FIELD_NAME = 'decisaoJuridica';
 export const PRECATUR_JURIDICO_ANALYSIS_DEAL_FIELD_NAME = 'negociacao';
 
+// O card do negócio mostra em que etapa a análise está enquanto não há
+// decisão final. "AGUARDANDO" é o valor antigo, hoje rotulado "Aguardando
+// pré-análise" (os negócios já gravados com ele continuam certos).
 export const PRECATUR_JURIDICO_DECISION = {
   WAITING: 'AGUARDANDO',
   PRE_ANALYSIS_DONE: 'PRE_ANALISE_FINALIZADA',
+  WAITING_DUE: 'AGUARDANDO_DUE',
+  WAITING_FINAL_ANALYSIS: 'AGUARDANDO_ANALISE_DEFINITIVA',
   APPROVED: 'APROVADO',
   APPROVED_WITH_CAVEATS: 'COM_RESSALVAS',
   REJECTED: 'REPROVADO',

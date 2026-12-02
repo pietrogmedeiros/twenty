@@ -13,7 +13,7 @@ describe('getPrecaturJuridicoGateDecision', () => {
     );
   });
 
-  it('should keep the card decision for every other status', () => {
+  it('should keep the card decision for every status without a stage of its own', () => {
     for (const status of [
       'PRE_ANALISE_AUTOMATICA',
       'PRE_ANALISE_FINALIZADA',
@@ -28,7 +28,19 @@ describe('getPrecaturJuridicoGateDecision', () => {
     }
   });
 
-  it('should still show Aguardando on the card while in Due', () => {
-    expect(getPrecaturJuridicoDecision('DUE')).toBe('AGUARDANDO');
+  it('should show on the card which stage the analysis is waiting on', () => {
+    expect(getPrecaturJuridicoDecision('PRE_ANALISE_AUTOMATICA')).toBe(
+      'AGUARDANDO',
+    );
+    expect(getPrecaturJuridicoDecision('DIREITO_CREDITORIO')).toBe(
+      'AGUARDANDO',
+    );
+    expect(getPrecaturJuridicoDecision('PRE_ANALISE_FINALIZADA')).toBe(
+      'PRE_ANALISE_FINALIZADA',
+    );
+    expect(getPrecaturJuridicoDecision('DUE')).toBe('AGUARDANDO_DUE');
+    expect(getPrecaturJuridicoDecision('ANALISE_DEFINITIVA')).toBe(
+      'AGUARDANDO_ANALISE_DEFINITIVA',
+    );
   });
 });
