@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 
 import fs from 'fs';
+import https from 'https';
 import { readdir, readFile } from 'fs/promises';
 import { dirname, join } from 'path';
 import { Readable } from 'stream';
@@ -58,7 +59,19 @@ export class S3Driver implements StorageDriver {
       return;
     }
 
-    this.s3Client = new S3({ ...s3Options, region, endpoint });
+    // Com o R2, conexões presas esgotavam o pool padrão (50 sockets) depois de
+    // umas 50 operações e todo acesso ao armazenamento parava até reiniciar.
+    // O timeout libera socket ocioso e o pool maior evita a fila travada.
+    this.s3Client = new S3({
+      ...s3Options,
+      region,
+      endpoint,
+      requestHandler: {
+        connectionTimeout: 10_000,
+        requestTimeout: 120_000,
+        httpsAgent: new https.Agent({ keepAlive: true, maxSockets: 500 }),
+      },
+    });
     this.bucketName = bucketName;
 
     if (presignEnabled) {
