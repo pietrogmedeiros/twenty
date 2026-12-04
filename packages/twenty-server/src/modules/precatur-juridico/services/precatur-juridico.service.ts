@@ -14,6 +14,7 @@ import {
   type PrecaturCurrencyValue,
 } from 'src/modules/precatur-direito-creditorio/utils/format-precatur-currency.util';
 import {
+  PRECATUR_JURIDICO_ANALYSIS_FINAL_STATUSES,
   PRECATUR_JURIDICO_ANALYSIS_OBJECT_NAME,
   PRECATUR_JURIDICO_ANALYSIS_STATUS,
   PRECATUR_JURIDICO_DEAL_OBJECT_NAME,
@@ -74,8 +75,16 @@ export class PrecaturJuridicoService {
       let analysisStatus: string | null;
 
       if (isDefined(analysis)) {
+        // Análise solta no precatório (sem negociação) é de outro caso: a
+        // decisão final dela não vale para este negócio, senão bastaria
+        // escolher um precatório já aprovado para pular o jurídico.
+        const isAdoptedFromAnotherCase = analysis.negociacaoId !== dealId;
+
         analysisStatus =
-          analysis.status === PRECATUR_JURIDICO_ANALYSIS_STATUS.REJECTED
+          analysis.status === PRECATUR_JURIDICO_ANALYSIS_STATUS.REJECTED ||
+          (isAdoptedFromAnotherCase &&
+            isDefined(analysis.status) &&
+            PRECATUR_JURIDICO_ANALYSIS_FINAL_STATUSES.includes(analysis.status))
             ? PRECATUR_JURIDICO_ANALYSIS_STATUS.PENDING
             : analysis.status;
 

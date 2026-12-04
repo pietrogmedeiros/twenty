@@ -7,6 +7,10 @@ import { PrecaturChatwootWebhookController } from 'src/modules/precatur-follow-u
 import { PrecaturFollowUpCronCommand } from 'src/modules/precatur-follow-up/crons/commands/precatur-follow-up.cron.command';
 import { PrecaturFollowUpCronJob } from 'src/modules/precatur-follow-up/crons/jobs/precatur-follow-up.cron.job';
 import { PrecaturFollowUpStageListener } from 'src/modules/precatur-follow-up/listeners/precatur-follow-up-stage.listener';
+import { PrecaturFollowUpCreateOnePreQueryHook } from 'src/modules/precatur-follow-up/query-hooks/precatur-follow-up.create-one.pre-query-hook';
+import { PrecaturFollowUpCreateManyPreQueryHook } from 'src/modules/precatur-follow-up/query-hooks/precatur-follow-up.create-many.pre-query-hook';
+import { PrecaturFollowUpUpdateOnePreQueryHook } from 'src/modules/precatur-follow-up/query-hooks/precatur-follow-up.update-one.pre-query-hook';
+import { PrecaturFollowUpUpdateManyPreQueryHook } from 'src/modules/precatur-follow-up/query-hooks/precatur-follow-up.update-many.pre-query-hook';
 import { PrecaturChatwootService } from 'src/modules/precatur-follow-up/services/precatur-chatwoot.service';
 import { PrecaturFollowUpService } from 'src/modules/precatur-follow-up/services/precatur-follow-up.service';
 import { PrecaturMigrationModeModule } from 'src/modules/precatur-migration-mode/precatur-migration-mode.module';
@@ -26,6 +30,10 @@ import { PrecaturMigrationModeModule } from 'src/modules/precatur-migration-mode
     PrecaturFollowUpStageListener,
     PrecaturFollowUpCronJob,
     PrecaturFollowUpCronCommand,
+    PrecaturFollowUpCreateOnePreQueryHook,
+    PrecaturFollowUpCreateManyPreQueryHook,
+    PrecaturFollowUpUpdateOnePreQueryHook,
+    PrecaturFollowUpUpdateManyPreQueryHook,
   ],
   exports: [PrecaturFollowUpCronCommand],
 })

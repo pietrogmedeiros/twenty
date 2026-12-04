@@ -16,6 +16,7 @@ import { findFlatEntityByIdInFlatEntityMaps } from 'src/engine/metadata-modules/
 import { type FlatFieldMetadata } from 'src/engine/metadata-modules/flat-field-metadata/types/flat-field-metadata.type';
 import { buildObjectIdByNameMaps } from 'src/engine/metadata-modules/flat-object-metadata/utils/build-object-id-by-name-maps.util';
 import { GlobalWorkspaceOrmManager } from 'src/engine/twenty-orm/global-workspace-datasource/global-workspace-orm.manager';
+import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
 import {
   PRECATUR_CIVIL_CERTIFICATE_IF_MARRIED_RULE_KEY,
   PRECATUR_DOCUMENT_RULE_PREFIX,
@@ -91,16 +92,56 @@ export class PrecaturStageRuleValidatorService {
     private readonly precaturDocumentFolderService: PrecaturDocumentFolderService,
   ) {}
 
+  // Criação (API, importação, coluna do Kanban) passa pelas mesmas regras,
+  // como se o registro saísse do começo do funil até a etapa em que nasce.
+  // Upsert sobre registro existente vale como edição dele.
+  async validateCreate({
+    authContext,
+    objectName,
+    records,
+    upsert,
+  }: {
+    authContext: WorkspaceAuthContext;
+    objectName: string;
+    records: RecordValues[];
+    upsert: boolean;
+  }): Promise<void> {
+    const existingIds = upsert
+      ? await this.findExistingRecordIds({
+          workspaceId: authContext.workspace.id,
+          objectName,
+          ids: records
+            .map((record) => record.id)
+            .filter((id): id is string => typeof id === 'string'),
+        })
+      : new Set<string>();
+
+    for (const record of records) {
+      const isExisting =
+        typeof record.id === 'string' && existingIds.has(record.id);
+
+      await this.validateStageChange({
+        authContext,
+        objectName,
+        recordIds: isExisting ? [record.id as string] : null,
+        data: record,
+        isCreate: !isExisting,
+      });
+    }
+  }
+
   async validateStageChange({
     authContext,
     objectName,
     recordIds,
     data,
+    isCreate = false,
   }: {
     authContext: WorkspaceAuthContext;
     objectName: string;
     recordIds: string[] | null;
     data: RecordValues;
+    isCreate?: boolean;
   }): Promise<void> {
     if (objectName === PRECATUR_STAGE_RULE_OBJECT_NAME) {
       return;
@@ -174,7 +215,7 @@ export class PrecaturStageRuleValidatorService {
         return;
       }
 
-      if (!isDefined(recordIds)) {
+      if (!isCreate && !isDefined(recordIds)) {
         throw new CommonQueryRunnerException(
           'Stage change with rules requires explicit record ids',
           CommonQueryRunnerExceptionCode.INVALID_QUERY_INPUT,
@@ -191,12 +232,15 @@ export class PrecaturStageRuleValidatorService {
           { shouldBypassPermissionChecks: true },
         );
 
+      const storedRecords = isCreate
+        ? [{ id: data.id }]
+        : await recordRepository.find({
+            where: { id: In(recordIds ?? []) },
+          });
       const records = await this.withDealCivilStatus({
         workspaceId,
         rules,
-        records: await recordRepository.find({
-          where: { id: In(recordIds) },
-        }),
+        records: storedRecords,
       });
 
       const documentTypesByRecordId = await this.getDocumentTypesByRecordId({
@@ -204,10 +248,12 @@ export class PrecaturStageRuleValidatorService {
         objectName,
         rules,
         records: records.map((record) => mergeRecordWithUpdate(record, data)),
+        isCreate,
       });
 
       for (const stageField of changedStageFields) {
         this.assertRequiredFieldsForStageField({
+          isCreate,
           documentTypesByRecordId,
           stageField,
           rules: rules.filter(
@@ -219,6 +265,38 @@ export class PrecaturStageRuleValidatorService {
         });
       }
     }, authContext);
+  }
+
+  private async findExistingRecordIds({
+    workspaceId,
+    objectName,
+    ids,
+  }: {
+    workspaceId: string;
+    objectName: string;
+    ids: string[];
+  }): Promise<Set<string>> {
+    if (ids.length === 0) {
+      return new Set();
+    }
+
+    return this.globalWorkspaceOrmManager.executeInWorkspaceContext(
+      async () => {
+        const repository =
+          await this.globalWorkspaceOrmManager.getRepository<RecordValues>(
+            workspaceId,
+            objectName,
+            { shouldBypassPermissionChecks: true },
+          );
+        const existing = await repository.find({
+          where: { id: In(ids) },
+          withDeleted: true,
+        });
+
+        return new Set(existing.map((record) => String(record.id)));
+      },
+      buildSystemAuthContext(workspaceId),
+    );
   }
 
   // A certidão de casamento depende do estado civil, que fica na Negociação.
@@ -255,11 +333,13 @@ export class PrecaturStageRuleValidatorService {
     objectName,
     rules,
     records,
+    isCreate,
   }: {
     workspaceId: string;
     objectName: string;
     rules: StageRuleRecord[];
     records: RecordValues[];
+    isCreate: boolean;
   }): Promise<DocumentTypesByRecordId | null> {
     const hasDocumentRule = rules.some(
       (rule) =>
@@ -284,6 +364,14 @@ export class PrecaturStageRuleValidatorService {
       return null;
     }
 
+    // Registro novo ainda não tem nenhum arquivo na pasta
+    if (isCreate) {
+      return {
+        documentTypeLabelByValue: folderContext.documentTypeLabelByValue,
+        typesByRecordId: new Map(),
+      };
+    }
+
     return {
       documentTypeLabelByValue: folderContext.documentTypeLabelByValue,
       typesByRecordId:
@@ -297,6 +385,7 @@ export class PrecaturStageRuleValidatorService {
   }
 
   private assertRequiredFieldsForStageField({
+    isCreate,
     documentTypesByRecordId,
     stageField,
     rules,
@@ -304,6 +393,7 @@ export class PrecaturStageRuleValidatorService {
     data,
     objectFields,
   }: {
+    isCreate: boolean;
     documentTypesByRecordId: DocumentTypesByRecordId | null;
     stageField: FlatFieldMetadata;
     rules: StageRuleRecord[];
@@ -343,7 +433,11 @@ export class PrecaturStageRuleValidatorService {
       const requiredFieldNames = new Set(
         getPrecaturStagesToValidate({
           options,
-          currentValue: record[stageField.name] as string | null | undefined,
+          // Nascer na primeira etapa é o normal (botão "novo"); nascer mais
+          // adiante cobra as regras das etapas puladas
+          currentValue: isCreate
+            ? options[0]?.value
+            : (record[stageField.name] as string | null | undefined),
           targetValue: targetOption.value,
           outcomeStages: PRECATUR_STAGE_RULE_OUTCOME_STAGES,
         }).flatMap((stage) => requiredFieldNamesByStage.get(stage) ?? []),

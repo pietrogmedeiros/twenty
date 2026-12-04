@@ -10,7 +10,16 @@ type SettingRecord = {
   chave: string | null;
   valor: unknown;
   updatedAt: string;
+  createdBy?: { source?: string | null } | null;
+  updatedBy?: { source?: string | null } | null;
 };
+
+// Só o script de migração (chave de API) liga o modo: registro criado ou
+// editado pela tela não conta, senão qualquer um com acesso a
+// configuracaoPrecatur desligaria todas as travas.
+const isWrittenByApiKey = (setting: SettingRecord) =>
+  setting.createdBy?.source === 'API' &&
+  (setting.updatedBy?.source ?? 'API') === 'API';
 
 @Injectable()
 export class PrecaturMigrationModeService {
@@ -57,11 +66,12 @@ export class PrecaturMigrationModeService {
               PRECATUR_MIGRATION_MODE.settingsObjectName,
               { shouldBypassPermissionChecks: true },
             );
-          // Vale a gravação mais recente, como nas outras configurações
-          const setting = await repository.findOne({
+          // Vale a gravação mais recente feita pela chave de API
+          const settings = await repository.find({
             where: { chave: PRECATUR_MIGRATION_MODE.settingKey },
             order: { updatedAt: 'DESC' },
           });
+          const setting = settings.find(isWrittenByApiKey);
 
           return isPrecaturMigrationModeActive(setting?.valor, new Date());
         },

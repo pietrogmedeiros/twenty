@@ -26,6 +26,10 @@ import {
 } from 'src/modules/precatur-follow-up/utils/normalize-precatur-phone.util';
 
 const DUE_DEALS_BATCH_SIZE = 50;
+const DAY_IN_MS = 24 * 60 * 60 * 1000;
+// Depois desse prazo, voltar para "Em negociação" começa uma sequência nova
+const RESTART_SEQUENCE_AFTER_DAYS =
+  PRECATUR_FOLLOW_UP_DAYS[PRECATUR_FOLLOW_UP_DAYS.length - 1] + 1;
 
 type PrecaturFollowUpTask = {
   id: string;
@@ -39,16 +43,45 @@ type PrecaturFollowUpTask = {
 @Injectable()
 export class PrecaturFollowUpService {
   private readonly logger = new Logger(PrecaturFollowUpService.name);
+  // Último envio por número (o cron roda num único worker)
+  private readonly lastMessageAtByPhone = new Map<string, number>();
 
   constructor(
     private readonly globalWorkspaceOrmManager: GlobalWorkspaceOrmManager,
     private readonly precaturChatwootService: PrecaturChatwootService,
   ) {}
 
-  // Negócio entrou em "Em negociação": começa a sequência do zero.
+  // Negócio entrou em "Em negociação": começa a sequência do zero. Se voltou
+  // para a etapa dentro da janela da sequência anterior, retoma de onde parou
+  // (tirar e pôr de volta na etapa não pode virar um jeito de reenviar).
   async startSequence(workspaceId: string, dealId: string, now = new Date()) {
     await this.inWorkspace(workspaceId, async () => {
       const dealRepository = await this.getDealRepository(workspaceId);
+      const deal = await dealRepository.findOne({ where: { id: dealId } });
+      const previousStart = isNonEmptyString(deal?.followUpIniciadoEm)
+        ? new Date(deal.followUpIniciadoEm)
+        : null;
+      const previousSentCount = deal?.followUpEnviados ?? 0;
+      const isWithinPreviousSequence =
+        isDefined(previousStart) &&
+        previousSentCount > 0 &&
+        now.getTime() - previousStart.getTime() <
+          RESTART_SEQUENCE_AFTER_DAYS * DAY_IN_MS;
+
+      if (isWithinPreviousSequence) {
+        await dealRepository.update(
+          { id: dealId },
+          {
+            followUpStatus: PRECATUR_FOLLOW_UP_STATUS.ACTIVE,
+            followUpProximoEm: computePrecaturFollowUpNextAt({
+              enteredStageAt: previousStart,
+              sentCount: previousSentCount,
+            }).toISOString(),
+          },
+        );
+
+        return;
+      }
 
       await dealRepository.update(
         { id: dealId },
@@ -223,7 +256,32 @@ export class PrecaturFollowUpService {
       return;
     }
 
+    // Um WhatsApp por número a cada 24 h, mesmo com vários negócios do mesmo
+    // cedente (ou um número trocado de propósito): o resto espera a próxima
+    // rodada do cron.
+    const phoneKey = getPrecaturPhoneMatchKey(phoneNumber) ?? phoneNumber;
+
+    if (this.wasPhoneMessagedRecently(phoneKey, now)) {
+      return;
+    }
+
     const followUpNumber = sentCount + 1;
+
+    // Grava o contador antes de enviar: se a gravação falhasse depois do
+    // envio, o mesmo follow-up sairia de novo a cada 15 min.
+    await dealRepository.update(
+      { id: deal.id },
+      {
+        followUpEnviados: followUpNumber,
+        followUpProximoEm: computePrecaturFollowUpNextAt({
+          enteredStageAt,
+          sentCount: followUpNumber,
+        }).toISOString(),
+      },
+    );
+
+    this.lastMessageAtByPhone.set(phoneKey, now.getTime());
+
     const wasSent = await this.sendFollowUp({
       followUpNumber,
       phoneNumber,
@@ -239,16 +297,13 @@ export class PrecaturFollowUpService {
       assigneeId: deal.responsavelComercialId,
       tipoAtividade: PRECATUR_FOLLOW_UP_TASK_ACTIVITY_TYPE,
     });
+  }
 
-    await dealRepository.update(
-      { id: deal.id },
-      {
-        followUpEnviados: followUpNumber,
-        followUpProximoEm: computePrecaturFollowUpNextAt({
-          enteredStageAt,
-          sentCount: followUpNumber,
-        }).toISOString(),
-      },
+  private wasPhoneMessagedRecently(phoneKey: string, now: Date) {
+    const lastMessageAt = this.lastMessageAtByPhone.get(phoneKey);
+
+    return (
+      isDefined(lastMessageAt) && now.getTime() - lastMessageAt < DAY_IN_MS
     );
   }
 

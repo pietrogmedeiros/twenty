@@ -29,8 +29,17 @@ export const PRECATUR_JURIDICO_ANALYSIS_STATUS = {
   REJECTED: 'REPROVADO',
 } as const;
 
+// Decisões finais: não são herdadas por outra negociação do mesmo precatório
+export const PRECATUR_JURIDICO_ANALYSIS_FINAL_STATUSES: readonly string[] = [
+  PRECATUR_JURIDICO_ANALYSIS_STATUS.APPROVED,
+  PRECATUR_JURIDICO_ANALYSIS_STATUS.APPROVED_WITH_CAVEATS,
+  PRECATUR_JURIDICO_ANALYSIS_STATUS.REJECTED,
+];
+
 // O comercial marca "Aceite" na negociação quando o cedente aceita a proposta
 export const PRECATUR_JURIDICO_DEAL_ACCEPTANCE_FIELD_NAME = 'aceite';
+// Travados depois do aceite (vão para o pagamento ao cedente)
+export const PRECATUR_JURIDICO_DEAL_BANK_DATA_FIELD_NAME = 'dadosBancarios';
 export const PRECATUR_JURIDICO_ANALYSIS_STAGE_FIELD_NAME = 'status';
 // Status da análise em que o aceite ainda não pode ser marcado: sem a
 // pré-análise finalizada a Due não começaria (e o aceite não seria

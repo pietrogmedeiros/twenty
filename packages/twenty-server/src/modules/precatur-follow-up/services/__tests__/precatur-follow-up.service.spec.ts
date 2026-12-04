@@ -32,6 +32,7 @@ const setup = ({
   const repositories = {
     negociacao: {
       find: jest.fn().mockResolvedValue(deals),
+      findOne: jest.fn().mockResolvedValue(deals[0] ?? null),
       update: jest.fn().mockResolvedValue(undefined),
     },
     task: {
@@ -114,6 +115,58 @@ describe('PrecaturFollowUpService', () => {
         phoneNumber: '+553399845173',
         templateName: 'followup_2',
       }),
+    );
+  });
+
+  it('should save the counter before sending so a failed send is not repeated', async () => {
+    const { service, repositories, precaturChatwootService } = setup({
+      deals: [buildDeal()],
+      isChatwootConfigured: true,
+    });
+
+    jest
+      .mocked(precaturChatwootService.sendTemplateMessage)
+      .mockRejectedValueOnce(new Error('Chatwoot down'));
+
+    await service.processDueFollowUps(WORKSPACE_ID, NOW);
+
+    expect(repositories.negociacao.update).toHaveBeenCalledWith(
+      { id: 'deal-id' },
+      {
+        followUpEnviados: 1,
+        followUpProximoEm: '2026-09-28T12:00:00.000Z',
+      },
+    );
+  });
+
+  it('should send only one WhatsApp per number a day across deals', async () => {
+    const { service, precaturChatwootService } = setup({
+      deals: [buildDeal(), buildDeal({ id: 'other-deal-id' })],
+      isChatwootConfigured: true,
+    });
+
+    await service.processDueFollowUps(WORKSPACE_ID, NOW);
+
+    expect(precaturChatwootService.sendTemplateMessage).toHaveBeenCalledTimes(
+      1,
+    );
+  });
+
+  it('should resume instead of restarting when the deal comes back to the stage soon', async () => {
+    const { service, repositories } = setup({
+      deals: [
+        buildDeal({ followUpStatus: 'SAIU_DA_ETAPA', followUpEnviados: 2 }),
+      ],
+    });
+
+    await service.startSequence(WORKSPACE_ID, 'deal-id', NOW);
+
+    expect(repositories.negociacao.update).toHaveBeenCalledWith(
+      { id: 'deal-id' },
+      {
+        followUpStatus: 'ATIVO',
+        followUpProximoEm: '2026-10-02T12:00:00.000Z',
+      },
     );
   });
 

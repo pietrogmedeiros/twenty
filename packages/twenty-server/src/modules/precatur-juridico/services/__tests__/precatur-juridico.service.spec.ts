@@ -206,6 +206,29 @@ describe('PrecaturJuridicoService', () => {
       );
     });
 
+    it('should not inherit the final decision of another case analysis', async () => {
+      const { service, repositories } = setup({
+        orphanAnalyses: [
+          buildAnalysis({
+            id: 'imported-id',
+            negociacaoId: null,
+            status: 'APROVADO',
+          }),
+        ],
+      });
+
+      await service.mirrorDealToJuridico(WORKSPACE_ID, DEAL.id);
+
+      expect(repositories.analiseJuridica.update).toHaveBeenCalledWith(
+        { id: 'imported-id' },
+        { negociacaoId: DEAL.id, status: 'PRE_ANALISE_AUTOMATICA' },
+      );
+      expect(repositories.negociacao.update).toHaveBeenCalledWith(
+        { id: DEAL.id },
+        { decisaoJuridica: 'AGUARDANDO' },
+      );
+    });
+
     it('should bring the adopted analysis conversation into the deal conversation', async () => {
       const { service, repositories } = setup({
         orphanAnalyses: [

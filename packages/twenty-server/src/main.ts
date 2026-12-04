@@ -68,6 +68,23 @@ const bootstrap = async () => {
 
   app.set('trust proxy', trustProxy);
 
+  // Precatur: cabeçalhos de proteção (HTTPS obrigatório no navegador, sem
+  // abrir o CRM dentro de iframe de outro site, sem anunciar o Express)
+  app.disable('x-powered-by');
+  app.use(
+    (
+      _request: unknown,
+      response: { setHeader: (name: string, value: string) => void },
+      next: () => void,
+    ) => {
+      response.setHeader('Strict-Transport-Security', 'max-age=31536000');
+      response.setHeader('X-Frame-Options', 'SAMEORIGIN');
+      response.setHeader('X-Content-Type-Options', 'nosniff');
+      response.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+      next();
+    },
+  );
+
   app.use(session(getSessionStorageOptions(twentyConfigService)));
 
   // Apply class-validator container so that we can use injection in validators

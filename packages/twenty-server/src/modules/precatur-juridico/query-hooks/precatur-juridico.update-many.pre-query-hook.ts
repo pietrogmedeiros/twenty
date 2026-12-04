@@ -5,6 +5,7 @@ import { type UpdateManyResolverArgs } from 'src/engine/api/graphql/workspace-re
 
 import { WorkspaceQueryHook } from 'src/engine/api/graphql/workspace-query-runner/workspace-query-hook/decorators/workspace-query-hook.decorator';
 import { type WorkspaceAuthContext } from 'src/engine/core-modules/auth/types/workspace-auth-context.type';
+import { PrecaturJuridicoBankDataGateService } from 'src/modules/precatur-juridico/services/precatur-juridico-bank-data-gate.service';
 import { PrecaturJuridicoAcceptanceGateService } from 'src/modules/precatur-juridico/services/precatur-juridico-acceptance-gate.service';
 import { PrecaturJuridicoGateService } from 'src/modules/precatur-juridico/services/precatur-juridico-gate.service';
 import { getRecordIdsFromFilter } from 'src/modules/precatur-stage-rules/utils/get-record-ids-from-filter.util';
@@ -16,6 +17,7 @@ export class PrecaturJuridicoUpdateManyPreQueryHook implements WorkspacePreQuery
     private readonly precaturMigrationModeService: PrecaturMigrationModeService,
     private readonly precaturJuridicoGateService: PrecaturJuridicoGateService,
     private readonly precaturJuridicoAcceptanceGateService: PrecaturJuridicoAcceptanceGateService,
+    private readonly precaturJuridicoBankDataGateService: PrecaturJuridicoBankDataGateService,
   ) {}
 
   async execute(
@@ -36,6 +38,11 @@ export class PrecaturJuridicoUpdateManyPreQueryHook implements WorkspacePreQuery
         data: payload.data,
       });
       await this.precaturJuridicoAcceptanceGateService.validateAcceptance({
+        authContext,
+        recordIds: getRecordIdsFromFilter(payload.filter),
+        data: payload.data,
+      });
+      await this.precaturJuridicoBankDataGateService.validateBankDataChange({
         authContext,
         recordIds: getRecordIdsFromFilter(payload.filter),
         data: payload.data,

@@ -109,37 +109,79 @@ export class PrecaturJuridicoGateService {
             : null,
         });
 
-        if (block === 'REJECTED') {
-          throw new CommonQueryRunnerException(
-            `Deal ${deal.id} was rejected by Jurídico`,
-            CommonQueryRunnerExceptionCode.INVALID_QUERY_INPUT,
-            {
-              userFriendlyMessage: msg`A Análise Jurídica foi reprovada: o negócio só pode ir para "Perdido" ou voltar de etapa.`,
-            },
-          );
-        }
-
-        if (block === 'WAITING_DECISION') {
-          throw new CommonQueryRunnerException(
-            `Deal ${deal.id} is waiting for Jurídico`,
-            CommonQueryRunnerExceptionCode.INVALID_QUERY_INPUT,
-            {
-              userFriendlyMessage: msg`Aguardando o jurídico: o negócio passa por "Jurídico" e só avança para a proposta depois que a pré-análise for finalizada.`,
-            },
-          );
-        }
-
-        if (block === 'WAITING_APPROVAL') {
-          throw new CommonQueryRunnerException(
-            `Deal ${deal.id} is waiting for Jurídico approval`,
-            CommonQueryRunnerExceptionCode.INVALID_QUERY_INPUT,
-            {
-              userFriendlyMessage: msg`Aguardando aprovação do jurídico: o negócio só pode ir para "Fechado" depois que a Análise Jurídica (Due e Análise definitiva) for aprovada.`,
-            },
-          );
-        }
+        this.throwIfBlocked(deal.id, block);
       }
     }, authContext);
+  }
+
+  // Negociação criada direto pela API (ou na coluna do Kanban): sem análise
+  // ligada, só nasce até a etapa "Jurídico" (ou em "Perdido"); para ir além
+  // tem que passar pelo jurídico como as outras.
+  async validateCreate({
+    authContext,
+    records,
+  }: {
+    authContext: WorkspaceAuthContext;
+    records: Record<string, unknown>[];
+  }): Promise<void> {
+    const stageOptions = await this.getStageOptions(authContext.workspace.id);
+
+    if (!isDefined(stageOptions)) {
+      return;
+    }
+
+    for (const record of records) {
+      const targetStage = record[PRECATUR_JURIDICO_DEAL_STAGE_FIELD_NAME];
+
+      if (typeof targetStage !== 'string') {
+        continue;
+      }
+
+      this.throwIfBlocked(
+        typeof record.id === 'string' ? record.id : 'new',
+        getPrecaturJuridicoGateBlock({
+          stageOptions,
+          currentStage: null,
+          targetStage,
+          decision: null,
+        }),
+      );
+    }
+  }
+
+  private throwIfBlocked(
+    recordId: string,
+    block: ReturnType<typeof getPrecaturJuridicoGateBlock>,
+  ) {
+    if (block === 'REJECTED') {
+      throw new CommonQueryRunnerException(
+        `Deal ${recordId} was rejected by Jurídico`,
+        CommonQueryRunnerExceptionCode.INVALID_QUERY_INPUT,
+        {
+          userFriendlyMessage: msg`A Análise Jurídica foi reprovada: o negócio só pode ir para "Perdido" ou voltar de etapa.`,
+        },
+      );
+    }
+
+    if (block === 'WAITING_DECISION') {
+      throw new CommonQueryRunnerException(
+        `Deal ${recordId} is waiting for Jurídico`,
+        CommonQueryRunnerExceptionCode.INVALID_QUERY_INPUT,
+        {
+          userFriendlyMessage: msg`Aguardando o jurídico: o negócio passa por "Jurídico" e só avança para a proposta depois que a pré-análise for finalizada.`,
+        },
+      );
+    }
+
+    if (block === 'WAITING_APPROVAL') {
+      throw new CommonQueryRunnerException(
+        `Deal ${recordId} is waiting for Jurídico approval`,
+        CommonQueryRunnerExceptionCode.INVALID_QUERY_INPUT,
+        {
+          userFriendlyMessage: msg`Aguardando aprovação do jurídico: o negócio só pode ir para "Fechado" depois que a Análise Jurídica (Due e Análise definitiva) for aprovada.`,
+        },
+      );
+    }
   }
 
   // Só age em workspace com o recurso ativado (campo de decisão criado)
