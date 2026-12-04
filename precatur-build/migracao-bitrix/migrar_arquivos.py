@@ -18,6 +18,7 @@ import sys
 import tempfile
 import threading
 import time
+import socket
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -139,6 +140,13 @@ def baixar(url, destino):
             time.sleep(5 * (t + 1))
 
 
+# Freio: o servidor do PRD repassa o upload ao R2 e, quando entope, todos os envios
+# param de responder (e os downloads também). Se 3 envios estourarem o tempo, paramos
+# tudo em vez de empilhar mais conexões presas no servidor.
+TRAVOU = threading.Event()
+_estouros = [0]
+
+
 def subir(caminho, nome, tamanho, campo_files_id):
     alvo = TW.meta(
         "mutation($n:String!,$s:Float!,$f:FileFolder!,$m:String){ createFileUpload(filename:$n,size:$s,fileFolder:$f,fieldMetadataId:$m)"
@@ -149,9 +157,21 @@ def subir(caminho, nome, tamanho, campo_files_id):
             with open(caminho, "rb") as f:
                 rq = urllib.request.Request(alvo["uploadUrl"], data=f, method="PUT",
                                             headers={"Content-Type": alvo["contentType"], "Content-Length": str(tamanho)})
-                with urllib.request.urlopen(rq, timeout=3600):
+                with urllib.request.urlopen(rq, timeout=90 + tamanho / 200_000):
                     break
-        except (urllib.error.URLError, TimeoutError, ConnectionError):
+        except (TimeoutError, socket.timeout):
+            with TRAVA:
+                _estouros[0] += 1
+                if _estouros[0] >= 3:
+                    TRAVOU.set()
+            raise
+        except (urllib.error.URLError, ConnectionError) as ex:
+            if isinstance(getattr(ex, "reason", None), (TimeoutError, socket.timeout)):
+                with TRAVA:
+                    _estouros[0] += 1
+                    if _estouros[0] >= 3:
+                        TRAVOU.set()
+                raise
             if t == 3:
                 raise
             time.sleep(5 * (t + 1))
@@ -226,6 +246,8 @@ def main():
     pasta_tmp = tempfile.mkdtemp(prefix="migracao-arquivos-")
     lote_id = str(uuid.uuid4())
     numero = 1000 + len([k for k in estado.get("lotes_arquivos", {})]) + 1
+    with TRAVA:
+        estado.setdefault("lotes_arquivos", {})[str(numero)] = {"inicio": agora()}
     try:
         TW.criar("loteMigracao", "lotesMigracao", [{"id": lote_id, "name": f"Arquivos {numero - 1000}", "numero": numero,
                                                     "status": "EM_ANDAMENTO", "funil": "Arquivos", "negociosTotal": len(deals),
@@ -239,7 +261,7 @@ def main():
     with ThreadPoolExecutor(PARALELO) as pool:
         futuros = {}
         for a in pendentes:
-            futuros[pool.submit(lambda a=a: (0, "parado pelo horário") if passou_da_hora()
+            futuros[pool.submit(lambda a=a: (0, "parado pelo horário") if passou_da_hora() or TRAVOU.is_set()
                                 else enviar_um(a, estado, campo_files_id, tipos_validos, pasta_tmp))] = a
         for fut in as_completed(futuros):
             tam, erro = fut.result()
@@ -268,6 +290,8 @@ def main():
     except ErroTwenty:
         pass
     os.rmdir(pasta_tmp)
+    if TRAVOU.is_set():
+        log("PARADO: o servidor parou de responder aos uploads (3 estouros de tempo). Reinicie o twenty-prd antes de retomar.")
     log(f"fim: {ok} arquivos ({bytes_ / 1e9:.2f} GB), {len(erros)} erros" + (f"; 1º: {erros[0]}" if erros else ""))
     restantes = len(pendentes) - ok - len(erros)
     if restantes > 0:

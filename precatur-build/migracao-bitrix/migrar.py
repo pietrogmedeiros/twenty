@@ -46,7 +46,7 @@ TAMANHO_LOTE = _opcao("--lote", 50)
 from _ambiente import carregar  # noqa: E402
 import descobrir as bx  # noqa: E402  (cliente do Bitrix: chamar, listar_por_id, lote_de_comandos)
 import modo_migracao  # noqa: E402
-from de_para import (ETAPAS, ETAPAS_SALVADOR, FUNIL_SALVADOR, UF_SALVADOR, canal_salvador, FUNIL_PRINCIPAL, MOTIVO_DO_CAMPO, MOTIVOS, TAGS_NOVAS, TIPOS_DOC_NOVOS, UF,  # noqa: E402
+from de_para import (ETAPAS, ETAPAS_SALVADOR, FUNIL_SALVADOR, UF_SALVADOR, canal_salvador, FUNIL_PRINCIPAL, MOTIVO_DO_CAMPO, MOTIVOS, MOTIVOS_NOVOS, ETAPAS_NOVAS, TAGS_NOVAS, TIPOS_DOC_NOVOS, UF,  # noqa: E402
                      ano, bbcode_para_markdown, canal_origem, data, data_hora, digitos, email, fase_geral, moeda,
                      natureza, nome_pessoa, normalizar, numero_br, sim_nao, telefone, texto, tribunal)
 from twenty_api import ErroTwenty, Twenty  # noqa: E402
@@ -690,22 +690,29 @@ def preparar(gravar_de_verdade):
         print(f"negociacao.{f['name']}: criar ({f['type']})")
         if gravar_de_verdade:
             TW.meta("mutation($i:CreateOneFieldMetadataInput!){ createOneField(input:$i){ id } }", {"i": {"field": f}})
-    for objeto, nome, extras in (("negociacao", "tags", TAGS_NOVAS), ("attachment", "tipoDocumento", TIPOS_DOC_NOVOS)):
+    for objeto, nome, extras in (("negociacao", "tags", TAGS_NOVAS), ("negociacao", "status", ETAPAS_NOVAS),
+                                  ("negociacao", "motivoPerda", MOTIVOS_NOVOS), ("attachment", "tipoDocumento", TIPOS_DOC_NOVOS)):
         f = campo_de(objs, objeto, nome)
         if not f:
             print(f"{objeto}.{nome}: NÃO EXISTE (rode antes os scripts da jornada)")
             continue
         valores = {o["value"] for o in f["options"]}
         faltam = [x for x in extras if x[0] not in valores]
-        if not faltam:
+        if not extras or not faltam:
             print(f"{objeto}.{nome}: opções já existem")
             continue
         print(f"{objeto}.{nome}: adicionar {', '.join(x[1] for x in faltam)}")
         if gravar_de_verdade:
             opcoes = sorted(f["options"], key=lambda o: o["position"])
             opcoes = [{k: o[k] for k in ("id", "value", "label", "color", "position") if k in o} for o in opcoes]
-            for v, l, c in faltam:
-                opcoes.append({"value": v, "label": l, "color": c, "position": len(opcoes)})
+            for v, l, c, *pos in faltam:
+                nova = {"value": v, "label": l, "color": c}
+                if pos and pos[0] is not None:
+                    opcoes.insert(pos[0], nova)
+                else:
+                    opcoes.append(nova)
+            for i, o in enumerate(opcoes):
+                o["position"] = i
             TW.meta("mutation($i:UpdateOneFieldMetadataInput!){ updateOneField(input:$i){ id } }",
                     {"i": {"id": f["id"], "update": {"options": opcoes}}})
 

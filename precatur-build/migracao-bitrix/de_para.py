@@ -66,6 +66,7 @@ MOTIVOS = [
     ("JA_FOI_PAGO", "Já foi pago", "turquoise"),
     ("DUPLICADO", "Card duplicado / criado errado", "gray"),
     ("DIREITO_CREDITORIO", "Direito creditório (revisitar)", "green"),
+    ("SINDI_SAUDE", "Sindi Saúde", "green"),
 ]
 
 # Campo "Motivo de Perda" do Bitrix (lista) -> motivo
@@ -83,9 +84,9 @@ MOTIVO_DO_CAMPO = {
 ETAPAS = {
     "NEW": {"status": "NOVO_LEAD"},
     "UC_0RPPPU": {"status": "QUALIFICACAO"},
-    "UC_VIAB_ENTE": {"status": "QUALIFICACAO"},
-    "UC_ODARI8": {"status": "QUALIFICACAO", "tag": "STAND_BY"},
-    "UC_8AHJK3": {"status": "QUALIFICACAO", "tag": "SINDI_SAUDE"},
+    "UC_VIAB_ENTE": {"status": "VIABILIDADE_ENTE"},
+    "UC_ODARI8": {"status": "STAND_BY"},
+    "UC_8AHJK3": {"status": "PERDIDO", "motivo": "SINDI_SAUDE"},
     "PREPAYMENT_INVOICE": {"status": "JURIDICO_NO_PIPELINE", "analise": "PRE_ANALISE_AUTOMATICA", "decisao": "AGUARDANDO", "esfera": "FEDERAL"},
     "UC_7JNZN4": {"status": "JURIDICO_NO_PIPELINE", "analise": "PRE_ANALISE_AUTOMATICA", "decisao": "AGUARDANDO", "esfera": "ESTADUAL"},
     "UC_G9015T": {"status": "JURIDICO_NO_PIPELINE", "analise": "PRE_ANALISE_AUTOMATICA", "decisao": "AGUARDANDO", "esfera": "MUNICIPAL"},
@@ -96,8 +97,10 @@ ETAPAS = {
     "UC_FXBSMR": {"status": "EM_NEGOCIACAO", "analise": "DUE", "decisao": "AGUARDANDO_DUE", "aceite": True},
     "EXECUTING": {"status": "EM_NEGOCIACAO", "analise": "ANALISE_DEFINITIVA", "decisao": "AGUARDANDO_ANALISE_DEFINITIVA", "aceite": True},
     "LOSE": {"status": "EM_NEGOCIACAO", "analise": "ANALISE_DEFINITIVA", "decisao": "AGUARDANDO_ANALISE_DEFINITIVA", "aceite": True},
-    "UC_OBRMF1": {"status": "FECHADO", "analise": "APROVADO", "decisao": "APROVADO", "aceite": True, "pagamento": "PREVISTO"},
-    "APOLOGY": {"status": "FECHADO", "analise": "APROVADO", "decisao": "APROVADO", "aceite": True, "pagamento": "PAGO", "pos": "PETICIONAR_CESSAO"},
+    # Fechamento: ainda em negociação, com a análise definitiva em andamento (Victor, 03/12)
+    "UC_OBRMF1": {"status": "EM_NEGOCIACAO", "analise": "ANALISE_DEFINITIVA", "decisao": "AGUARDANDO_ANALISE_DEFINITIVA", "aceite": True},
+    # Cessão e pagamento: pagamento ao cedente ainda previsto (Victor, 03/12)
+    "APOLOGY": {"status": "FECHADO", "analise": "APROVADO", "decisao": "APROVADO", "aceite": True, "pagamento": "PREVISTO"},
     "UC_FW1XQ5": {"status": "FECHADO", "analise": "APROVADO", "decisao": "APROVADO", "aceite": True, "pagamento": "PAGO", "pos": "PETICIONAR_CESSAO"},
     "UC_23KRLP": {"status": "FECHADO", "analise": "APROVADO", "decisao": "APROVADO", "aceite": True, "pagamento": "PAGO", "pos": "AGUARDANDO_HOMOLOGACAO"},
     "UC_PXIH10": {"status": "FECHADO", "analise": "APROVADO", "decisao": "APROVADO", "aceite": True, "pagamento": "PAGO", "pos": "AGUARDANDO_PAGAMENTO"},
@@ -123,7 +126,7 @@ def fase_geral(destino):
     s = destino["status"]
     if s == "PERDIDO":
         return "DESCARTADO"
-    if s in ("NOVO_LEAD", "QUALIFICACAO", "PROPOSTA_ENVIADA"):
+    if s in ("VIABILIDADE_ENTE", "NOVO_LEAD", "QUALIFICACAO", "PROPOSTA_ENVIADA", "STAND_BY"):
         return "COMERCIAL"
     if s in ("JURIDICO_NO_PIPELINE", "EM_NEGOCIACAO"):
         return "JURIDICO"
@@ -132,7 +135,11 @@ def fase_geral(destino):
     return "ADMINISTRATIVO"
 
 
-TAGS_NOVAS = [("STAND_BY", "Stand by", "yellow"), ("SINDI_SAUDE", "Sindi Saúde", "green")]
+# Stand by virou etapa própria e Sindi Saúde virou motivo de perda (decisão do Victor, 03/12)
+TAGS_NOVAS = []
+# (valor, rótulo, cor, posição): None = no fim; 0 = antes de Novo Lead
+ETAPAS_NOVAS = [("STAND_BY", "Stand by", "yellow", None), ("VIABILIDADE_ENTE", "Viabilidade do ente", "sky", 0)]
+MOTIVOS_NOVOS = [("SINDI_SAUDE", "Sindi Saúde", "green")]
 TIPOS_DOC_NOVOS = [("DADOS_BANCARIOS", "Dados bancários", "green"), ("PARECER_JURIDICO", "Parecer jurídico", "purple")]
 
 
