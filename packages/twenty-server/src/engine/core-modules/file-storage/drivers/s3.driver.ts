@@ -66,6 +66,10 @@ export class S3Driver implements StorageDriver {
       ...s3Options,
       region,
       endpoint,
+      // O SDK valida checksum por padrão e embrulha o corpo do GetObject num
+      // stream próprio; fechar o embrulho não fechava a conexão com o R2.
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+      responseChecksumValidation: 'WHEN_REQUIRED',
       requestHandler: {
         connectionTimeout: 10_000,
         requestTimeout: 120_000,

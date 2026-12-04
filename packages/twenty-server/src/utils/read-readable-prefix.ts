@@ -25,7 +25,10 @@ export const readReadablePrefix = async (
         settled = true;
         stream.off('data', onData);
         stream.off('end', onEnd);
-        stream.destroy();
+        // Drena o resto em vez de destruir: se o stream for um embrulho (ex.:
+        // checksum do SDK S3), destroy() não fecha a conexão de baixo e ela
+        // fica presa no pool; lendo até o fim, a conexão volta ao pool.
+        stream.resume();
         resolve(Buffer.concat(chunks));
       }
     };
