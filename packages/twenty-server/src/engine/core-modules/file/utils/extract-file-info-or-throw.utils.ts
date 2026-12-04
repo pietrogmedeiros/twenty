@@ -17,6 +17,24 @@ const fileTypeParser = new FileTypeParser({
   customDetectors: [detectPdf],
 });
 
+// Alguns PDFs válidos (metadados XMP malformados, ou bytes em branco antes do
+// cabeçalho) fazem o detector de PDF lançar erro ou não reconhecer o arquivo;
+// os leitores de PDF abrem normalmente, então aceitamos pelo cabeçalho %PDF-.
+const PDF_HEADER_SEARCH_BYTE_COUNT = 1024;
+
+const hasPdfHeader = (file: Buffer) =>
+  file.subarray(0, PDF_HEADER_SEARCH_BYTE_COUNT).includes('%PDF-');
+
+const detectFileType = async (file: Buffer) => {
+  try {
+    return await fileTypeParser.fromBuffer(file);
+  } catch {
+    return hasPdfHeader(file)
+      ? { ext: 'pdf', mime: 'application/pdf' }
+      : undefined;
+  }
+};
+
 export const extractFileInfoOrThrow = async ({
   file,
   filename,
@@ -27,7 +45,7 @@ export const extractFileInfoOrThrow = async ({
   const { ext: declaredExt } = buildFileInfo(filename);
 
   const { ext: detectedExt, mime: detectedMime } =
-    (await fileTypeParser.fromBuffer(file)) ?? {};
+    (await detectFileType(file)) ?? {};
 
   if (isDefined(detectedExt) && isDefined(detectedMime)) {
     return {
@@ -37,6 +55,10 @@ export const extractFileInfoOrThrow = async ({
   }
 
   const ext = declaredExt;
+
+  if (ext === 'pdf' && hasPdfHeader(file)) {
+    return { mimeType: 'application/pdf', ext };
+  }
 
   let mimeType: string = 'application/octet-stream';
 
