@@ -98,7 +98,10 @@ export class S3Driver implements StorageDriver {
         throw new Error('Unable to get file stream');
       }
 
-      return Readable.from(file.Body);
+      // Devolve o próprio corpo da resposta: com Readable.from, destroy() no
+      // wrapper não fechava a conexão com o R2 (quem lê só o começo do
+      // arquivo, como a detecção de tipo, deixava o socket preso para sempre).
+      return file.Body;
     } catch (error) {
       if (error.name === 'NoSuchKey') {
         throw new FileStorageException(
