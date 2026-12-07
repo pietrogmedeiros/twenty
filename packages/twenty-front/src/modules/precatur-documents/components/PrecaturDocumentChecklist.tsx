@@ -12,6 +12,7 @@ import {
   filterAttachmentsWithFile,
 } from '@/activities/files/utils/filterAttachmentsWithFile';
 import { type FieldMetadataItemOption } from '@/object-metadata/types/FieldMetadataItem';
+import { FieldsWidgetGroupContainer } from '@/page-layout/widgets/fields/components/FieldsWidgetGroupContainer';
 import { PrecaturDocumentFileLink } from '@/precatur-documents/components/PrecaturDocumentFileLink';
 import { PRECATUR_DOCUMENT_LATER_NOTES } from '@/precatur-documents/constants/PrecaturDocumentLaterNotes';
 import { type PrecaturDocumentSection } from '@/precatur-documents/constants/PrecaturDocumentSections';
@@ -53,6 +54,13 @@ type ChecklistRow = {
   area: Area;
   attachments: AttachmentWithFile[];
   requirement: PrecaturDocumentRequirement;
+};
+
+// Bloco de uma área (ex.: "Pré-análise" dentro de Jurídico)
+type ChecklistSection = {
+  key: string;
+  title: string;
+  rows: ChecklistRow[];
 };
 
 const StyledContainer = styled.div`
@@ -361,14 +369,18 @@ export const PrecaturDocumentChecklist = ({
       requirement: requirements.byType.get(item.value) ?? OPTIONAL_REQUIREMENT,
     });
 
-    // Um grupo por área, na ordem em que as áreas aparecem nos blocos; os
-    // exigidos sem bloco próprio vão para "Outros", no fim
-    const rowsByArea = new Map<Area, ChecklistRow[]>();
+    // Um grupo por área, na ordem em que as áreas aparecem nos blocos, com os
+    // blocos dela dentro; os exigidos sem bloco próprio vão para "Outros"
+    const sectionsByArea = new Map<Area, ChecklistSection[]>();
 
     for (const section of grouped.sections) {
-      rowsByArea.set(section.area, [
-        ...(rowsByArea.get(section.area) ?? []),
-        ...section.items.map((item) => toRow(item, section.area)),
+      sectionsByArea.set(section.area, [
+        ...(sectionsByArea.get(section.area) ?? []),
+        {
+          key: section.key,
+          title: section.title,
+          rows: section.items.map((item) => toRow(item, section.area)),
+        },
       ]);
     }
 
@@ -379,7 +391,12 @@ export const PrecaturDocumentChecklist = ({
     // Resumo do topo a partir do que a regra exige (não das linhas da tela):
     // tipo exigido sem linha conhecida também aparece, em "Outros"
     const rowByType = new Map(
-      [...rowsByArea.values(), otherRows].flat().map((row) => [row.value, row]),
+      [
+        ...[...sectionsByArea.values()]
+          .flat()
+          .flatMap((section) => section.rows),
+        ...otherRows,
+      ].map((row) => [row.value, row]),
     );
     const labelByType = new Map(
       documentTypeOptions.map((option) => [option.value, option.label]),
@@ -396,10 +413,10 @@ export const PrecaturDocumentChecklist = ({
       ]);
     }
 
-    const areaOrder = [...rowsByArea.keys(), OTHERS_AREA];
+    const areaOrder = [...sectionsByArea.keys(), OTHERS_AREA];
 
     return {
-      groups: [...rowsByArea.entries()],
+      groups: [...sectionsByArea.entries()],
       others: { rows: otherRows, attachments: grouped.others },
       blockingSummary: [...blockingLabelsByArea.entries()]
         .sort(
@@ -498,22 +515,33 @@ export const PrecaturDocumentChecklist = ({
           </StyledSummary>
         )
       )}
-      {groups.map(([area, rows]) => (
+      {groups.map(([area, sections]) => (
         <StyledGroup key={area}>
           <StyledGroupHeader>
             <StyledAreaName>{t(AREA_LABELS[area])}</StyledAreaName>
-            {renderGroupCount(rows)}
+            {renderGroupCount(sections.flatMap((section) => section.rows))}
           </StyledGroupHeader>
-          {rows.map(renderRow)}
+          {sections.map((section) => (
+            // Mesmo cartão das seções da aba Início: título + anexados/total
+            <FieldsWidgetGroupContainer
+              key={section.key}
+              title={section.title}
+              filledCount={
+                section.rows.filter((row) => row.requirement.state === 'filled')
+                  .length
+              }
+              totalCount={section.rows.length}
+            >
+              {section.rows.map(renderRow)}
+            </FieldsWidgetGroupContainer>
+          ))}
         </StyledGroup>
       ))}
       {(others.rows.length > 0 || others.attachments.length > 0) && (
         <StyledGroup>
           <StyledGroupHeader>
             <StyledAreaName>{t(AREA_LABELS[OTHERS_AREA])}</StyledAreaName>
-            {renderGroupCount(others.rows) ?? (
-              <StyledGroupCount>{t`no type or type "Other"`}</StyledGroupCount>
-            )}
+            {renderGroupCount(others.rows)}
           </StyledGroupHeader>
           {others.rows.map(renderRow)}
           {others.attachments.map((attachment) => (
