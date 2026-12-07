@@ -4,11 +4,14 @@ import {
 } from 'src/modules/precatur-juridico/utils/get-precatur-juridico-decision.util';
 
 describe('getPrecaturJuridicoGateDecision', () => {
-  it('should treat Due and final analysis as a finished pre-analysis for the gates', () => {
+  it('should treat Due, final analysis and documentation as a finished pre-analysis for the gates', () => {
     expect(getPrecaturJuridicoGateDecision('DUE')).toBe(
       'PRE_ANALISE_FINALIZADA',
     );
     expect(getPrecaturJuridicoGateDecision('ANALISE_DEFINITIVA')).toBe(
+      'PRE_ANALISE_FINALIZADA',
+    );
+    expect(getPrecaturJuridicoGateDecision('DOCUMENTACAO')).toBe(
       'PRE_ANALISE_FINALIZADA',
     );
   });
@@ -41,6 +44,9 @@ describe('getPrecaturJuridicoGateDecision', () => {
     expect(getPrecaturJuridicoDecision('DUE')).toBe('AGUARDANDO_DUE');
     expect(getPrecaturJuridicoDecision('ANALISE_DEFINITIVA')).toBe(
       'AGUARDANDO_ANALISE_DEFINITIVA',
+    );
+    expect(getPrecaturJuridicoDecision('DOCUMENTACAO')).toBe(
+      'AGUARDANDO_DOCUMENTACAO',
     );
   });
 });

@@ -6,7 +6,7 @@ import {
 
 // Status da Análise Jurídica → decisão mostrada no card do negócio.
 // Sem decisão final, mostra a etapa: aguardando pré-análise (Pré-análise e
-// Direito creditório), aguardando Due ou aguardando análise definitiva.
+// Direito creditório), aguardando Due, análise definitiva ou documentação.
 export const getPrecaturJuridicoDecision = (
   analysisStatus: string | null | undefined,
 ): PrecaturJuridicoDecision => {
@@ -17,6 +17,8 @@ export const getPrecaturJuridicoDecision = (
       return PRECATUR_JURIDICO_DECISION.WAITING_DUE;
     case PRECATUR_JURIDICO_ANALYSIS_STATUS.FINAL_ANALYSIS:
       return PRECATUR_JURIDICO_DECISION.WAITING_FINAL_ANALYSIS;
+    case PRECATUR_JURIDICO_ANALYSIS_STATUS.DOCUMENTATION:
+      return PRECATUR_JURIDICO_DECISION.WAITING_DOCUMENTATION;
     case PRECATUR_JURIDICO_ANALYSIS_STATUS.APPROVED:
       return PRECATUR_JURIDICO_DECISION.APPROVED;
     case PRECATUR_JURIDICO_ANALYSIS_STATUS.APPROVED_WITH_CAVEATS:
@@ -28,13 +30,14 @@ export const getPrecaturJuridicoDecision = (
   }
 };
 
-// Para as travas do negócio: Due e Análise definitiva só existem depois da
+// Para as travas do negócio: Due, Análise definitiva e Documentação só existem depois da
 // pré-análise finalizada (e do aceite), então contam como pré-análise
 // finalizada (o negócio pode sair do Jurídico); o Fechado segue exigindo a
 // aprovação.
 const ANALYSIS_STATUSES_PAST_PRE_ANALYSIS: readonly string[] = [
   PRECATUR_JURIDICO_ANALYSIS_STATUS.DUE,
   PRECATUR_JURIDICO_ANALYSIS_STATUS.FINAL_ANALYSIS,
+  PRECATUR_JURIDICO_ANALYSIS_STATUS.DOCUMENTATION,
 ];
 
 export const getPrecaturJuridicoGateDecision = (
