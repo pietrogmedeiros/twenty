@@ -60,5 +60,29 @@ e trataria o item como documento sempre faltando, travando Aprovado e Com ressal
 
 A ordem das demais colunas do Kanban (`viewGroup.position`) foi ajustada à mão no local.
 
+### Rodada de 07/12 (branch `feat/precatur-melhorias-0712`)
+
+| # | Script | O que faz | Quando | Tipo |
+|---|---|---|---|---|
+| 14 | `twenty_local_tipos_documento.py` | 9 tipos novos de anexo: Cálculo homologado, Cálculo atualizado e uma certidão por tipo (as 7 da seção Certidões). A aba Arquivos passa a ter blocos por etapa dentro de Comercial/Jurídico. Rodar também em `prd-salvador`. | antes do código | API |
+| 15 | `twenty_local_honorarios.py` | Cria `honorariosContratuaisValor` ("Honorários contratuais (R$)", não editável na tela; **preenchido pela pré-análise**, que grava com chave de API — pessoas não gravam) e desativa o antigo `calculoHonorarios` (vazio). Não é calculado no CRM: o "Cálculo atualizado" já é o líquido. | antes do código | API |
+| 18 | `twenty_local_analise_ajustes_0712.py` | Regra "Pré-análise finalizada" passa a exigir só o valor líquido (deságio é do Comercial); "Risco" sai do cartão do "Kanban Jurídico por Status"; desativa "Valor líquido estimado" (vazio; duplicava o líquido). | antes do 7 | API |
+| 19 | `twenty_local_campos_bitrix_extra.py` | Campos novos na Negociação: "Criado por (Bitrix)" e "ID externo (Callix/WhatsApp)", preenchidos pelo backup do Bitrix (plano `backups_twenty/campos_bitrix_extra.json`, fora do git). O ID externo vai um por chamada (~30 min). | antes do 7 | API (dados) |
+| 20 | `twenty_local_regras_0712.py` | Negociação → Jurídico deixa de exigir o Nº do precatório; Análise → Due passa a exigir Documento pessoal **e Processo do precatório** (o Aceite usa essa regra, então também passa a exigir o processo). | depois do código | API |
+| 21 | `twenty_local_campos_desativados_0712.py` | Desativa `negociacao.resposta` ("3. Resposta", sobra do Bitrix, vazio). Rodar antes do 7 (seções). | antes do 7 | API |
+| 7 | `twenty_local_secoes.py negociacao` e `analiseJuridica` | Reaplicar **depois do 15, 18 e 19**. Análise: sem "Peças do processo", Risco, Deságio aplicado, Valor líquido estimado, Protocolo, Índice de correção, Honorários destacados, Trânsito/recurso e Retenção IR; "Previsão Alfred" em Precatório e processo; "Data análise" → "Data pré-análise"; "Cálculo atualizado" → "Valor líquido (pré-análise)". Negociação: "Criado por (Bitrix)" e "ID externo" em Identificação. | depois do 15, 18 e 19 | API |
+| 16 | `twenty_local_reclassificar_anexos.py` | Anexos migrados "Cálculo"/"Certidão" genéricos → tipo do campo de origem no Bitrix (8.957). | depois do 14, **quando decidirem** | API (dados) |
+| 17 | `twenty_local_previsao_alfred.py` | "Previsão Alfred" só com o campo do Alfred: limpa 386 análises que receberam o "Ano pagador pelo ente"; 20 em dúvida não são tocadas. O `migrar.py` já foi corrigido. | **quando decidirem** | API (dados) |
+
+Os planos do 16, 17 e 19 (`backups_twenty/reclassificacao_anexos_bitrix.json`,
+`backups_twenty/correcao_previsao_alfred.json` e `backups_twenty/campos_bitrix_extra.json`) foram gerados pelo Victor a partir do backup do
+Bitrix e **não vão para o git** (repositório público): pedir o arquivo ao Victor e passar o caminho
+como 2º argumento. O 16 e o 17 só alteram o registro se ele ainda estiver com o valor antigo; o 19 só
+preenche campo vazio (não sobrescreve) e cria os campos mesmo sem o plano. Os ids dos planos são os do PRD:
+em outro ambiente quase nada casa (o `plano` de cada script mostra quantos existem).
+
+**Desfazer das seções (7):** volta ao layout ORIGINAL (backup mais antigo), desfazendo todas as rodadas,
+não só a de 07/12. Para desfazer só uma mudança, edite a lista no script e rode `aplicar` de novo.
+
 O documento com todas as melhorias, o porquê de cada uma e as duas rodadas de revisão
 está com o Victor (`melhorias_crm_local.html`).
