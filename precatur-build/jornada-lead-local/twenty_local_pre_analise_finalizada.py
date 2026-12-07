@@ -31,7 +31,8 @@ NOVO = "PRE_ANALISE_FINALIZADA"
 DOCS_DUE = ["documento:PROCESSO_PRECATORIO", "documento:DOCUMENTO_PESSOAL"]
 
 REGRAS = [
-    ("PRE_ANALISE_FINALIZADA", ["calculoAtualizadoValor", "desagioAplicado"], "Análise Jurídica → Pré-análise finalizada (valor e deságio)"),
+    # 07/12: o deságio é do Comercial; a pré-análise finalizada exige só o valor atualizado
+    ("PRE_ANALISE_FINALIZADA", ["calculoAtualizadoValor"], "Análise Jurídica → Pré-análise finalizada (valor atualizado)"),
     ("APROVADO", DOCS_DUE, "Análise Jurídica → Aprovado (documentos)"),
     ("COM_RESSALVAS", DOCS_DUE, "Análise Jurídica → Com ressalvas (documentos)"),
 ]

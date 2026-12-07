@@ -26,12 +26,14 @@ OBJETOS = {
     "negociacao": {
         "secoes": [
             ("Resumo", ["status", "tags", "responsavelComercial", "advogadoJuridico", "valorOfertado", "followUpStatus", "followUpProximoEm"]),
-            ("Identificação", ["cedente", "nomeCedente", "cpfCnpjCedente", "telefone", "canalOrigem"]),
+            # 07/12: "criadoPorBitrix" e "idExterno" vêm do Bitrix (twenty_local_campos_bitrix_extra.py, rodar antes)
+            ("Identificação", ["cedente", "nomeCedente", "cpfCnpjCedente", "telefone", "canalOrigem", "criadoPorBitrix", "idExterno"]),
             ("Precatório", ["precatorio", "numeroPrecatorio", "numeroProcesso", "enteDevedor", "valorOficio", "direitosCreditorios", "analisesJuridicas", "decisaoJuridica", "pagamentos", "posCompra"]),
             ("Valores da proposta", ["propostaInicial", "contraProposta", "valorCedente", "valorAquisicaoReal", "percentualDesembolso", "valorDesembolso", "valorComissao", "desagioPercentual", "margemLucroEsperado"]),
             ("Datas", ["dataProposta", "dataFechamento", "entrouNaEtapaEm"]),
             ("Follow-up", ["followUpEnviados", "followUpIniciadoEm"]),
-            ("Cessão e aceite", ["cessionario", "aceite", "resposta", "confirmacaoDiretorComercial", "informativoCessao"]),
+            # 07/12: "resposta" desativado (twenty_local_campos_desativados_0712.py)
+            ("Cessão e aceite", ["cessionario", "aceite", "confirmacaoDiretorComercial", "informativoCessao"]),
             ("Documentos pessoais", ["identidadeCnh", "comprovanteResidencia", "certidaoCasamentoNascimento", "estadoCivil", "regimeDeBens", "dadosBancarios"]),
             ("Situação do crédito", ["creditoEmAnalise", "creditoOutroInteressado", "escopoEspolio", "herdeirosEnvolvidos"]),
             ("Textos", ["contextoCaptacao", "consideracoes", "observacoes"]),
@@ -44,19 +46,31 @@ OBJETOS = {
     },
     "analiseJuridica": {
         "secoes": [
-            ("Resumo", ["status", "risco", "advogadoResponsavel", "valorLiquidoEstimado", "previsaoPagamentoAno"]),
+            # 07/12: "previsaoPagamentoAno" (Previsão Alfred) foi para "Precatório e processo"; "risco" saiu
+            # (todas no padrão "Médio"; ver twenty_local_analise_ajustes_0712.py para o cartão do Kanban)
+            # "valorLiquidoEstimado" desativado (duplicava o líquido da pré-análise; twenty_local_analise_ajustes_0712.py)
+            ("Resumo", ["status", "advogadoResponsavel"]),
             ("Vínculos e datas", ["dataAnalise", "entrouNaEtapaEm", "precatorio", "negociacao", "direitosCreditorios"]),
-            ("Precatório e processo", ["natureza", "regime", "numeroOficio", "protocolo", "varaComarcaOrigem", "transitoRecurso", "anoOrcamentario", "temasStfStj"]),
-            ("Valores e cálculos", ["calculoAtualizadoValor", "desagioAplicado", "indiceCorrecao", "honorariosContratuaisPercentual", "honorariosDestacados", "calculoHonorarios", "retencaoIr"]),
+            # 07/12: saíram "protocolo" (vazio; o dado fica no Processo Administrativo), "indiceCorrecao"
+            # (a pré-análise extrai do processo) e "honorariosDestacados" (o honorário em R$ agora é um só:
+            # honorariosContratuaisValor, calculado pelo sistema; rodar antes o twenty_local_honorarios.py,
+            # que cria esse campo e desativa o antigo calculoHonorarios). Ficam ocultos.
+            # Também saíram "transitoRecurso" (todas com o padrão "Recurso pendente") e "retencaoIr" (vazio).
+            ("Precatório e processo", ["natureza", "regime", "numeroOficio", "varaComarcaOrigem", "anoOrcamentario", "previsaoPagamentoAno", "temasStfStj"]),
+            # "desagioAplicado" saiu: deságio é do Comercial (negociação). A regra da Pré-análise finalizada
+            # deixa de exigi-lo (twenty_local_analise_ajustes_0712.py) — aplicar a regra ANTES destas seções.
+            ("Valores e cálculos", ["calculoAtualizadoValor", "honorariosContratuaisPercentual", "honorariosContratuaisValor"]),
             ("Riscos e restrições", ["temPenhoraBloqueio", "valorPenhorado", "cessoesAnteriores", "contratoCessao", "dividasExecucoes", "locaisResidenciaAnteriores"]),
-            ("Peças do processo", ["situacaoSentenca", "situacaoCalculoHomologado", "situacaoDecisaoHomologacao", "situacaoOficioRequisitorio", "situacaoContratoHonorarios"]),
+            # "Peças do processo" saiu (07/12): as peças agora são conferidas na aba Arquivos (bloco
+            # Jurídico · Pré-análise). Os campos situacao* continuam existindo, só ficam ocultos.
             ("Certidões", ["situacaoCertidaoUniao", "situacaoCertidaoEstaduais", "situacaoCertidaoMunicipais", "situacaoCertidaoTrabalhistas", "situacaoCertidaoJusticaFederal", "situacaoCertidaoJusticaEstadual1Grau", "situacaoCertidaoJusticaEstadual2Grau"]),
             ("Cobrança de documentos", ["cobrancaDocumentos", "cobrancaDocumentosEnviadas", "cobrancaDocumentosUltimaEm"]),
             ("Parecer e pendências", ["parecerJuridico", "pendenciasProvidenciar", "observacoesPreAnalise", "relatorioPreAnalise"]),
         ],
         "renomear": {
             "transitoRecurso": "Trânsito / recurso", "anoOrcamentario": "Ano orçamentário",
-            "previsaoPagamentoAno": "Previsão (ano)", "calculoAtualizadoValor": "Cálculo atualizado",
+            "dataAnalise": "Data pré-análise",
+            "previsaoPagamentoAno": "Previsão Alfred", "calculoAtualizadoValor": "Valor líquido (pré-análise)",
             "honorariosContratuaisPercentual": "Honorários contr. %", "observacoesPreAnalise": "Obs. pré-análise",
             "pendenciasProvidenciar": "Pendências", "situacaoSentenca": "Sentença / acórdão",
             "situacaoCalculoHomologado": "Cálculo homologado", "situacaoDecisaoHomologacao": "Decisão homologação",
