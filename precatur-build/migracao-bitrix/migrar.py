@@ -258,6 +258,8 @@ def montar_deal(d, ctx):
     resp = membros.get(str(d.get("ASSIGNED_BY_ID")), {})
     resp_membro = resp.get("membro") or ti
     resp_nome = resp.get("nome")
+    # Quem criou o card no Bitrix (atribuição da SDR que trouxe o lead) — Victor, 07/12
+    criador_nome = membros.get(str(d.get("CREATED_BY_ID")), {}).get("nome")
 
     # Cedente: CPF > contato do Bitrix > o próprio negócio
     contato = contatos.get(str(d.get("CONTACT_ID") or ""))
@@ -331,6 +333,7 @@ def montar_deal(d, ctx):
         "id": ids["negociacao"], "name": titulo[:200], "createdAt": criado, "status": destino["status"],
         "entrouNaEtapaEm": movido, "precatorioId": ids["precatorio"], "cedenteId": cedente_id,
         "responsavelComercialId": resp_membro, "responsavelBitrix": resp_nome, "idBitrix": str(d["ID"]),
+        "criadoPorBitrix": criador_nome, "idExterno": texto(d.get("UF_CRM_ID_EXTERNO")),
         "nomeCedente": nome_cedente, "cpfCnpjCedente": texto(uf("cpf")), "telefone": texto(uf("telefone")),
         "numeroPrecatorio": texto(uf("precatorio")), "numeroProcesso": texto(uf("processo")), "enteDevedor": ente,
         "valorOficio": moeda(uf("valor_oficio")), "propostaInicial": moeda(uf("proposta_inicial")),
@@ -358,7 +361,9 @@ def montar_deal(d, ctx):
             "entrouNaEtapaEm": movido, "negociacaoId": ids["negociacao"], "precatorioId": ids["precatorio"],
             "advogadoResponsavelId": advogado_analise, "natureza": natureza(uf("natureza")),
             "regime": texto(uf("regime")), "anoOrcamentario": ano(uf("ano_orcamentario")),
-            "previsaoPagamentoAno": ano(uf("previsao_pgto")) or ano(uf("ano_pagador")),
+            # "Previsão Alfred": SÓ o campo do Alfred. Vazio fica vazio — o "Ano pagador pelo ente" é o
+            # ano da fila que o ente está pagando, não uma previsão (Victor, 07/12).
+            "previsaoPagamentoAno": ano(uf("previsao_pgto")),
             "numeroOficio": texto(uf("numero_oficio")),
             "honorariosContratuaisPercentual": numero_br(uf("honorarios_pct")),
             "calculoAtualizadoValor": moeda(uf("calculo_atualizado")),
@@ -682,6 +687,9 @@ def preparar(gravar_de_verdade):
         {"objectMetadataId": neg, "type": "TEXT", "name": "detalhePerda", "label": "Detalhe da perda", "icon": "IconNotes", "isNullable": True},
         {"objectMetadataId": neg, "type": "TEXT", "name": "responsavelBitrix", "label": "Responsável no Bitrix", "icon": "IconUser", "isNullable": True},
         {"objectMetadataId": neg, "type": "TEXT", "name": "idBitrix", "label": "ID no Bitrix", "icon": "IconHash", "isNullable": True},
+        # 07/12: também criados pelo jornada-lead-local/twenty_local_campos_bitrix_extra.py
+        {"objectMetadataId": neg, "type": "TEXT", "name": "criadoPorBitrix", "label": "Criado por (Bitrix)", "icon": "IconUserPlus", "isNullable": True},
+        {"objectMetadataId": neg, "type": "TEXT", "name": "idExterno", "label": "ID externo (Callix/WhatsApp)", "icon": "IconLink", "isNullable": True},
     ]
     for f in novos:
         if campo_de(objs, "negociacao", f["name"]):
