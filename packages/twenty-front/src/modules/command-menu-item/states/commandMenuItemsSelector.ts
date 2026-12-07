@@ -2,8 +2,12 @@ import { metadataStoreState } from '@/metadata-store/states/metadataStoreState';
 import { type FlatCommandMenuItem } from '@/metadata-store/types/FlatCommandMenuItem';
 import { type FlatFrontComponent } from '@/metadata-store/types/FlatFrontComponent';
 import { createAtomSelector } from '@/ui/utilities/state/jotai/utils/createAtomSelector';
+import { PRECATUR_CALL_ENABLED } from '@/precatur-call/constants/PrecaturCallEnabled';
 import { isDefined } from 'twenty-shared/utils';
-import { type CommandMenuItemFieldsFragment } from '~/generated-metadata/graphql';
+import {
+  type CommandMenuItemFieldsFragment,
+  EngineComponentKey,
+} from '~/generated-metadata/graphql';
 
 export const commandMenuItemsSelector = createAtomSelector<
   CommandMenuItemFieldsFragment[]
@@ -22,15 +26,23 @@ export const commandMenuItemsSelector = createAtomSelector<
       ]),
     );
 
-    return commandMenuItems
-      .filter((item) => item.isActive)
-      .map((item) => ({
-        ...item,
-        frontComponent: isDefined(item.frontComponentId)
-          ? (frontComponentsById.get(item.frontComponentId) ??
-            item.frontComponent ??
-            null)
-          : null,
-      })) as CommandMenuItemFieldsFragment[];
+    return (
+      commandMenuItems
+        .filter((item) => item.isActive)
+        // Ligar escondido até a feature entrar no ar
+        .filter(
+          (item) =>
+            PRECATUR_CALL_ENABLED ||
+            item.engineComponentKey !== EngineComponentKey.PRECATUR_CALL,
+        )
+        .map((item) => ({
+          ...item,
+          frontComponent: isDefined(item.frontComponentId)
+            ? (frontComponentsById.get(item.frontComponentId) ??
+              item.frontComponent ??
+              null)
+            : null,
+        })) as CommandMenuItemFieldsFragment[]
+    );
   },
 });

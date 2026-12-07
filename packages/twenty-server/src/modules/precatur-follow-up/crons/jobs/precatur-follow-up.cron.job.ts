@@ -8,6 +8,7 @@ import { SentryCronMonitor } from 'src/engine/core-modules/cron/sentry-cron-moni
 import { Process } from 'src/engine/core-modules/message-queue/decorators/process.decorator';
 import { Processor } from 'src/engine/core-modules/message-queue/decorators/processor.decorator';
 import { MessageQueue } from 'src/engine/core-modules/message-queue/message-queue.constants';
+import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
 import { WorkspaceEntity } from 'src/engine/core-modules/workspace/workspace.entity';
 import { PRECATUR_FOLLOW_UP_CRON_PATTERN } from 'src/modules/precatur-follow-up/constants/precatur-follow-up.constants';
 import { PrecaturFollowUpService } from 'src/modules/precatur-follow-up/services/precatur-follow-up.service';
@@ -22,6 +23,7 @@ export class PrecaturFollowUpCronJob {
     @InjectRepository(WorkspaceEntity)
     private readonly workspaceRepository: Repository<WorkspaceEntity>,
     private readonly precaturFollowUpService: PrecaturFollowUpService,
+    private readonly twentyConfigService: TwentyConfigService,
   ) {}
 
   @Process(PrecaturFollowUpCronJob.name)
@@ -30,6 +32,11 @@ export class PrecaturFollowUpCronJob {
     PRECATUR_FOLLOW_UP_CRON_PATTERN,
   )
   async handle(): Promise<void> {
+    // Feature ainda não lançada: nada roda até PRECATUR_FOLLOW_UP_ENABLED=true
+    if (!this.twentyConfigService.get('PRECATUR_FOLLOW_UP_ENABLED')) {
+      return;
+    }
+
     const activeWorkspaces = await this.workspaceRepository.find({
       where: { activationStatus: WorkspaceActivationStatus.ACTIVE },
       select: ['id'],

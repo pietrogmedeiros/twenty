@@ -2055,6 +2055,15 @@ export class ConfigVariables {
 
   @ConfigVariablesMetadata({
     group: ConfigVariablesGroup.PRECATUR_CHATWOOT,
+    description:
+      'Turns the automatic WhatsApp follow-up on (off until the feature is launched)',
+    type: ConfigVariableType.BOOLEAN,
+  })
+  @IsOptional()
+  PRECATUR_FOLLOW_UP_ENABLED = false;
+
+  @ConfigVariablesMetadata({
+    group: ConfigVariablesGroup.PRECATUR_CHATWOOT,
     description: 'Language code of the follow-up templates',
     type: ConfigVariableType.STRING,
   })

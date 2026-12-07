@@ -8,6 +8,7 @@ import { isDefined } from 'twenty-shared/utils';
 
 import { OnDatabaseBatchEvent } from 'src/engine/api/graphql/graphql-query-runner/decorators/on-database-batch-event.decorator';
 import { DatabaseEventAction } from 'src/engine/api/graphql/graphql-query-runner/enums/database-event-action';
+import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
 import { type WorkspaceEventBatch } from 'src/engine/workspace-event-emitter/types/workspace-event-batch.type';
 import {
   PRECATUR_FOLLOW_UP_OBJECT_NAME,
@@ -27,6 +28,7 @@ export class PrecaturFollowUpStageListener {
   constructor(
     private readonly precaturMigrationModeService: PrecaturMigrationModeService,
     private readonly precaturFollowUpService: PrecaturFollowUpService,
+    private readonly twentyConfigService: TwentyConfigService,
   ) {}
 
   @OnDatabaseBatchEvent(
@@ -36,6 +38,11 @@ export class PrecaturFollowUpStageListener {
   async handleCreatedEvent(
     payload: WorkspaceEventBatch<ObjectRecordCreateEvent<PrecaturFollowUpDeal>>,
   ) {
+    // Feature ainda não lançada: nenhuma sequência começa
+    if (!this.twentyConfigService.get('PRECATUR_FOLLOW_UP_ENABLED')) {
+      return;
+    }
+
     // Modo migração: o script do Bitrix grava registros já na etapa final
     if (await this.precaturMigrationModeService.isActive(payload.workspaceId)) {
       return;
@@ -62,6 +69,11 @@ export class PrecaturFollowUpStageListener {
   async handleUpdatedEvent(
     payload: WorkspaceEventBatch<ObjectRecordUpdateEvent<PrecaturFollowUpDeal>>,
   ) {
+    // Feature ainda não lançada: nenhuma sequência começa
+    if (!this.twentyConfigService.get('PRECATUR_FOLLOW_UP_ENABLED')) {
+      return;
+    }
+
     // Modo migração: o script do Bitrix grava registros já na etapa final
     if (await this.precaturMigrationModeService.isActive(payload.workspaceId)) {
       return;
