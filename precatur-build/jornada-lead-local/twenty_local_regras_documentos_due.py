@@ -21,7 +21,8 @@ from _ambiente import carregar  # noqa: E402
 cfg, URL, AMBIENTE, PASTA_BACKUP = carregar()
 BKP = os.path.join(PASTA_BACKUP, "regras_documentos_antes.json")
 NOVO = {
-    "DUE": ["documento:DOCUMENTO_PESSOAL"],
+    # 07/12: a Due também exige o processo do precatório (e, por tabela, o Aceite)
+    "DUE": ["documento:DOCUMENTO_PESSOAL", "documento:PROCESSO_PRECATORIO"],
     "ANALISE_DEFINITIVA": ["documento:ESPELHO_FISCAL_SE_CERTIDAO_POSITIVA", "documento:PROCESSO_PRECATORIO"],
 }
 APROVACAO = ["documento:PROCESSO_PRECATORIO", "documento:DOCUMENTO_PESSOAL", "documento:OFICIO_REQUISITORIO",
