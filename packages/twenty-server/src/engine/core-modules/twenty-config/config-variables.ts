@@ -2062,6 +2062,17 @@ export class ConfigVariables {
   @IsOptional()
   PRECATUR_FOLLOW_UP_ENABLED = false;
 
+  // Precatur — e-mail de aviso quando alguém é @mencionado no chat do registro.
+  // Desligado: o aviso fica só no chat (destaque + contador de não lidas).
+  @ConfigVariablesMetadata({
+    group: ConfigVariablesGroup.EMAIL_SETTINGS,
+    description:
+      'Sends an email to members @mentioned in the record chat (off: the notice stays in the chat only)',
+    type: ConfigVariableType.BOOLEAN,
+  })
+  @IsOptional()
+  PRECATUR_CHAT_MENTION_EMAIL_ENABLED = false;
+
   @ConfigVariablesMetadata({
     group: ConfigVariablesGroup.PRECATUR_CHATWOOT,
     description: 'Language code of the follow-up templates',
