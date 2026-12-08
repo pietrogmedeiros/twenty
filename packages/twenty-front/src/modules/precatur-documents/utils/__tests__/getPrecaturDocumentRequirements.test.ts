@@ -55,6 +55,7 @@ const run = ({
   present = [] as string[],
   analysisRecord = {} as Record<string, unknown>,
   civilStatus = null as string | null,
+  hasPrecatorioNumber = null as boolean | null,
   stageRules = rules as ReturnType<typeof rule>[],
 } = {}) =>
   getPrecaturDocumentRequirements({
@@ -66,6 +67,7 @@ const run = ({
     currentStage,
     analysisRecord,
     civilStatus,
+    hasPrecatorioNumber,
     laterNotes: { CONTRATO_CESSAO: 'depois do Fechado' },
   });
 
@@ -134,6 +136,28 @@ describe('getPrecaturDocumentRequirements', () => {
         analysisRecord: { situacaoCertidaoUniao: 'POSITIVA' },
       }).byType.get('ESPELHO_FISCAL')?.state,
     ).toBe('blocking');
+  });
+
+  it('should waive the precatório process in Due only for a credit without precatório number', () => {
+    const dueRules = [
+      rule('DUE', [
+        'documento:DOCUMENTO_PESSOAL',
+        'documento:PROCESSO_PRECATORIO_SE_TEM_NUMERO',
+      ]),
+      rule('ANALISE_DEFINITIVA', ['documento:PROCESSO_PRECATORIO']),
+    ];
+    const atPreAnalysis = (hasPrecatorioNumber: boolean | null) =>
+      run({
+        currentStage: 'PRE_ANALISE_FINALIZADA',
+        present: ['DOCUMENTO_PESSOAL'],
+        hasPrecatorioNumber,
+        stageRules: dueRules,
+      });
+
+    expect(atPreAnalysis(false).blockingStageLabel).toBe('Análise Definitiva');
+    expect(atPreAnalysis(true).blockingStageLabel).toBe('Due');
+    // Ainda carregando: continua exigido
+    expect(atPreAnalysis(null).blockingStageLabel).toBe('Due');
   });
 
   it('should block nothing once the analysis reached an outcome or does not exist', () => {

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
+import { isNonEmptyString } from '@sniptt/guards';
 import { capitalize, isDefined } from 'twenty-shared/utils';
 import { In } from 'typeorm';
 import { type QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
@@ -15,6 +16,8 @@ import {
   PRECATUR_DOCUMENT_FOLDER_OBJECT_NAME,
   PRECATUR_DOCUMENT_FOLDER_RELATION_FIELD_NAME,
   PRECATUR_DOCUMENT_TYPE_FIELD_NAME,
+  PRECATUR_HAS_PRECATORIO_NUMBER_KEY,
+  PRECATUR_PRECATORIO_NUMBER_FIELD_NAME,
 } from 'src/modules/precatur-documents/constants/precatur-documents.constants';
 import { isPrecaturDocumentRuleItem } from 'src/modules/precatur-documents/utils/get-precatur-missing-documents.util';
 
@@ -331,6 +334,63 @@ export class PrecaturDocumentFolderService {
           }
         : record,
     );
+  }
+
+  // Marca em cada análise se o caso já tem Nº de precatório, no Precatório
+  // ligado ou na Negociação (mesmo critério da etapa Direito creditório).
+  // Precisa rodar dentro de executeInWorkspaceContext
+  async withPrecatorioNumber<TRecord extends Record<string, unknown>>({
+    workspaceId,
+    records,
+  }: {
+    workspaceId: string;
+    records: TRecord[];
+  }): Promise<TRecord[]> {
+    const getIds = (fieldName: string) => [
+      ...new Set(
+        records
+          .map((record) => record[fieldName])
+          .filter((id): id is string => typeof id === 'string'),
+      ),
+    ];
+
+    const findNumbers = async (objectName: string, ids: string[]) => {
+      if (ids.length === 0) {
+        return new Map<string, unknown>();
+      }
+
+      const repository = await this.globalWorkspaceOrmManager.getRepository<
+        Record<string, unknown> & { id: string }
+      >(workspaceId, objectName, { shouldBypassPermissionChecks: true });
+      const found = await repository.find({ where: { id: In(ids) } });
+
+      return new Map(
+        found.map((record) => [
+          String(record.id),
+          record[PRECATUR_PRECATORIO_NUMBER_FIELD_NAME],
+        ]),
+      );
+    };
+
+    const numberByPrecatorioId = await findNumbers(
+      PRECATUR_DOCUMENT_FOLDER_OBJECT_NAME,
+      getIds(FOLDER_RELATION_ID_NAME),
+    );
+    const numberByDealId = await findNumbers(
+      PRECATUR_DEAL_OBJECT_NAME,
+      getIds('negociacaoId'),
+    );
+
+    const hasNumber = (value: unknown) =>
+      typeof value === 'string' && isNonEmptyString(value.trim());
+
+    return records.map((record) => ({
+      ...record,
+      [PRECATUR_HAS_PRECATORIO_NUMBER_KEY]:
+        hasNumber(
+          numberByPrecatorioId.get(String(record[FOLDER_RELATION_ID_NAME])),
+        ) || hasNumber(numberByDealId.get(String(record.negociacaoId))),
+    }));
   }
 
   // Itens "documento:..." que a regra de etapa (Configurações → Regras de

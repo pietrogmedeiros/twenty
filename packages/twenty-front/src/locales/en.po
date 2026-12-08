@@ -1660,7 +1660,6 @@ msgstr "After or equal"
 #. js-lingui-id: E5jCIr
 #: src/modules/precatur-documents/constants/PrecaturDocumentLaterNotes.ts
 #: src/modules/precatur-documents/constants/PrecaturDocumentLaterNotes.ts
-#: src/modules/precatur-documents/constants/PrecaturDocumentLaterNotes.ts
 msgid "after the deal is closed"
 msgstr "after the deal is closed"
 
@@ -6392,6 +6391,11 @@ msgstr "Document"
 #: src/modules/precatur-documents/utils/getPrecaturDocumentRuleCandidates.ts
 msgid "Document: Marriage certificate (if married or in a common-law union)"
 msgstr "Document: Marriage certificate (if married or in a common-law union)"
+
+#. js-lingui-id: yPZHgZ
+#: src/modules/precatur-documents/utils/getPrecaturDocumentRuleCandidates.ts
+msgid "Document: Precatório process (only if there is a precatório number)"
+msgstr "Document: Precatório process (only if there is a precatório number)"
 
 #. js-lingui-id: TvY/XA
 #: src/modules/navigation/components/NavigationDrawerOtherSection.tsx
@@ -12823,11 +12827,6 @@ msgstr "No trigger is configured for this function."
 msgid "No trigger is enabled. Toggle one of the options above to choose how this function gets invoked."
 msgstr "No trigger is enabled. Toggle one of the options above to choose how this function gets invoked."
 
-#. js-lingui-id: 08YMQK
-#: src/modules/precatur-documents/components/PrecaturDocumentChecklist.tsx
-msgid "no type or type \"Other\""
-msgstr "no type or type \"Other\""
-
 #. js-lingui-id: WwlPOG
 #: src/pages/settings/ai/SettingsAiUsageUserDetail.tsx
 #: src/pages/settings/billing/SettingsUsageUserDetail.tsx
@@ -13448,6 +13447,11 @@ msgstr "only on {remainingDays} and {0}"
 #: src/modules/precatur-documents/components/PrecaturDocumentChecklist.tsx
 msgid "Only on this record"
 msgstr "Only on this record"
+
+#. js-lingui-id: i/lfM6
+#: src/modules/precatur-documents/utils/getPrecaturDocumentRequirements.ts
+msgid "only once there is a precatório number"
+msgstr "only once there is a precatório number"
 
 #. js-lingui-id: saaSLd
 #: src/modules/activities/emails/components/EmailThreadNotShared.tsx

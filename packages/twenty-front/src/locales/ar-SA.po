@@ -1665,7 +1665,6 @@ msgstr "بعد أو يساوي"
 #. js-lingui-id: E5jCIr
 #: src/modules/precatur-documents/constants/PrecaturDocumentLaterNotes.ts
 #: src/modules/precatur-documents/constants/PrecaturDocumentLaterNotes.ts
-#: src/modules/precatur-documents/constants/PrecaturDocumentLaterNotes.ts
 msgid "after the deal is closed"
 msgstr ""
 
@@ -6396,6 +6395,11 @@ msgstr "المستند"
 #. js-lingui-id: Ah85XA
 #: src/modules/precatur-documents/utils/getPrecaturDocumentRuleCandidates.ts
 msgid "Document: Marriage certificate (if married or in a common-law union)"
+msgstr ""
+
+#. js-lingui-id: yPZHgZ
+#: src/modules/precatur-documents/utils/getPrecaturDocumentRuleCandidates.ts
+msgid "Document: Precatório process (only if there is a precatório number)"
 msgstr ""
 
 #. js-lingui-id: TvY/XA
@@ -12828,11 +12832,6 @@ msgstr "لا توجد مشغّلات مُكوّنة لهذه الوظيفة."
 msgid "No trigger is enabled. Toggle one of the options above to choose how this function gets invoked."
 msgstr "لا يوجد محفز مفعّل. فعّل أحد الخيارات أعلاه لاختيار كيف يتم استدعاء هذه الدالة."
 
-#. js-lingui-id: 08YMQK
-#: src/modules/precatur-documents/components/PrecaturDocumentChecklist.tsx
-msgid "no type or type \"Other\""
-msgstr ""
-
 #. js-lingui-id: WwlPOG
 #: src/pages/settings/ai/SettingsAiUsageUserDetail.tsx
 #: src/pages/settings/billing/SettingsUsageUserDetail.tsx
@@ -13452,6 +13451,11 @@ msgstr "فقط في {remainingDays} و {0}"
 #. js-lingui-id: djZGaN
 #: src/modules/precatur-documents/components/PrecaturDocumentChecklist.tsx
 msgid "Only on this record"
+msgstr ""
+
+#. js-lingui-id: i/lfM6
+#: src/modules/precatur-documents/utils/getPrecaturDocumentRequirements.ts
+msgid "only once there is a precatório number"
 msgstr ""
 
 #. js-lingui-id: saaSLd

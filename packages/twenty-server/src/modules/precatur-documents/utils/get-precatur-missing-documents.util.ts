@@ -6,8 +6,11 @@ import {
   PRECATUR_DOCUMENT_RULE_PREFIX,
   PRECATUR_FISCAL_MIRROR_DOCUMENT_TYPE,
   PRECATUR_FISCAL_MIRROR_IF_POSITIVE_RULE_KEY,
+  PRECATUR_HAS_PRECATORIO_NUMBER_KEY,
   PRECATUR_MARRIED_CIVIL_STATUSES,
   PRECATUR_POSITIVE_CERTIFICATE_VALUE,
+  PRECATUR_PRECATORIO_PROCESS_DOCUMENT_TYPE,
+  PRECATUR_PRECATORIO_PROCESS_IF_NUMBER_RULE_KEY,
 } from 'src/modules/precatur-documents/constants/precatur-documents.constants';
 
 export const isPrecaturDocumentRuleItem = (ruleItem: string) =>
@@ -67,6 +70,21 @@ export const getPrecaturMissingDocuments = ({
       ) {
         missing.add(
           `${documentTypeLabelByValue.get(PRECATUR_CIVIL_CERTIFICATE_DOCUMENT_TYPE) ?? 'Certidão de casamento'} (cedente casado ou em união estável)`,
+        );
+      }
+      continue;
+    }
+
+    if (key === PRECATUR_PRECATORIO_PROCESS_IF_NUMBER_RULE_KEY) {
+      // Só dispensa quando se sabe que não há número (direito creditório)
+      if (
+        record[PRECATUR_HAS_PRECATORIO_NUMBER_KEY] !== false &&
+        !presentDocumentTypes.has(PRECATUR_PRECATORIO_PROCESS_DOCUMENT_TYPE)
+      ) {
+        missing.add(
+          documentTypeLabelByValue.get(
+            PRECATUR_PRECATORIO_PROCESS_DOCUMENT_TYPE,
+          ) ?? 'Processo do precatório',
         );
       }
       continue;

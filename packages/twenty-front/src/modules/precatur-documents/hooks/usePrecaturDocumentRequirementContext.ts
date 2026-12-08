@@ -23,6 +23,7 @@ const {
   analysisStageFieldName,
   dealObjectName,
   civilStatusFieldName,
+  precatorioNumberFieldName,
   folderObjectName,
   folderRelationFieldName,
 } = PRECATUR_DOCUMENT_FOLDER;
@@ -198,6 +199,10 @@ export const usePrecaturDocumentRequirementContext = (
     dealMetadata,
     folderRelationFieldName,
   );
+  const dealHasNumberField = hasActiveField(
+    dealMetadata,
+    precatorioNumberFieldName,
+  );
 
   const dealFilter = useMemo<RecordGqlOperationFilter | undefined>(
     () => (isDefined(dealId) ? { id: { eq: dealId } } : undefined),
@@ -209,12 +214,14 @@ export const usePrecaturDocumentRequirementContext = (
       id: true,
       ...(hasCivilStatusField ? { [civilStatusFieldName]: true } : {}),
       ...(dealHasFolderField ? { [FOLDER_ID_FIELD_NAME]: true } : {}),
+      ...(dealHasNumberField ? { [precatorioNumberFieldName]: true } : {}),
     }),
-    [hasCivilStatusField, dealHasFolderField],
+    [hasCivilStatusField, dealHasFolderField, dealHasNumberField],
   );
 
   const needsDeal =
-    isDefined(dealId) && (hasCivilStatusField || dealHasFolderField);
+    isDefined(dealId) &&
+    (hasCivilStatusField || dealHasFolderField || dealHasNumberField);
 
   const { records: deals, loading: isDealLoading } =
     useFindManyRecords<ObjectRecord>({
@@ -238,6 +245,45 @@ export const usePrecaturDocumentRequirementContext = (
     ? (getStringField(recordStore, FOLDER_ID_FIELD_NAME) ??
       getStringField(deal, FOLDER_ID_FIELD_NAME))
     : getStringField(deal, FOLDER_ID_FIELD_NAME);
+
+  // Nº do precatório no Precatório da análise (o servidor olha ele e a
+  // Negociação): sem número nenhum é direito creditório
+  const folderMetadata = findMetadata(folderObjectName);
+  const folderHasNumberField = hasActiveField(
+    folderMetadata,
+    precatorioNumberFieldName,
+  );
+  const needsFolder = isDefined(analysisFolderId) && folderHasNumberField;
+
+  const folderFilter = useMemo<RecordGqlOperationFilter | undefined>(
+    () =>
+      isDefined(analysisFolderId)
+        ? { id: { eq: analysisFolderId } }
+        : undefined,
+    [analysisFolderId],
+  );
+
+  const { records: folders, loading: isFolderLoading } =
+    useFindManyRecords<ObjectRecord>({
+      objectNameSingular: queryableObjectName(folderMetadata, folderObjectName),
+      filter: folderFilter,
+      recordGqlFields: { id: true, [precatorioNumberFieldName]: true },
+      limit: 1,
+      skip: !canQuery || !needsFolder || !isDefined(folderMetadata),
+    });
+
+  const isNumberKnown =
+    (!needsFolder || (!isFolderLoading && canRead(folderMetadata))) &&
+    (!isDefined(dealId) ||
+      !dealHasNumberField ||
+      (!isDealLoading && isDefined(deal)));
+
+  const hasNumberIn = (record: Record<string, unknown> | undefined) =>
+    (getStringField(record, precatorioNumberFieldName)?.trim() ?? '') !== '';
+
+  const hasPrecatorioNumber = isNumberKnown
+    ? hasNumberIn(folders[0]) || hasNumberIn(deal)
+    : null;
 
   // Onde ficam os documentos que contam para a análise (a aba lê de todos)
   const linkedTargets = useMemo<ActivityTargetableObject[]>(() => {
@@ -275,6 +321,7 @@ export const usePrecaturDocumentRequirementContext = (
     stageFieldName: analysisStageFieldName,
     stageOptions,
     civilStatus: getStringField(deal, civilStatusFieldName),
+    hasPrecatorioNumber,
     linkedTargets,
   };
 };

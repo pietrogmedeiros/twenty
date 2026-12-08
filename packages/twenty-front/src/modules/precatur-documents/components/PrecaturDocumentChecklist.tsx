@@ -341,6 +341,7 @@ export const PrecaturDocumentChecklist = ({
       currentStage: requirementContext.currentStage,
       analysisRecord: requirementContext.analysis,
       civilStatus: requirementContext.civilStatus,
+      hasPrecatorioNumber: requirementContext.hasPrecatorioNumber,
       laterNotes: Object.fromEntries(
         Object.entries(PRECATUR_DOCUMENT_LATER_NOTES).map(
           ([documentType, note]) => [documentType, i18n._(note)],

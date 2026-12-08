@@ -20,6 +20,7 @@ import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system
 import {
   PRECATUR_CIVIL_CERTIFICATE_IF_MARRIED_RULE_KEY,
   PRECATUR_DOCUMENT_RULE_PREFIX,
+  PRECATUR_PRECATORIO_PROCESS_IF_NUMBER_RULE_KEY,
 } from 'src/modules/precatur-documents/constants/precatur-documents.constants';
 import { PrecaturDocumentFolderService } from 'src/modules/precatur-documents/services/precatur-document-folder.service';
 import {
@@ -237,10 +238,15 @@ export class PrecaturStageRuleValidatorService {
         : await recordRepository.find({
             where: { id: In(recordIds ?? []) },
           });
-      const records = await this.withDealCivilStatus({
+      const records = await this.withPrecatorioNumber({
         workspaceId,
         rules,
-        records: storedRecords,
+        data,
+        records: await this.withDealCivilStatus({
+          workspaceId,
+          rules,
+          records: storedRecords,
+        }),
       });
 
       const documentTypesByRecordId = await this.getDocumentTypesByRecordId({
@@ -324,6 +330,48 @@ export class PrecaturStageRuleValidatorService {
     return this.precaturDocumentFolderService.withDealCivilStatus({
       workspaceId,
       records,
+    });
+  }
+
+  // O processo do precatório pode depender de já haver Nº de precatório.
+  // Só busca quando alguma regra usa essa condição. Precatório/Negociação
+  // trocados na mesma gravação já contam
+  private async withPrecatorioNumber({
+    workspaceId,
+    rules,
+    data,
+    records,
+  }: {
+    workspaceId: string;
+    rules: StageRuleRecord[];
+    data: RecordValues;
+    records: RecordValues[];
+  }): Promise<RecordValues[]> {
+    const ruleItem = `${PRECATUR_DOCUMENT_RULE_PREFIX}${PRECATUR_PRECATORIO_PROCESS_IF_NUMBER_RULE_KEY}`;
+    const needsNumber = rules.some(
+      (rule) =>
+        Array.isArray(rule.requiredFieldNames) &&
+        rule.requiredFieldNames.includes(ruleItem),
+    );
+
+    if (!needsNumber) {
+      return records;
+    }
+
+    const linkedIdsInUpdate = Object.fromEntries(
+      ['precatorioId', 'negociacaoId']
+        .filter((fieldName) =>
+          Object.prototype.hasOwnProperty.call(data, fieldName),
+        )
+        .map((fieldName) => [fieldName, data[fieldName]]),
+    );
+
+    return this.precaturDocumentFolderService.withPrecatorioNumber({
+      workspaceId,
+      records: records.map((record) => ({
+        ...record,
+        ...linkedIdsInUpdate,
+      })),
     });
   }
 

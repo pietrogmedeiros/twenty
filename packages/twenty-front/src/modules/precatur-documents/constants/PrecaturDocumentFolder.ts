@@ -17,6 +17,11 @@ export const PRECATUR_DOCUMENT_FOLDER = {
   civilCertificateDocumentType: 'CERTIDAO_CIVIL',
   civilStatusFieldName: 'estadoCivil',
   marriedCivilStatuses: ['CASADO', 'UNIAO_ESTAVEL'],
+  // Direito creditório (ainda sem Nº de precatório, nem no Precatório ligado
+  // nem na Negociação) dispensa o processo do precatório
+  precatorioProcessIfNumberRuleKey: 'PROCESSO_PRECATORIO_SE_TEM_NUMERO',
+  precatorioProcessDocumentType: 'PROCESSO_PRECATORIO',
+  precatorioNumberFieldName: 'numeroPrecatorio',
   // A análise jurídica é quem tem as regras de documentos (a etapa de aprovação
   // entra como "próxima etapa": PRECATUR_STAGE_RULE_APPROVAL_STAGE)
   analysisObjectName: 'analiseJuridica',

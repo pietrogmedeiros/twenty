@@ -1665,7 +1665,6 @@ msgstr "晚於或等於"
 #. js-lingui-id: E5jCIr
 #: src/modules/precatur-documents/constants/PrecaturDocumentLaterNotes.ts
 #: src/modules/precatur-documents/constants/PrecaturDocumentLaterNotes.ts
-#: src/modules/precatur-documents/constants/PrecaturDocumentLaterNotes.ts
 msgid "after the deal is closed"
 msgstr ""
 
@@ -6396,6 +6395,11 @@ msgstr "文件"
 #. js-lingui-id: Ah85XA
 #: src/modules/precatur-documents/utils/getPrecaturDocumentRuleCandidates.ts
 msgid "Document: Marriage certificate (if married or in a common-law union)"
+msgstr ""
+
+#. js-lingui-id: yPZHgZ
+#: src/modules/precatur-documents/utils/getPrecaturDocumentRuleCandidates.ts
+msgid "Document: Precatório process (only if there is a precatório number)"
 msgstr ""
 
 #. js-lingui-id: TvY/XA
@@ -12805,11 +12809,6 @@ msgstr "未為此函式設定任何觸發器。"
 msgid "No trigger is enabled. Toggle one of the options above to choose how this function gets invoked."
 msgstr "未啟用任何觸發器。切換上方其中一個選項以選擇此函式如何被呼叫。"
 
-#. js-lingui-id: 08YMQK
-#: src/modules/precatur-documents/components/PrecaturDocumentChecklist.tsx
-msgid "no type or type \"Other\""
-msgstr ""
-
 #. js-lingui-id: WwlPOG
 #: src/pages/settings/ai/SettingsAiUsageUserDetail.tsx
 #: src/pages/settings/billing/SettingsUsageUserDetail.tsx
@@ -13429,6 +13428,11 @@ msgstr "僅在 {remainingDays} 和 {0}"
 #. js-lingui-id: djZGaN
 #: src/modules/precatur-documents/components/PrecaturDocumentChecklist.tsx
 msgid "Only on this record"
+msgstr ""
+
+#. js-lingui-id: i/lfM6
+#: src/modules/precatur-documents/utils/getPrecaturDocumentRequirements.ts
+msgid "only once there is a precatório number"
 msgstr ""
 
 #. js-lingui-id: saaSLd

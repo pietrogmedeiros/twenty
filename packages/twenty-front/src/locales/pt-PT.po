@@ -1665,7 +1665,6 @@ msgstr "Posterior ou igual"
 #. js-lingui-id: E5jCIr
 #: src/modules/precatur-documents/constants/PrecaturDocumentLaterNotes.ts
 #: src/modules/precatur-documents/constants/PrecaturDocumentLaterNotes.ts
-#: src/modules/precatur-documents/constants/PrecaturDocumentLaterNotes.ts
 msgid "after the deal is closed"
 msgstr "depois do Fechado"
 
@@ -6397,6 +6396,11 @@ msgstr "Documento"
 #: src/modules/precatur-documents/utils/getPrecaturDocumentRuleCandidates.ts
 msgid "Document: Marriage certificate (if married or in a common-law union)"
 msgstr "Documento: Certidão de casamento (se casado ou em união de facto)"
+
+#. js-lingui-id: yPZHgZ
+#: src/modules/precatur-documents/utils/getPrecaturDocumentRuleCandidates.ts
+msgid "Document: Precatório process (only if there is a precatório number)"
+msgstr ""
 
 #. js-lingui-id: TvY/XA
 #: src/modules/navigation/components/NavigationDrawerOtherSection.tsx
@@ -12828,11 +12832,6 @@ msgstr "Nenhum gatilho configurado para esta função."
 msgid "No trigger is enabled. Toggle one of the options above to choose how this function gets invoked."
 msgstr "Nenhum gatilho está habilitado. Ative uma das opções acima para escolher como esta função será invocada."
 
-#. js-lingui-id: 08YMQK
-#: src/modules/precatur-documents/components/PrecaturDocumentChecklist.tsx
-msgid "no type or type \"Other\""
-msgstr "sem tipo ou tipo \"Outro\""
-
 #. js-lingui-id: WwlPOG
 #: src/pages/settings/ai/SettingsAiUsageUserDetail.tsx
 #: src/pages/settings/billing/SettingsUsageUserDetail.tsx
@@ -13453,6 +13452,11 @@ msgstr "somente nos {remainingDays} e {0}"
 #: src/modules/precatur-documents/components/PrecaturDocumentChecklist.tsx
 msgid "Only on this record"
 msgstr "Só neste registo"
+
+#. js-lingui-id: i/lfM6
+#: src/modules/precatur-documents/utils/getPrecaturDocumentRequirements.ts
+msgid "only once there is a precatório number"
+msgstr ""
 
 #. js-lingui-id: saaSLd
 #: src/modules/activities/emails/components/EmailThreadNotShared.tsx

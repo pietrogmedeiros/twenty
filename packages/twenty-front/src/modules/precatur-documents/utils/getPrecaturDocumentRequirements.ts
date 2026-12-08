@@ -39,6 +39,8 @@ type GetPrecaturDocumentRequirementsArgs = {
   currentStage: string | null | undefined;
   analysisRecord: Record<string, unknown> | null;
   civilStatus: string | null | undefined;
+  // null = ainda não se sabe: o processo do precatório segue exigido
+  hasPrecatorioNumber: boolean | null;
   laterNotes: Readonly<Record<string, string>>;
 };
 
@@ -51,11 +53,14 @@ const {
   civilCertificateIfMarriedRuleKey,
   civilCertificateDocumentType,
   marriedCivilStatuses,
+  precatorioProcessIfNumberRuleKey,
+  precatorioProcessDocumentType,
 } = PRECATUR_DOCUMENT_FOLDER;
 
 const CONDITION_NOTES: Record<string, MessageDescriptor> = {
   [fiscalMirrorDocumentType]: msg`only if there is a positive certificate`,
   [civilCertificateDocumentType]: msg`only if married or in a common-law union`,
+  [precatorioProcessDocumentType]: msg`only once there is a precatório number`,
 };
 
 // Item de regra → tipo de documento e se a condição dele vale para este caso
@@ -64,9 +69,10 @@ const parseRuleItem = (
   {
     analysisRecord,
     civilStatus,
+    hasPrecatorioNumber,
   }: Pick<
     GetPrecaturDocumentRequirementsArgs,
-    'analysisRecord' | 'civilStatus'
+    'analysisRecord' | 'civilStatus' | 'hasPrecatorioNumber'
   >,
 ) => {
   if (!ruleItem.startsWith(ruleItemPrefix)) {
@@ -95,6 +101,13 @@ const parseRuleItem = (
     };
   }
 
+  if (key === precatorioProcessIfNumberRuleKey) {
+    return {
+      documentType: precatorioProcessDocumentType,
+      isConditionMet: hasPrecatorioNumber !== false,
+    };
+  }
+
   return { documentType: key, isConditionMet: true };
 };
 
@@ -107,9 +120,10 @@ export const getPrecaturDocumentRequirements = ({
   currentStage,
   analysisRecord,
   civilStatus,
+  hasPrecatorioNumber,
   laterNotes,
 }: GetPrecaturDocumentRequirementsArgs) => {
-  const context = { analysisRecord, civilStatus };
+  const context = { analysisRecord, civilStatus, hasPrecatorioNumber };
   // Mesma leitura das regras e mesmas etapas à frente que o servidor e os
   // pontos vermelhos do painel (inclui a aprovação depois da última etapa)
   const itemsByStage = getPrecaturRuleItemsByStage({ rules, stageFieldName });

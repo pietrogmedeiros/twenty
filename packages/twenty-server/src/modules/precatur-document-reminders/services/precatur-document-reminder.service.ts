@@ -104,13 +104,18 @@ export class PrecaturDocumentReminderService {
           analysisFolderContext: folderContext,
         });
       // Estado civil da negociação: decide se a certidão de casamento é cobrada
+      // e Nº de precatório: decide se o processo é cobrado (direito creditório)
       const recordByAnalysisId = new Map(
         (
-          await this.precaturDocumentFolderService.withDealCivilStatus({
+          await this.precaturDocumentFolderService.withPrecatorioNumber({
             workspaceId,
-            records: analyses as unknown as (Record<string, unknown> & {
-              id: string;
-            })[],
+            records:
+              await this.precaturDocumentFolderService.withDealCivilStatus({
+                workspaceId,
+                records: analyses as unknown as (Record<string, unknown> & {
+                  id: string;
+                })[],
+              }),
           })
         ).map((record) => [record.id, record]),
       );

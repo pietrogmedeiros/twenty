@@ -34,3 +34,17 @@ export const PRECATUR_MARRIED_CIVIL_STATUSES: readonly string[] = [
   'CASADO',
   'UNIAO_ESTAVEL',
 ];
+
+export const PRECATUR_PRECATORIO_PROCESS_DOCUMENT_TYPE = 'PROCESSO_PRECATORIO';
+
+// Regra condicional pedida pelo jurídico: direito creditório (crédito que ainda
+// não tem Nº de precatório, nem no Precatório ligado nem na Negociação) entra
+// no Due sem o processo do precatório
+export const PRECATUR_PRECATORIO_PROCESS_IF_NUMBER_RULE_KEY =
+  'PROCESSO_PRECATORIO_SE_TEM_NUMERO';
+
+export const PRECATUR_PRECATORIO_NUMBER_FIELD_NAME = 'numeroPrecatorio';
+
+// Valor calculado (não é campo do objeto): quem valida grava aqui se o caso já
+// tem Nº de precatório. Sem ele, o processo é cobrado (lado seguro)
+export const PRECATUR_HAS_PRECATORIO_NUMBER_KEY = '__temNumeroPrecatorio';

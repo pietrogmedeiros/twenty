@@ -77,4 +77,25 @@ describe('getPrecaturMissingDocuments', () => {
       [],
     );
   });
+
+  it('should waive the precatório process only when the case has no precatório number', () => {
+    const ruleItems = ['documento:PROCESSO_PRECATORIO_SE_TEM_NUMERO'];
+    const run = (record: Record<string, unknown>, present: string[] = []) =>
+      getPrecaturMissingDocuments({
+        ruleItems,
+        record,
+        presentDocumentTypes: new Set(present),
+        documentTypeLabelByValue,
+      });
+
+    expect(run({ __temNumeroPrecatorio: false })).toEqual([]);
+    expect(run({ __temNumeroPrecatorio: true })).toEqual([
+      'Processo de precatório',
+    ]);
+    // Sem a informação calculada, cobra (lado seguro)
+    expect(run({})).toEqual(['Processo de precatório']);
+    expect(
+      run({ __temNumeroPrecatorio: true }, ['PROCESSO_PRECATORIO']),
+    ).toEqual([]);
+  });
 });

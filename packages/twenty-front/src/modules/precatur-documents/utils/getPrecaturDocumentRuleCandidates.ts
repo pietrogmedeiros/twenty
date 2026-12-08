@@ -55,10 +55,21 @@ export const getPrecaturDocumentRuleCandidates = (
     );
 
   const fiscalMirrorRuleItem = `${PRECATUR_DOCUMENT_FOLDER.ruleItemPrefix}${PRECATUR_DOCUMENT_FOLDER.fiscalMirrorIfPositiveRuleKey}`;
+  const precatorioProcessRuleItem = `${PRECATUR_DOCUMENT_FOLDER.ruleItemPrefix}${PRECATUR_DOCUMENT_FOLDER.precatorioProcessIfNumberRuleKey}`;
   const civilCertificateRuleItem = `${PRECATUR_DOCUMENT_FOLDER.ruleItemPrefix}${PRECATUR_DOCUMENT_FOLDER.civilCertificateIfMarriedRuleKey}`;
 
   return [
     ...typeCandidates,
+    // Análise ligada à Negociação/Precatório, onde fica o Nº do precatório
+    ...(hasCivilStatus
+      ? [
+          {
+            id: precatorioProcessRuleItem,
+            name: precatorioProcessRuleItem,
+            label: t`Document: Precatório process (only if there is a precatório number)`,
+          },
+        ]
+      : []),
     ...(hasCertificateFields
       ? [
           {
