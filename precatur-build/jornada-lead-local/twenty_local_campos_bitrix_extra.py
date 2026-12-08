@@ -1,20 +1,21 @@
-"""Dois campos do Bitrix que estavam só na nota "Dados do Bitrix" ganham campo próprio na Negociação:
-  criadoPorBitrix  "Criado por (Bitrix)"           quem criou o card (CREATED_BY_ID; atribuição da SDR)
-  idExterno        "ID externo (Callix/WhatsApp)"  UF_CRM_ID_EXTERNO (chave da conversa no Callix/Chatwoot/n8n)
-Atenção ao ler "Criado por": leads criados por integração aparecem com o usuário dono do webhook.
+"""ID externo do Bitrix ganha campo próprio na Negociação (estava só na nota "Dados do Bitrix"):
+  idExterno  "ID externo (Callix/WhatsApp)"  UF_CRM_ID_EXTERNO (chave do lead no Callix/Chatwoot/n8n).
+Serve para não duplicar lead (a integração confere o ID antes de criar) e para ligar o card à origem.
+
+"Criado por (Bitrix)" (criadoPorBitrix) foi descartado em 07/12 (Victor): no Bitrix ele mostra a conta que
+fez a integração (webhook) em mais da metade dos cards, então não diz quem trouxe o lead. Quem trouxe passa
+a ser o campo "Origem do lead" (twenty_local_origem_lead.py). Se o campo existir, o "aplicar" o desativa.
 
 Plano de preenchimento: backups_twenty/campos_bitrix_extra.json (backup do Bitrix de 01/12 ×
-negociacao.idBitrix; tem nomes de pessoas — NÃO vai para o git). Os ids do plano são os do PRD (e da
-cópia local do PRD); em outro ambiente quase nada casa, e o "plano" mostra quantos existem.
-O migrar.py já grava os dois campos numa migração nova.
+negociacao.idBitrix; NÃO vai para o git). Os ids do plano são os do PRD (e da cópia local do PRD); em outro
+ambiente quase nada casa, e o "plano" mostra quantos existem. O migrar.py já grava o campo numa migração nova.
 Ambiente: --ambiente local|hml|prd (ver _ambiente.py); fora do local, gravar exige --sim.
 Uso:  python -I twenty_local_campos_bitrix_extra.py plano|aplicar|desfazer [caminho_do_plano.json]
-  aplicar  = cria os campos que faltam (mesmo sem o plano) e preenche só onde o campo está VAZIO:
-             não sobrescreve valor já gravado e retoma de onde parou se for interrompido.
-  desfazer = APAGA os dois campos e TODOS os valores deles (inclusive os gravados depois pela
-             migração ou à mão). Sem backup: use só se for mesmo descartar os campos.
+  aplicar  = cria o campo se faltar (mesmo sem o plano), desativa o criadoPorBitrix e preenche só onde o
+             ID externo está VAZIO: não sobrescreve valor já gravado e retoma de onde parou se interrompido.
+  desfazer = APAGA o campo idExterno e TODOS os valores dele (inclusive os gravados depois pela
+             migração, pelas integrações ou à mão). Sem backup: use só se for mesmo descartar o campo.
 """
-import collections
 import json
 import os
 import sys
@@ -29,13 +30,9 @@ from _ambiente import carregar  # noqa: E402
 
 cfg, URL, AMBIENTE, PASTA_BACKUP = carregar()
 
-CAMPOS = [
-    {"type": "TEXT", "name": "criadoPorBitrix", "label": "Criado por (Bitrix)", "icon": "IconUserPlus", "isNullable": True,
-     "description": "Quem criou o card no Bitrix (lead criado por integração aparece com o usuário do webhook)."},
-    {"type": "TEXT", "name": "idExterno", "label": "ID externo (Callix/WhatsApp)", "icon": "IconLink", "isNullable": True,
-     "description": "ID Externo do Bitrix (UF_CRM_ID_EXTERNO): liga o card à conversa no Callix/Chatwoot."},
-]
-NOMES = [c["name"] for c in CAMPOS]
+CAMPO = {"type": "TEXT", "name": "idExterno", "label": "ID externo (Callix/WhatsApp)", "icon": "IconLink", "isNullable": True,
+         "description": "ID Externo do Bitrix (UF_CRM_ID_EXTERNO): liga o card à conversa no Callix/Chatwoot."}
+DESCARTADO = "criadoPorBitrix"
 LOTE = 200  # ids por filtro "in"
 
 
@@ -64,15 +61,16 @@ def post(caminho, q, v=None):
 
 
 def campos_atuais():
+    """(id do objeto, {nome do campo: {id, isActive}}) da Negociação."""
     d = post("/metadata", '{ objects(paging:{first:200}) { edges { node { id nameSingular fields(paging:{first:500}) '
-                          '{ edges { node { id name } } } } } } }')
+                          '{ edges { node { id name isActive } } } } } } }')
     o = next(e["node"] for e in d["objects"]["edges"] if e["node"]["nameSingular"] == "negociacao")
-    return o["id"], {f["node"]["name"]: f["node"]["id"] for f in o["fields"]["edges"]}
+    return o["id"], {f["node"]["name"]: f["node"] for f in o["fields"]["edges"]}
 
 
-def valores_atuais(ids, com_campos):
-    """{id: {campo: valor}} das negociações do plano que existem neste ambiente."""
-    sel = " ".join(NOMES) if com_campos else ""
+def valores_atuais(ids, com_campo):
+    """{id: {"idExterno": valor}} das negociações do plano que existem neste ambiente."""
+    sel = CAMPO["name"] if com_campo else ""
     atuais = {}
     for i in range(0, len(ids), LOTE):
         d = post("/graphql", "query($f: NegociacaoFilterInput){ negociacoes(filter:$f, first:200){ edges{ node{ id %s } } } }" % sel,
@@ -92,63 +90,52 @@ def main():
         sys.exit("modo desconhecido: use plano, aplicar ou desfazer")
     caminho = sys.argv[2] if len(sys.argv) > 2 else os.path.join(AQUI, "backups_twenty", "campos_bitrix_extra.json")
     obj_id, existentes = campos_atuais()
-    for c in CAMPOS:
-        print(f"negociacao.{c['name']}: {'existe' if c['name'] in existentes else 'a criar'}")
+    nome = CAMPO["name"]
+    print(f"negociacao.{nome}: {'existe' if nome in existentes else 'a criar'}")
+    descartado = existentes.get(DESCARTADO)
+    print(f"negociacao.{DESCARTADO}: " + ("não existe" if not descartado else
+                                        f"existe, ativo = {descartado['isActive']} (o aplicar desativa)"))
 
     if modo == "desfazer":
-        for c in CAMPOS:
-            if c["name"] in existentes:
-                post("/metadata", "mutation($i: UpdateOneFieldMetadataInput!){ updateOneField(input:$i){ id } }",
-                     {"i": {"id": existentes[c["name"]], "update": {"isActive": False}}})
-                post("/metadata", "mutation($i: DeleteOneFieldInput!){ deleteOneField(input:$i){ id } }",
-                     {"i": {"id": existentes[c["name"]]}})
-                print("apagado:", c["name"])
+        if nome in existentes:
+            post("/metadata", "mutation($i: UpdateOneFieldMetadataInput!){ updateOneField(input:$i){ id } }",
+                 {"i": {"id": existentes[nome]["id"], "update": {"isActive": False}}})
+            post("/metadata", "mutation($i: DeleteOneFieldInput!){ deleteOneField(input:$i){ id } }",
+                 {"i": {"id": existentes[nome]["id"]}})
+            print("apagado:", nome)
         return
 
     if modo == "aplicar":
-        for c in CAMPOS:
-            if c["name"] not in existentes:
-                post("/metadata", "mutation($i: CreateOneFieldMetadataInput!){ createOneField(input:$i){ id } }",
-                     {"i": {"field": {**c, "objectMetadataId": obj_id}}})
-                print("criado:", c["name"])
-        existentes = {**existentes, **{n: True for n in NOMES}}
+        if nome not in existentes:
+            post("/metadata", "mutation($i: CreateOneFieldMetadataInput!){ createOneField(input:$i){ id } }",
+                 {"i": {"field": {**CAMPO, "objectMetadataId": obj_id}}})
+            print("criado:", nome)
+            existentes[nome] = {"isActive": True}
+        if descartado and descartado["isActive"]:
+            post("/metadata", "mutation($i: UpdateOneFieldMetadataInput!){ updateOneField(input:$i){ id } }",
+                 {"i": {"id": descartado["id"], "update": {"isActive": False}}})
+            print("desativado:", DESCARTADO)
 
     if not os.path.exists(caminho):
-        print(f"sem o plano ({caminho}): campos {'criados' if modo == 'aplicar' else 'conferidos'}, nada a preencher.")
+        print(f"sem o plano ({caminho}): campo {'criado' if modo == 'aplicar' else 'conferido'}, nada a preencher.")
         return
     plano = json.load(open(caminho, encoding="utf-8"))["negociacoes"]
-    atuais = valores_atuais(list(plano), all(n in existentes for n in NOMES))
+    atuais = valores_atuais(list(plano), nome in existentes)
     print(f"plano: {len(plano)} negociações; {len(atuais)} existem neste ambiente")
-    pendentes = {n: {nid: plano[nid][n] for nid in atuais
-                     if plano[nid].get(n) and vazio(atuais[nid].get(n))} for n in NOMES}
-    for n in NOMES:
-        print(f"  {n}: {len(pendentes[n])} a preencher (vazios hoje)")
+    pendentes = {nid: plano[nid][nome] for nid in atuais if plano[nid].get(nome) and vazio(atuais[nid].get(nome))}
+    print(f"  {nome}: {len(pendentes)} a preencher (vazios hoje)")
     if modo == "plano":
         return
 
-    # Criado por: mesmo nome para muitos registros -> um updateMany por nome (filtro só por id: o filtro
-    # de texto vazio dá "Data validation error"; os ids já são só os que estão vazios)
-    grupos = collections.defaultdict(list)
-    for nid, v in pendentes["criadoPorBitrix"].items():
-        grupos[v].append(nid)
+    # Valor diferente por registro -> uma chamada cada (a API não aceita a mesma mutação repetida numa
+    # requisição). ~2.400 registros ≈ 30 min.
     feitos = 0
-    for valor, ids in grupos.items():
-        for i in range(0, len(ids), LOTE):
-            d = post("/graphql", "mutation($f: NegociacaoFilterInput!, $d: NegociacaoUpdateInput!)"
-                                 "{ updateNegociacoes(filter:$f, data:$d){ id } }",
-                     {"f": {"id": {"in": ids[i:i + LOTE]}}, "d": {"criadoPorBitrix": valor}})
-            feitos += len(d["updateNegociacoes"])
-    print("Criado por preenchido em", feitos, flush=True)
-
-    # ID externo: valor diferente por registro -> uma chamada cada (a API não aceita a mesma mutação
-    # repetida numa requisição). ~2.300 registros ≈ 30 min.
-    feitos = 0
-    for nid, v in pendentes["idExterno"].items():
+    for nid, v in pendentes.items():
         post("/graphql", "mutation($id: UUID!, $d: NegociacaoUpdateInput!){ updateNegociacao(id:$id, data:$d){ id } }",
-             {"id": nid, "d": {"idExterno": v}})
+             {"id": nid, "d": {nome: v}})
         feitos += 1
         if feitos % 200 == 0:
-            print(f"  idExterno: {feitos}/{len(pendentes['idExterno'])}", flush=True)
+            print(f"  {nome}: {feitos}/{len(pendentes)}", flush=True)
     print("ID externo preenchido em", feitos)
 
 
