@@ -26,8 +26,9 @@ OBJETOS = {
     "negociacao": {
         "secoes": [
             ("Resumo", ["status", "tags", "responsavelComercial", "advogadoJuridico", "valorOfertado", "followUpStatus", "followUpProximoEm"]),
-            # 07/12: "criadoPorBitrix" e "idExterno" vêm do Bitrix (twenty_local_campos_bitrix_extra.py, rodar antes)
-            ("Identificação", ["cedente", "nomeCedente", "cpfCnpjCedente", "telefone", "canalOrigem", "criadoPorBitrix", "idExterno"]),
+            # 07/12: canal (por onde veio) + origem do lead (quem trouxe; twenty_local_origem_lead.py) e o ID
+            # externo do Bitrix (twenty_local_campos_bitrix_extra.py) — rodar os dois antes
+            ("Identificação", ["cedente", "nomeCedente", "cpfCnpjCedente", "telefone", "canalOrigem", "origemLead", "idExterno"]),
             ("Precatório", ["precatorio", "numeroPrecatorio", "numeroProcesso", "enteDevedor", "valorOficio", "direitosCreditorios", "analisesJuridicas", "decisaoJuridica", "pagamentos", "posCompra"]),
             ("Valores da proposta", ["propostaInicial", "contraProposta", "valorCedente", "valorAquisicaoReal", "percentualDesembolso", "valorDesembolso", "valorComissao", "desagioPercentual", "margemLucroEsperado"]),
             ("Datas", ["dataProposta", "dataFechamento", "entrouNaEtapaEm"]),
