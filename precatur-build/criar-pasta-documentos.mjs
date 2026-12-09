@@ -25,6 +25,8 @@ const DOCUMENT_TYPE_FIELD = {
   icon: 'IconFileDescription',
   description: 'Tipo do documento na pasta do processo; as regras de etapa conferem os tipos presentes (Precatur)',
   options: [
+    // Autos do processo ("Anexo - Processo" do Bitrix), bloco Jurídico · Pré-análise (09/12/2026)
+    ['PROCESSO', 'Processo', 'blue'],
     ['PROCESSO_PRECATORIO', 'Processo de precatório', 'blue'],
     ['DOCUMENTO_PESSOAL', 'Documento pessoal (RG/CNH/CPF)', 'sky'],
     ['COMPROVANTE_RESIDENCIA', 'Comprovante de residência', 'sky'],
