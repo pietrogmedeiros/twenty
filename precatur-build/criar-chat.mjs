@@ -45,6 +45,7 @@ const OBJECTS = [
       ['targetRecordLabel', 'Registro', 'TEXT'],
       ['mentionedWorkspaceMemberIds', 'Mencionados', 'RAW_JSON'],
       ['attachmentIds', 'Anexos', 'RAW_JSON'],
+      ['editedAt', 'Editada em', 'DATE_TIME'],
     ],
   },
   {

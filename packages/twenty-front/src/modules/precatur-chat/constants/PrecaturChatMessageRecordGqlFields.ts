@@ -10,5 +10,6 @@ export const PRECATUR_CHAT_MESSAGE_RECORD_GQL_FIELDS = {
   mentionedWorkspaceMemberIds: true,
   attachmentIds: true,
   createdAt: true,
+  editedAt: true,
   createdBy: true,
 };

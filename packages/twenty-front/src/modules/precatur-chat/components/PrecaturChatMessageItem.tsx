@@ -3,9 +3,10 @@ import { PrecaturChatMessageBody } from '@/precatur-chat/components/PrecaturChat
 import { type PrecaturChatMessage } from '@/precatur-chat/types/PrecaturChatMessage';
 import { formatPrecaturChatTime } from '@/precatur-chat/utils/formatPrecaturChatDay';
 import { styled } from '@linaria/react';
+import { type KeyboardEvent, useState } from 'react';
 import { isDefined, getSafeUrl } from 'twenty-shared/utils';
 import { Avatar } from 'twenty-ui/data-display';
-import { IconPaperclip } from 'twenty-ui/icon';
+import { IconPaperclip, IconPencil } from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
 const StyledRow = styled.div<{ isOwn: boolean }>`
@@ -46,8 +47,66 @@ const StyledAuthor = styled.div`
 `;
 
 const StyledFooter = styled.div`
+  align-items: center;
   align-self: flex-end;
   color: ${themeCssVariables.font.color.light};
+  display: flex;
+  font-size: ${themeCssVariables.font.size.xs};
+  gap: ${themeCssVariables.spacing[2]};
+`;
+
+const StyledTextButton = styled.button<{ isPrimary?: boolean }>`
+  align-items: center;
+  background: ${({ isPrimary }) =>
+    isPrimary ? themeCssVariables.color.blue : 'none'};
+  border: none;
+  border-radius: ${themeCssVariables.border.radius.sm};
+  color: ${({ isPrimary }) =>
+    isPrimary
+      ? themeCssVariables.font.color.inverted
+      : themeCssVariables.font.color.tertiary};
+  cursor: pointer;
+  display: inline-flex;
+  font-family: inherit;
+  font-size: ${themeCssVariables.font.size.xs};
+  gap: 2px;
+  padding: 2px ${themeCssVariables.spacing[1]};
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.4;
+  }
+
+  &:hover:not(:disabled) {
+    opacity: 0.85;
+  }
+`;
+
+const StyledEditArea = styled.textarea`
+  background: ${themeCssVariables.background.primary};
+  border: 1px solid ${themeCssVariables.color.blue};
+  border-radius: ${themeCssVariables.border.radius.sm};
+  box-sizing: border-box;
+  color: ${themeCssVariables.font.color.primary};
+  font-family: inherit;
+  font-size: ${themeCssVariables.font.size.md};
+  line-height: ${themeCssVariables.text.lineHeight.lg};
+  min-height: 64px;
+  min-width: 280px;
+  outline: none;
+  padding: ${themeCssVariables.spacing[1]} ${themeCssVariables.spacing[2]};
+  resize: vertical;
+`;
+
+const StyledEditActions = styled.div`
+  align-items: center;
+  display: flex;
+  gap: ${themeCssVariables.spacing[2]};
+  justify-content: flex-end;
+`;
+
+const StyledEditError = styled.div`
+  color: ${themeCssVariables.font.color.danger};
   font-size: ${themeCssVariables.font.size.xs};
 `;
 
@@ -83,6 +142,9 @@ type PrecaturChatMessageItemProps = {
   authorAvatarUrl: string | null;
   mentionedNames: string[];
   attachmentsById: Map<string, Attachment>;
+  canEdit: boolean;
+  isSavingEdit: boolean;
+  onSaveEdit: (body: string) => Promise<boolean>;
 };
 
 export const PrecaturChatMessageItem = ({
@@ -92,9 +154,58 @@ export const PrecaturChatMessageItem = ({
   authorAvatarUrl,
   mentionedNames,
   attachmentsById,
+  canEdit,
+  isSavingEdit,
+  onSaveEdit,
 }: PrecaturChatMessageItemProps) => {
   const authorName = message.createdBy?.name ?? '';
   const attachmentIds = message.attachmentIds ?? [];
+  const [isEditing, setIsEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [hasEditError, setHasEditError] = useState(false);
+
+  const canSaveEdit =
+    !isSavingEdit &&
+    draft !== (message.body ?? '') &&
+    (draft.trim().length > 0 || attachmentIds.length > 0);
+
+  const startEditing = () => {
+    setDraft(message.body ?? '');
+    setHasEditError(false);
+    setIsEditing(true);
+  };
+
+  const cancelEditing = () => {
+    setIsEditing(false);
+    setHasEditError(false);
+  };
+
+  const saveEdit = async () => {
+    if (!canSaveEdit) {
+      return;
+    }
+
+    const saved = await onSaveEdit(draft);
+
+    setHasEditError(!saved);
+
+    if (saved) {
+      setIsEditing(false);
+    }
+  };
+
+  const handleEditKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      cancelEditing();
+      return;
+    }
+
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      void saveEdit();
+    }
+  };
 
   return (
     <StyledRow isOwn={isOwn}>
@@ -111,11 +222,43 @@ export const PrecaturChatMessageItem = ({
       </StyledAvatarSlot>
       <StyledBubble isOwn={isOwn}>
         {!isOwn && showAuthor && <StyledAuthor>{authorName}</StyledAuthor>}
-        {isDefined(message.body) && message.body.length > 0 && (
-          <PrecaturChatMessageBody
-            body={message.body}
-            mentionedNames={mentionedNames}
-          />
+        {isEditing ? (
+          <>
+            <StyledEditArea
+              value={draft}
+              autoFocus
+              disabled={isSavingEdit}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={handleEditKeyDown}
+            />
+            {hasEditError && (
+              <StyledEditError>
+                Não foi possível salvar. A edição só vale até 15 minutos depois
+                do envio.
+              </StyledEditError>
+            )}
+            <StyledEditActions>
+              <StyledTextButton type="button" onClick={cancelEditing}>
+                Cancelar
+              </StyledTextButton>
+              <StyledTextButton
+                type="button"
+                isPrimary
+                disabled={!canSaveEdit}
+                onClick={() => void saveEdit()}
+              >
+                Salvar
+              </StyledTextButton>
+            </StyledEditActions>
+          </>
+        ) : (
+          isDefined(message.body) &&
+          message.body.length > 0 && (
+            <PrecaturChatMessageBody
+              body={message.body}
+              mentionedNames={mentionedNames}
+            />
+          )
         )}
         {attachmentIds.map((attachmentId) => {
           const attachment = attachmentsById.get(attachmentId);
@@ -143,6 +286,17 @@ export const PrecaturChatMessageItem = ({
           );
         })}
         <StyledFooter>
+          {canEdit && !isEditing && (
+            <StyledTextButton
+              type="button"
+              title="Editar mensagem"
+              onClick={startEditing}
+            >
+              <IconPencil size={12} />
+              Editar
+            </StyledTextButton>
+          )}
+          {isDefined(message.editedAt) && <span>editada</span>}
           {formatPrecaturChatTime(new Date(message.createdAt))}
         </StyledFooter>
       </StyledBubble>
