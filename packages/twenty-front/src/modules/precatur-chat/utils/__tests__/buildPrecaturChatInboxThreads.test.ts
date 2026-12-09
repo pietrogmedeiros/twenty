@@ -17,6 +17,7 @@ const buildMessage = (
   mentionedWorkspaceMemberIds: [],
   attachmentIds: [],
   createdAt: '2026-09-22T10:00:00.000Z',
+  editedAt: null,
   createdBy: { source: 'MANUAL', workspaceMemberId: OTHER, name: 'Outro' },
   ...overrides,
 });

@@ -8,6 +8,7 @@ export type PrecaturChatMessage = ObjectRecord & {
   mentionedWorkspaceMemberIds: string[] | null;
   attachmentIds: string[] | null;
   createdAt: string;
+  editedAt: string | null;
   createdBy: {
     source: string;
     workspaceMemberId: string | null;

@@ -1,5 +1,7 @@
 import { type Attachment } from '@/activities/files/types/Attachment';
 import { PrecaturChatMessageItem } from '@/precatur-chat/components/PrecaturChatMessageItem';
+import { PRECATUR_CHAT_MESSAGE_EDIT_WINDOW_IN_MS } from '@/precatur-chat/constants/PrecaturChatMessageEditWindow';
+import { useEditPrecaturChatMessage } from '@/precatur-chat/hooks/useEditPrecaturChatMessage';
 import { type PrecaturChatMessage } from '@/precatur-chat/types/PrecaturChatMessage';
 import { type PrecaturChatReadState } from '@/precatur-chat/types/PrecaturChatReadState';
 import {
@@ -7,15 +9,19 @@ import {
   getPrecaturChatDayKey,
 } from '@/precatur-chat/utils/formatPrecaturChatDay';
 import { getPrecaturChatMemberName } from '@/precatur-chat/utils/getPrecaturChatMemberName';
+import { getPrecaturChatMentionedMemberIds } from '@/precatur-chat/utils/getPrecaturChatMentionedMemberIds';
 import { type PartialWorkspaceMember } from '@/settings/roles/types/RoleWithPartialMembers';
 import { styled } from '@linaria/react';
-import { Fragment, useLayoutEffect, useRef } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isDefined } from 'twenty-shared/utils';
 import { IconCheck } from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
 // Agrupa mensagens seguidas do mesmo autor (só a primeira mostra nome/avatar)
 const AUTHOR_GROUP_WINDOW_IN_MS = 5 * 60 * 1000;
+
+// Relógio da tela: o botão Editar some sozinho quando passam os 15 min
+const EDIT_WINDOW_CLOCK_INTERVAL_IN_MS = 30 * 1000;
 
 const StyledScroll = styled.div`
   display: flex;
@@ -74,6 +80,38 @@ export const PrecaturChatMessageList = ({
 }: PrecaturChatMessageListProps) => {
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastMessageId = messages.at(-1)?.id;
+  const [now, setNow] = useState(() => Date.now());
+  const [savingMessageId, setSavingMessageId] = useState<string | null>(null);
+  const { editPrecaturChatMessage } = useEditPrecaturChatMessage();
+
+  useEffect(() => {
+    const interval = setInterval(
+      () => setNow(Date.now()),
+      EDIT_WINDOW_CLOCK_INTERVAL_IN_MS,
+    );
+
+    return () => clearInterval(interval);
+  }, []);
+
+  const saveMessageEdit = async (
+    message: PrecaturChatMessage,
+    body: string,
+  ) => {
+    setSavingMessageId(message.id);
+
+    try {
+      return await editPrecaturChatMessage({
+        messageId: message.id,
+        body,
+        hasAttachments: (message.attachmentIds ?? []).length > 0,
+        mentionedWorkspaceMemberIds: getPrecaturChatMentionedMemberIds(body, [
+          ...workspaceMembersById.values(),
+        ]),
+      });
+    } finally {
+      setSavingMessageId(null);
+    }
+  };
 
   // Sempre abre/rola para a mensagem mais nova, como em qualquer chat. Anexos
   // e "visualizado por" chegam depois e aumentam a altura: rola de novo.
@@ -152,6 +190,12 @@ export const PrecaturChatMessageList = ({
           .filter(isDefined)
           .map(getPrecaturChatMemberName);
 
+        const isOwn =
+          isDefined(authorId) && authorId === currentWorkspaceMemberId;
+        const canEdit =
+          isOwn &&
+          now - createdAt.getTime() <= PRECATUR_CHAT_MESSAGE_EDIT_WINDOW_IN_MS;
+
         return (
           <Fragment key={message.id}>
             {isNewDay && (
@@ -161,13 +205,16 @@ export const PrecaturChatMessageList = ({
             )}
             <PrecaturChatMessageItem
               message={message}
-              isOwn={authorId === currentWorkspaceMemberId}
+              isOwn={isOwn}
               showAuthor={!isSameAuthorGroup}
               authorAvatarUrl={
                 workspaceMembersById.get(authorId ?? '')?.avatarUrl ?? null
               }
               mentionedNames={mentionedNames}
               attachmentsById={attachmentsById}
+              canEdit={canEdit}
+              isSavingEdit={savingMessageId === message.id}
+              onSaveEdit={(body) => saveMessageEdit(message, body)}
             />
             {message.id === lastOwnMessage?.id && seenByNames.length > 0 && (
               <StyledSeenBy>
