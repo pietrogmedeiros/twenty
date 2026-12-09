@@ -33,7 +33,10 @@ export const PRECATUR_DOCUMENT_SECTIONS: readonly PrecaturDocumentSection[] = [
     key: 'juridico-pre-analise',
     title: 'Pré-análise',
     area: 'Jurídico',
+    // "Processo" = autos do processo (o "Anexo - Processo" do Bitrix), base
+    // da pré-análise; não confundir com o "Processo de precatório" da Due
     documentTypes: [
+      'PROCESSO',
       'OFICIO_REQUISITORIO',
       'SENTENCA_ACORDAO',
       'DECISAO_HOMOLOGACAO',

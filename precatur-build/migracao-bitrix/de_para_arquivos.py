@@ -8,6 +8,7 @@ import re
 import unicodedata
 
 TIPOS = {
+    "PROCESSO": "Processo",
     "PROCESSO_PRECATORIO": "Processo de precatório",
     "DOCUMENTO_PESSOAL": "Documento pessoal (RG/CNH/CPF)",
     "COMPROVANTE_RESIDENCIA": "Comprovante de residência",
@@ -29,6 +30,10 @@ TIPOS = {
 # (padrão no rótulo normalizado, tipo, precisa confirmar?)
 REGRAS = [
     (r"documentos cedentes", "DOCUMENTO_PESSOAL", True),  # pacote: RG, certidão, residência e conta num campo só
+    # "Anexo - Processo" e a íntegra do cumprimento de sentença são os AUTOS do processo (pré-análise) — antes da regra de sentença;
+    # só o que é do precatório vai para "Processo de precatório" (Victor, 09/12/2026). Antes desta regra,
+    # 3.011 anexos do "Anexo - Processo" entraram como PROCESSO_PRECATORIO na migração.
+    (r"^anexo processo$|cumprimento de sentenca", "PROCESSO", False),
     (r"sentenca|acordao", "SENTENCA_ACORDAO", False),
     (r"certidoes negativas|^anexo cnd$", "CERTIDAO", False),
     (r"certidao de (casamento|nascimento)", "CERTIDAO_CIVIL", False),
@@ -36,7 +41,7 @@ REGRAS = [
     (r"comprovante de (residencia|endereco)", "COMPROVANTE_RESIDENCIA", False),
     (r"calculo", "CALCULO", False),
     (r"oficio", "OFICIO_REQUISITORIO", False),
-    (r"processo|precatorio|cumprimento de sentenca", "PROCESSO_PRECATORIO", False),
+    (r"processo|precatorio", "PROCESSO_PRECATORIO", False),
     (r"honorarios", "CONTRATO_HONORARIOS", False),
     (r"minuta|contrato|escritura|traslado", "CONTRATO_CESSAO", False),
     (r"decisao homologatoria", "DECISAO_HOMOLOGACAO", False),
