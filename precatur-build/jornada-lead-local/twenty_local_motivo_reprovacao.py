@@ -5,6 +5,7 @@ etapa "Análise Jurídica → Reprovado" passa a exigir o motivo. O sistema leva
 o Motivo da perda "Análise jurídica recusada" e, no Detalhe da perda, quem reprovou + motivo + detalhe
 (PrecaturJuridicoService.syncDecisionToDeal). As opções são as mesmas de
 PRECATUR_JURIDICO_REJECTION_REASON_LABELS (precatur-juridico.constants.ts): mude nos dois lugares.
+O Twenty recusa rótulo de opção com VÍRGULA ("Label must not contain a comma").
 
 Os campos ficam na seção "Reprovação" do card da análise (twenty_local_secoes.py, rodar depois deste).
 Uso:  python -I twenty_local_motivo_reprovacao.py plano|aplicar|desfazer
@@ -36,7 +37,7 @@ CAMPOS = [
             ("SEM_PRECATORIO", "Sem precatório expedido", "sky"),
             ("VALOR_BAIXO", "Valor líquido baixo", "yellow"),
             ("DOCUMENTACAO_INSUFICIENTE", "Documentação insuficiente nos autos", "blue"),
-            ("RISCO_PROCESSUAL", "Risco processual (recurso, rescisória, nulidade)", "pink"),
+            ("RISCO_PROCESSUAL", "Risco processual (recurso / rescisória / nulidade)", "pink"),
             ("OUTRO", "Outro (explicar no detalhe)", "gray"),
         ],
     },
@@ -99,7 +100,11 @@ def main():
                 campo["options"] = [{"value": v, "label": l, "color": cor, "position": i} for i, (v, l, cor) in enumerate(c["opcoes"])]
             r = gql("mutation($i: CreateOneFieldMetadataInput!){ createOneField(input:$i){ id name } }", {"i": {"field": campo}})
             print(c["name"], json.dumps(r, ensure_ascii=False)[:300])
-        # a regra só é criada/alterada depois dos campos: exigir um campo que não existe travaria o Reprovado
+        # a regra só é criada/alterada com o campo JÁ CRIADO: exigir um campo que não existe trava o Reprovado
+        # para todo mundo (aconteceu no PRD em 09/12, quando a opção com vírgula foi recusada)
+        _, existentes, _ = estado()
+        if "motivoReprovacao" not in existentes:
+            sys.exit("motivoReprovacao não foi criado (veja o erro acima): a regra do Reprovado NÃO foi mexida")
         if not regra:
             print("regra:", json.dumps(http("POST", "/rest/regrasEtapa", REGRA), ensure_ascii=False)[:200])
         elif "motivoReprovacao" not in (regra["requiredFieldNames"] or []):

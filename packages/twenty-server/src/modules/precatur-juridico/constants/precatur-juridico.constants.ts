@@ -80,7 +80,7 @@ export const PRECATUR_JURIDICO_DECISION = {
 // quem reprovou + motivo + detalhe. Campos criados por
 // precatur-build/jornada-lead-local/twenty_local_motivo_reprovacao.py
 export const PRECATUR_JURIDICO_DEAL_LOSS_REASON_REJECTED = 'ANALISE_RECUSADA';
-// Mesmas opções do script (valor → rótulo)
+// Mesmas opções do script (valor → rótulo; o Twenty recusa vírgula no rótulo)
 export const PRECATUR_JURIDICO_REJECTION_REASON_LABELS: Readonly<
   Record<string, string>
 > = {
@@ -91,7 +91,7 @@ export const PRECATUR_JURIDICO_REJECTION_REASON_LABELS: Readonly<
   SEM_PRECATORIO: 'Sem precatório expedido',
   VALOR_BAIXO: 'Valor líquido baixo',
   DOCUMENTACAO_INSUFICIENTE: 'Documentação insuficiente nos autos',
-  RISCO_PROCESSUAL: 'Risco processual (recurso, rescisória, nulidade)',
+  RISCO_PROCESSUAL: 'Risco processual (recurso / rescisória / nulidade)',
   OUTRO: 'Outro (explicar no detalhe)',
 };
 
