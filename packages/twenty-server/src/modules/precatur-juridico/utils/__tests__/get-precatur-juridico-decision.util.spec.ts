@@ -1,5 +1,6 @@
 import {
   getPrecaturJuridicoDecision,
+  getPrecaturJuridicoEffectiveAnalysisStatus,
   getPrecaturJuridicoGateDecision,
 } from 'src/modules/precatur-juridico/utils/get-precatur-juridico-decision.util';
 
@@ -48,5 +49,34 @@ describe('getPrecaturJuridicoGateDecision', () => {
     expect(getPrecaturJuridicoDecision('DOCUMENTACAO')).toBe(
       'AGUARDANDO_DOCUMENTACAO',
     );
+  });
+});
+
+describe('getPrecaturJuridicoEffectiveAnalysisStatus', () => {
+  it('should read the stored stage of an analysis parked by the commercial loss', () => {
+    expect(
+      getPrecaturJuridicoEffectiveAnalysisStatus({
+        status: 'PERDIDO_COMERCIAL',
+        etapaAntesPerdaComercial: 'APROVADO',
+      }),
+    ).toBe('APROVADO');
+  });
+
+  it('should fall back to the pre-analysis when the stored stage is missing', () => {
+    expect(
+      getPrecaturJuridicoEffectiveAnalysisStatus({
+        status: 'PERDIDO_COMERCIAL',
+        etapaAntesPerdaComercial: null,
+      }),
+    ).toBe('PRE_ANALISE_AUTOMATICA');
+  });
+
+  it('should keep the status of any other analysis', () => {
+    expect(
+      getPrecaturJuridicoEffectiveAnalysisStatus({
+        status: 'DUE',
+        etapaAntesPerdaComercial: 'APROVADO',
+      }),
+    ).toBe('DUE');
   });
 });

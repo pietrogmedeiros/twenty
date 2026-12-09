@@ -47,3 +47,15 @@ export const getPrecaturJuridicoGateDecision = (
   ANALYSIS_STATUSES_PAST_PRE_ANALYSIS.includes(analysisStatus)
     ? PRECATUR_JURIDICO_DECISION.PRE_ANALYSIS_DONE
     : getPrecaturJuridicoDecision(analysisStatus);
+
+// Análise parada em "Perdido no comercial" vale pela etapa em que estava: o
+// negócio recuperado volta com a mesma decisão (aprovado volta aprovado),
+// então as travas e o espelho leem essa etapa, não a de perda.
+export const getPrecaturJuridicoEffectiveAnalysisStatus = (analysis: {
+  status?: string | null;
+  etapaAntesPerdaComercial?: string | null;
+}): string | null =>
+  analysis.status === PRECATUR_JURIDICO_ANALYSIS_STATUS.COMMERCIAL_LOSS
+    ? (analysis.etapaAntesPerdaComercial ??
+      PRECATUR_JURIDICO_ANALYSIS_STATUS.PENDING)
+    : (analysis.status ?? null);

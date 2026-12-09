@@ -22,6 +22,8 @@ export type PrecaturJuridicoDeal = {
   // Preenchidos pelo sistema quando a análise é reprovada
   motivoPerda?: string | null;
   detalhePerda?: string | null;
+  // Multi-seleção; o sistema acrescenta RECUPERADO quando o negócio sai de Perdido
+  tags?: string[] | null;
   // Gravados pelas automações em nome de quem as disparou
   updatedBy?: PrecaturActor;
 };
@@ -43,6 +45,8 @@ export type PrecaturJuridicoAnalysis = {
   // Obrigatório para reprovar (regra de etapa); vira o motivo da perda do negócio
   motivoReprovacao?: string | null;
   detalheReprovacao?: string | null;
+  // Etapa em que estava quando o comercial perdeu o negócio
+  etapaAntesPerdaComercial?: string | null;
   // Gravados pelas automações em nome de quem as disparou
   createdBy?: PrecaturActor;
   updatedBy?: PrecaturActor;

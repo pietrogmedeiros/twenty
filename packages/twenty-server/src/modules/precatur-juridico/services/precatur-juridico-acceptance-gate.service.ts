@@ -26,6 +26,7 @@ import {
   type PrecaturJuridicoAnalysis,
   type PrecaturJuridicoDeal,
 } from 'src/modules/precatur-juridico/types/precatur-juridico.types';
+import { getPrecaturJuridicoEffectiveAnalysisStatus } from 'src/modules/precatur-juridico/utils/get-precatur-juridico-decision.util';
 
 // Precatur: o comercial só marca o "Aceite" da proposta com os documentos da
 // Due já na pasta do precatório (hoje, o documento pessoal do cedente), porque
@@ -133,10 +134,13 @@ export class PrecaturJuridicoAcceptanceGateService {
           continue;
         }
 
+        const analysisStatus =
+          getPrecaturJuridicoEffectiveAnalysisStatus(analysis);
+
         if (
-          !isDefined(analysis.status) ||
+          !isDefined(analysisStatus) ||
           PRECATUR_JURIDICO_ACCEPTANCE_PRE_ANALYSIS_STATUSES.includes(
-            analysis.status,
+            analysisStatus,
           )
         ) {
           throw new CommonQueryRunnerException(
@@ -148,7 +152,7 @@ export class PrecaturJuridicoAcceptanceGateService {
           );
         }
 
-        if (analysis.status === PRECATUR_JURIDICO_ANALYSIS_STATUS.REJECTED) {
+        if (analysisStatus === PRECATUR_JURIDICO_ANALYSIS_STATUS.REJECTED) {
           throw new CommonQueryRunnerException(
             `Deal ${deal.id} cannot be accepted: analysis rejected`,
             CommonQueryRunnerExceptionCode.INVALID_QUERY_INPUT,

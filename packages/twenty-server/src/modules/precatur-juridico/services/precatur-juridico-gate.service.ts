@@ -24,7 +24,10 @@ import {
   type PrecaturJuridicoAnalysis,
   type PrecaturJuridicoDeal,
 } from 'src/modules/precatur-juridico/types/precatur-juridico.types';
-import { getPrecaturJuridicoGateDecision } from 'src/modules/precatur-juridico/utils/get-precatur-juridico-decision.util';
+import {
+  getPrecaturJuridicoEffectiveAnalysisStatus,
+  getPrecaturJuridicoGateDecision,
+} from 'src/modules/precatur-juridico/utils/get-precatur-juridico-decision.util';
 import { getPrecaturJuridicoGateBlock } from 'src/modules/precatur-juridico/utils/get-precatur-juridico-gate-block.util';
 
 type StageOption = { value: string; position: number };
@@ -105,7 +108,9 @@ export class PrecaturJuridicoGateService {
           currentStage: deal.status,
           targetStage,
           decision: isDefined(latestAnalysis)
-            ? getPrecaturJuridicoGateDecision(latestAnalysis.status)
+            ? getPrecaturJuridicoGateDecision(
+                getPrecaturJuridicoEffectiveAnalysisStatus(latestAnalysis),
+              )
             : null,
         });
 

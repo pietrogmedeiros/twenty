@@ -9,6 +9,7 @@ import { PrecaturJuridicoUpdateManyPreQueryHook } from 'src/modules/precatur-jur
 import { PrecaturJuridicoUpdateOnePreQueryHook } from 'src/modules/precatur-juridico/query-hooks/precatur-juridico.update-one.pre-query-hook';
 import { PrecaturDocumentsModule } from 'src/modules/precatur-documents/precatur-documents.module';
 import { PrecaturJuridicoAcceptanceGateService } from 'src/modules/precatur-juridico/services/precatur-juridico-acceptance-gate.service';
+import { PrecaturJuridicoCommercialLossService } from 'src/modules/precatur-juridico/services/precatur-juridico-commercial-loss.service';
 import { PrecaturJuridicoBankDataGateService } from 'src/modules/precatur-juridico/services/precatur-juridico-bank-data-gate.service';
 import { PrecaturJuridicoPaymentService } from 'src/modules/precatur-juridico/services/precatur-juridico-payment.service';
 import { PrecaturJuridicoPostPurchaseService } from 'src/modules/precatur-juridico/services/precatur-juridico-post-purchase.service';
@@ -34,6 +35,7 @@ import { PrecaturMigrationModeModule } from 'src/modules/precatur-migration-mode
     PrecaturJuridicoBankDataGateService,
     PrecaturJuridicoPostPurchaseService,
     PrecaturJuridicoPaymentService,
+    PrecaturJuridicoCommercialLossService,
     PrecaturJuridicoListener,
     PrecaturJuridicoUpdateOnePreQueryHook,
     PrecaturJuridicoUpdateManyPreQueryHook,

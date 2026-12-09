@@ -1,5 +1,6 @@
 import { type PrecaturMigrationModeService } from 'src/modules/precatur-migration-mode/services/precatur-migration-mode.service';
 import { PrecaturJuridicoListener } from 'src/modules/precatur-juridico/listeners/precatur-juridico.listener';
+import { type PrecaturJuridicoCommercialLossService } from 'src/modules/precatur-juridico/services/precatur-juridico-commercial-loss.service';
 import { type PrecaturJuridicoPaymentService } from 'src/modules/precatur-juridico/services/precatur-juridico-payment.service';
 import { type PrecaturJuridicoPostPurchaseService } from 'src/modules/precatur-juridico/services/precatur-juridico-post-purchase.service';
 import { type PrecaturJuridicoService } from 'src/modules/precatur-juridico/services/precatur-juridico.service';
@@ -37,6 +38,7 @@ const setup = ({
     {} as PrecaturJuridicoService,
     postPurchaseService as unknown as PrecaturJuridicoPostPurchaseService,
     paymentService as unknown as PrecaturJuridicoPaymentService,
+    {} as PrecaturJuridicoCommercialLossService,
   );
 
   return { listener, paymentService, postPurchaseService };
@@ -217,6 +219,10 @@ describe('PrecaturJuridicoListener — author of the automation', () => {
       juridicoService as unknown as PrecaturJuridicoService,
       {} as PrecaturJuridicoPostPurchaseService,
       {} as PrecaturJuridicoPaymentService,
+      {
+        parkAnalysisOnDealLost: jest.fn().mockResolvedValue(undefined),
+        restoreAnalysisOnDealRecovered: jest.fn().mockResolvedValue(undefined),
+      } as unknown as PrecaturJuridicoCommercialLossService,
     );
 
     return { listener, juridicoService };

@@ -29,6 +29,11 @@ export const PRECATUR_JURIDICO_ANALYSIS_STATUS = {
   APPROVED: 'APROVADO',
   APPROVED_WITH_CAVEATS: 'COM_RESSALVAS',
   REJECTED: 'REPROVADO',
+  // O comercial perdeu o negócio (09/12/2026): a análise sai de qualquer etapa
+  // e guarda em qual estava (etapaAntesPerdaComercial) para voltar a ela se o
+  // negócio for recuperado. Não é decisão do jurídico: o negócio mantém a
+  // decisão que tinha (Aprovado continua Aprovado).
+  COMMERCIAL_LOSS: 'PERDIDO_COMERCIAL',
 } as const;
 
 // Decisões finais: não são herdadas por outra negociação do mesmo precatório
@@ -59,6 +64,29 @@ export const PRECATUR_JURIDICO_ACCEPTANCE_FALLBACK_DOCUMENT_ITEMS = [
 // Campos criados por precatur-build/criar-espelho-juridico.mjs
 export const PRECATUR_JURIDICO_DEAL_DECISION_FIELD_NAME = 'decisaoJuridica';
 export const PRECATUR_JURIDICO_ANALYSIS_DEAL_FIELD_NAME = 'negociacao';
+
+// Perdido no comercial / recuperação (09/12/2026). Campos e opções criados por
+// precatur-build/jornada-lead-local/twenty_local_perdido_comercial.py
+export const PRECATUR_JURIDICO_ANALYSIS_STAGE_BEFORE_LOSS_FIELD_NAME =
+  'etapaAntesPerdaComercial';
+// Negócio que saiu de "Perdido" ganha esta tag (aparece no card do Kanban)
+export const PRECATUR_JURIDICO_DEAL_TAGS_FIELD_NAME = 'tags';
+export const PRECATUR_JURIDICO_DEAL_RECOVERED_TAG = 'RECUPERADO';
+// Rótulos das etapas da análise, para os avisos no bate-papo do negócio
+export const PRECATUR_JURIDICO_ANALYSIS_STATUS_LABELS: Readonly<
+  Record<string, string>
+> = {
+  PRE_ANALISE_AUTOMATICA: 'Pré-análise',
+  DIREITO_CREDITORIO: 'Direito creditório',
+  PRE_ANALISE_FINALIZADA: 'Pré-análise finalizada',
+  DUE: 'Due',
+  ANALISE_DEFINITIVA: 'Análise definitiva',
+  DOCUMENTACAO: 'Documentação',
+  APROVADO: 'Aprovado',
+  COM_RESSALVAS: 'Com ressalvas',
+  REPROVADO: 'Reprovado',
+  PERDIDO_COMERCIAL: 'Perdido no comercial',
+};
 
 // O card do negócio mostra em que etapa a análise está enquanto não há
 // decisão final. "AGUARDANDO" é o valor antigo, hoje rotulado "Aguardando

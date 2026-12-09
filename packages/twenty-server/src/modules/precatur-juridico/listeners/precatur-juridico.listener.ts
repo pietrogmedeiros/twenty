@@ -11,10 +11,13 @@ import { DatabaseEventAction } from 'src/engine/api/graphql/graphql-query-runner
 import { type WorkspaceEventBatch } from 'src/engine/workspace-event-emitter/types/workspace-event-batch.type';
 import {
   PRECATUR_JURIDICO_ANALYSIS_OBJECT_NAME,
+  PRECATUR_JURIDICO_ANALYSIS_STATUS,
   PRECATUR_JURIDICO_DEAL_OBJECT_NAME,
+  PRECATUR_JURIDICO_DEAL_REJECTED_STAGE_VALUE,
   PRECATUR_JURIDICO_DEAL_STAGE_VALUE,
   PRECATUR_JURIDICO_PAYMENT_OBJECT_NAME,
 } from 'src/modules/precatur-juridico/constants/precatur-juridico.constants';
+import { PrecaturJuridicoCommercialLossService } from 'src/modules/precatur-juridico/services/precatur-juridico-commercial-loss.service';
 import { PrecaturJuridicoPaymentService } from 'src/modules/precatur-juridico/services/precatur-juridico-payment.service';
 import { PrecaturJuridicoPostPurchaseService } from 'src/modules/precatur-juridico/services/precatur-juridico-post-purchase.service';
 import { PrecaturJuridicoService } from 'src/modules/precatur-juridico/services/precatur-juridico.service';
@@ -28,6 +31,8 @@ import { PrecaturMigrationModeService } from 'src/modules/precatur-migration-mod
 
 // Negócio entrou em "Jurídico" → espelha na Análise Jurídica.
 // Status da análise mudou → devolve a decisão para o negócio.
+// Negócio foi para Perdido → análise para "Perdido no comercial"; saiu de
+// Perdido → análise volta para a etapa em que estava + tag "Recuperado".
 // Pagamento criado pela negociação → completa com os dados do negócio.
 // Pagamento ao cedente pago → abre o Acompanhamento Pós-Compra.
 // Negócio e análise são gravados em nome de quem fez a mudança que disparou
@@ -41,6 +46,7 @@ export class PrecaturJuridicoListener {
     private readonly precaturJuridicoService: PrecaturJuridicoService,
     private readonly precaturJuridicoPostPurchaseService: PrecaturJuridicoPostPurchaseService,
     private readonly precaturJuridicoPaymentService: PrecaturJuridicoPaymentService,
+    private readonly precaturJuridicoCommercialLossService: PrecaturJuridicoCommercialLossService,
   ) {}
 
   @OnDatabaseBatchEvent(
@@ -100,9 +106,39 @@ export class PrecaturJuridicoListener {
         );
       }
 
+      const stageChanged =
+        isDefined(event.properties.diff?.status) &&
+        after.status !== before.status;
+
+      // Comercial perdeu o negócio → análise para "Perdido no comercial";
+      // recuperou → análise volta para a etapa em que estava (antes do
+      // espelho abaixo, que lê a etapa da análise) e o negócio ganha a tag
       if (
-        !isDefined(event.properties.diff?.status) ||
-        after.status === before.status ||
+        stageChanged &&
+        after.status === PRECATUR_JURIDICO_DEAL_REJECTED_STAGE_VALUE
+      ) {
+        await this.run(() =>
+          this.precaturJuridicoCommercialLossService.parkAnalysisOnDealLost(
+            payload.workspaceId,
+            after.id,
+            event.workspaceMemberId,
+          ),
+        );
+      } else if (
+        stageChanged &&
+        before.status === PRECATUR_JURIDICO_DEAL_REJECTED_STAGE_VALUE
+      ) {
+        await this.run(() =>
+          this.precaturJuridicoCommercialLossService.restoreAnalysisOnDealRecovered(
+            payload.workspaceId,
+            after.id,
+            event.workspaceMemberId,
+          ),
+        );
+      }
+
+      if (
+        !stageChanged ||
         after.status !== PRECATUR_JURIDICO_DEAL_STAGE_VALUE
       ) {
         continue;
@@ -159,6 +195,17 @@ export class PrecaturJuridicoListener {
       if (
         !isDefined(event.properties.diff?.status) ||
         after.status === before.status
+      ) {
+        continue;
+      }
+
+      // "Perdido no comercial" não é decisão do jurídico: entrar nela não mexe
+      // no negócio, e a volta (recuperação) já devolve a decisão ao negócio.
+      // Só a reprovação feita pelo jurídico a partir dela segue o fluxo normal.
+      if (
+        after.status === PRECATUR_JURIDICO_ANALYSIS_STATUS.COMMERCIAL_LOSS ||
+        (before.status === PRECATUR_JURIDICO_ANALYSIS_STATUS.COMMERCIAL_LOSS &&
+          after.status !== PRECATUR_JURIDICO_ANALYSIS_STATUS.REJECTED)
       ) {
         continue;
       }
