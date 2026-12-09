@@ -117,4 +117,36 @@ describe('PrecaturStageEntryListener', () => {
 
     expect(stampStageEntry).not.toHaveBeenCalled();
   });
+  it('should stamp in the name of who changed the stage, one call per person', async () => {
+    const { listener, stampStageEntry } = setup();
+    const byMember = (event: object, workspaceMemberId?: string) =>
+      ({ ...(event as object), workspaceMemberId }) as never;
+
+    await listener.handleUpdatedEvent(
+      buildPayload('negociacao', [
+        byMember(
+          updateEvent('a', { status: 'NOVO_LEAD' }, { status: 'QUALIFICACAO' }),
+          'ana-id',
+        ),
+        byMember(
+          updateEvent('b', { status: 'NOVO_LEAD' }, { status: 'PERDIDO' }),
+          'bia-id',
+        ),
+        byMember(
+          updateEvent('c', { status: 'NOVO_LEAD' }, { status: 'PERDIDO' }),
+        ),
+      ]),
+    );
+
+    expect(stampStageEntry).toHaveBeenCalledTimes(3);
+    expect(stampStageEntry).toHaveBeenCalledWith(
+      expect.objectContaining({ recordIds: ['a'], actorMemberId: 'ana-id' }),
+    );
+    expect(stampStageEntry).toHaveBeenCalledWith(
+      expect.objectContaining({ recordIds: ['b'], actorMemberId: 'bia-id' }),
+    );
+    expect(stampStageEntry).toHaveBeenCalledWith(
+      expect.objectContaining({ recordIds: ['c'], actorMemberId: undefined }),
+    );
+  });
 });

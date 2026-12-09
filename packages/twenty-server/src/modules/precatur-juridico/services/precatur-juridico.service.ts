@@ -4,7 +4,11 @@ import { isDefined } from 'twenty-shared/utils';
 import { IsNull } from 'typeorm';
 
 import { GlobalWorkspaceOrmManager } from 'src/engine/twenty-orm/global-workspace-datasource/global-workspace-orm.manager';
-import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
+import {
+  buildPrecaturActor,
+  buildPrecaturActorAuthContext,
+  type PrecaturActor,
+} from 'src/modules/precatur-actor/utils/build-precatur-actor.util';
 import { PRECATUR_CHAT_MESSAGE_OBJECT_NAME } from 'src/modules/precatur-chat/constants/precatur-chat-object-names.constant';
 import { PrecaturChatSystemMessageService } from 'src/modules/precatur-chat/services/precatur-chat-system-message.service';
 import { type PrecaturChatMentionedMember } from 'src/modules/precatur-chat/utils/build-precatur-chat-system-message.util';
@@ -17,6 +21,7 @@ import {
   PRECATUR_JURIDICO_ANALYSIS_FINAL_STATUSES,
   PRECATUR_JURIDICO_ANALYSIS_OBJECT_NAME,
   PRECATUR_JURIDICO_ANALYSIS_STATUS,
+  PRECATUR_JURIDICO_DEAL_LOSS_REASON_REJECTED,
   PRECATUR_JURIDICO_DEAL_OBJECT_NAME,
   PRECATUR_JURIDICO_DEAL_REJECTED_STAGE_VALUE,
   PRECATUR_JURIDICO_DECISION,
@@ -25,7 +30,10 @@ import {
   type PrecaturJuridicoAnalysis,
   type PrecaturJuridicoDeal,
 } from 'src/modules/precatur-juridico/types/precatur-juridico.types';
-import { buildPrecaturJuridicoSystemActor } from 'src/modules/precatur-juridico/utils/build-precatur-juridico-system-actor.util';
+import {
+  buildPrecaturJuridicoLossDetail,
+  getPrecaturJuridicoRejectionReasonLabel,
+} from 'src/modules/precatur-juridico/utils/build-precatur-juridico-loss-detail.util';
 import { getPrecaturJuridicoDecision } from 'src/modules/precatur-juridico/utils/get-precatur-juridico-decision.util';
 
 // Decisão final do jurídico: o closer fica sabendo no bate-papo do negócio
@@ -49,8 +57,12 @@ export class PrecaturJuridicoService {
 
   // Negócio entrou em "Jurídico": abre (ou reaproveita) a Análise Jurídica
   // ligada a ele. Reprovada antes volta para a Pré-análise; aprovada continua valendo.
-  async mirrorDealToJuridico(workspaceId: string, dealId: string) {
-    await this.inWorkspace(workspaceId, async () => {
+  async mirrorDealToJuridico(
+    workspaceId: string,
+    dealId: string,
+    actorMemberId?: string | null,
+  ) {
+    await this.inWorkspace(workspaceId, actorMemberId, async (actor) => {
       const dealRepository = await this.getDealRepository(workspaceId);
       const analysisRepository = await this.getAnalysisRepository(workspaceId);
 
@@ -90,7 +102,7 @@ export class PrecaturJuridicoService {
 
         await analysisRepository.update(
           { id: analysis.id },
-          { negociacaoId: dealId, status: analysisStatus },
+          { negociacaoId: dealId, status: analysisStatus, updatedBy: actor },
         );
 
         // Análise adotada agora: a conversa própria dela passa a ser a do
@@ -107,7 +119,8 @@ export class PrecaturJuridicoService {
         analysisStatus = PRECATUR_JURIDICO_ANALYSIS_STATUS.PENDING;
 
         await analysisRepository.save({
-          ...buildPrecaturJuridicoSystemActor(),
+          createdBy: actor,
+          updatedBy: actor,
           name: deal.name,
           status: analysisStatus,
           negociacaoId: dealId,
@@ -117,7 +130,10 @@ export class PrecaturJuridicoService {
 
       await dealRepository.update(
         { id: dealId },
-        { decisaoJuridica: getPrecaturJuridicoDecision(analysisStatus) },
+        {
+          decisaoJuridica: getPrecaturJuridicoDecision(analysisStatus),
+          updatedBy: actor,
+        },
       );
 
       // Gravado à parte: workspace ainda sem o campo "Advogado jurídico" na
@@ -127,6 +143,7 @@ export class PrecaturJuridicoService {
           dealRepository,
           dealId,
           analysis.advogadoResponsavelId ?? null,
+          actor,
         );
       }
     });
@@ -137,11 +154,12 @@ export class PrecaturJuridicoService {
     workspaceId: string,
     dealId: string,
     lawyerId: string | null,
+    actorMemberId?: string | null,
   ) {
-    await this.inWorkspace(workspaceId, async () => {
+    await this.inWorkspace(workspaceId, actorMemberId, async (actor) => {
       const dealRepository = await this.getDealRepository(workspaceId);
 
-      await this.updateDealLawyer(dealRepository, dealId, lawyerId);
+      await this.updateDealLawyer(dealRepository, dealId, lawyerId, actor);
     });
   }
 
@@ -152,11 +170,12 @@ export class PrecaturJuridicoService {
     >,
     dealId: string,
     lawyerId: string | null,
+    actor: PrecaturActor,
   ) {
     try {
       await dealRepository.update(
         { id: dealId },
-        { advogadoJuridicoId: lawyerId },
+        { advogadoJuridicoId: lawyerId, updatedBy: actor },
       );
     } catch (error) {
       this.logger.warn(
@@ -166,28 +185,56 @@ export class PrecaturJuridicoService {
   }
 
   // Status da análise mudou: reflete a decisão no negócio e, se reprovada,
-  // manda o negócio para "Perdido". Pré-análise finalizada avisa o closer de
-  // que a proposta está liberada (com valor atualizado e deságio).
+  // manda o negócio para "Perdido" com o motivo da perda. Pré-análise
+  // finalizada avisa o closer de que a proposta está liberada (com valor
+  // atualizado e deságio). Tudo gravado em nome de quem mudou a análise.
   async syncDecisionToDeal(
     workspaceId: string,
     dealId: string,
     analysisStatus: string | null,
     analysisId?: string,
     previousAnalysisStatus?: string | null,
+    {
+      actorMemberId,
+      rejectionReason,
+      rejectionDetail,
+    }: {
+      // Quem mudou a análise: o negócio é gravado em nome dessa pessoa
+      actorMemberId?: string | null;
+      // Motivo e detalhe da reprovação informados na análise
+      rejectionReason?: string | null;
+      rejectionDetail?: string | null;
+    } = {},
   ) {
-    await this.inWorkspace(workspaceId, async () => {
+    await this.inWorkspace(workspaceId, actorMemberId, async (actor) => {
       const dealRepository = await this.getDealRepository(workspaceId);
       const decision = getPrecaturJuridicoDecision(analysisStatus);
+      const isRejected = decision === PRECATUR_JURIDICO_DECISION.REJECTED;
 
       await dealRepository.update(
         { id: dealId },
-        decision === PRECATUR_JURIDICO_DECISION.REJECTED
+        isRejected
           ? {
               decisaoJuridica: decision,
               status: PRECATUR_JURIDICO_DEAL_REJECTED_STAGE_VALUE,
+              updatedBy: actor,
             }
-          : { decisaoJuridica: decision },
+          : { decisaoJuridica: decision, updatedBy: actor },
       );
+
+      if (isRejected) {
+        await this.updateDealLossReason(
+          dealRepository,
+          dealId,
+          buildPrecaturJuridicoLossDetail({
+            actorName: isDefined(actor.workspaceMemberId)
+              ? actor.name
+              : undefined,
+            reason: rejectionReason,
+            detail: rejectionDetail,
+          }),
+        );
+      }
 
       if (
         decision === PRECATUR_JURIDICO_DECISION.PRE_ANALYSIS_DONE &&
@@ -202,14 +249,50 @@ export class PrecaturJuridicoService {
         );
       }
 
-      const finalDecisionText = isDefined(decision)
-        ? FINAL_DECISION_NOTICES[decision]
-        : undefined;
+      const finalDecisionText = isRejected
+        ? this.buildRejectionNotice(rejectionReason)
+        : isDefined(decision)
+          ? FINAL_DECISION_NOTICES[decision]
+          : undefined;
 
       if (isDefined(finalDecisionText)) {
         await this.notifyCloser(workspaceId, dealId, finalDecisionText);
       }
     });
+  }
+
+  // Gravado à parte: workspace ainda sem os campos de perda não pode deixar
+  // de mover o negócio para "Perdido" (a regra de etapa do Perdido exige o
+  // motivo na tela, mas a automação grava direto, sem passar por ela)
+  private async updateDealLossReason(
+    dealRepository: Awaited<
+      ReturnType<PrecaturJuridicoService['getDealRepository']>
+    >,
+    dealId: string,
+    detail: string,
+  ) {
+    try {
+      await dealRepository.update(
+        { id: dealId },
+        {
+          motivoPerda: PRECATUR_JURIDICO_DEAL_LOSS_REASON_REJECTED,
+          detalhePerda: detail,
+        },
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Motivo da perda não gravado na negociação ${dealId}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  // O closer já fica sabendo do motivo no aviso
+  private buildRejectionNotice(rejectionReason?: string | null) {
+    const label = getPrecaturJuridicoRejectionReasonLabel(rejectionReason);
+
+    return isDefined(label)
+      ? `o jurídico reprovou a análise (motivo: ${label}). O negócio foi movido para Perdido.`
+      : FINAL_DECISION_NOTICES[PRECATUR_JURIDICO_DECISION.REJECTED];
   }
 
   // Aviso no bate-papo do negócio, mencionando o closer
@@ -245,8 +328,12 @@ export class PrecaturJuridicoService {
   // e o closer. Em qualquer outra etapa não mexe em nada. O avanço é
   // automático, então não passa pela regra de documentos da Due (os documentos
   // continuam exigidos para aprovar).
-  async startDueOnProposalAccepted(workspaceId: string, dealId: string) {
-    await this.inWorkspace(workspaceId, async () => {
+  async startDueOnProposalAccepted(
+    workspaceId: string,
+    dealId: string,
+    actorMemberId?: string | null,
+  ) {
+    await this.inWorkspace(workspaceId, actorMemberId, async (actor) => {
       const dealRepository = await this.getDealRepository(workspaceId);
       const analysisRepository = await this.getAnalysisRepository(workspaceId);
 
@@ -263,7 +350,7 @@ export class PrecaturJuridicoService {
 
       await analysisRepository.update(
         { id: analysis.id },
-        { status: PRECATUR_JURIDICO_ANALYSIS_STATUS.DUE },
+        { status: PRECATUR_JURIDICO_ANALYSIS_STATUS.DUE, updatedBy: actor },
       );
       await dealRepository.update(
         { id: dealId },
@@ -271,6 +358,7 @@ export class PrecaturJuridicoService {
           decisaoJuridica: getPrecaturJuridicoDecision(
             PRECATUR_JURIDICO_ANALYSIS_STATUS.DUE,
           ),
+          updatedBy: actor,
         },
       );
 
@@ -444,10 +532,30 @@ export class PrecaturJuridicoService {
     );
   }
 
-  private inWorkspace<T>(workspaceId: string, callback: () => Promise<T>) {
+  // Grava em nome de quem disparou a automação: o histórico mostra a pessoa
+  // (não "Sistema") e o "Atualizado por" do registro também. Sem ninguém por
+  // trás (API, rotina), fica o Sistema.
+  private inWorkspace<T>(
+    workspaceId: string,
+    actorMemberId: string | null | undefined,
+    callback: (actor: PrecaturActor) => Promise<T>,
+  ) {
     return this.globalWorkspaceOrmManager.executeInWorkspaceContext(
-      callback,
-      buildSystemAuthContext(workspaceId),
+      async () => callback(await this.findActor(workspaceId, actorMemberId)),
+      buildPrecaturActorAuthContext(workspaceId, actorMemberId),
     );
+  }
+
+  private async findActor(
+    workspaceId: string,
+    actorMemberId: string | null | undefined,
+  ): Promise<PrecaturActor> {
+    if (!isDefined(actorMemberId)) {
+      return buildPrecaturActor(null);
+    }
+
+    const [member] = await this.findMembers(workspaceId, actorMemberId);
+
+    return buildPrecaturActor(member ?? null);
   }
 }

@@ -30,6 +30,8 @@ import { PrecaturMigrationModeService } from 'src/modules/precatur-migration-mod
 // Status da análise mudou → devolve a decisão para o negócio.
 // Pagamento criado pela negociação → completa com os dados do negócio.
 // Pagamento ao cedente pago → abre o Acompanhamento Pós-Compra.
+// Negócio e análise são gravados em nome de quem fez a mudança que disparou
+// a automação (event.workspaceMemberId), não do "Sistema".
 @Injectable()
 export class PrecaturJuridicoListener {
   private readonly logger = new Logger(PrecaturJuridicoListener.name);
@@ -61,6 +63,7 @@ export class PrecaturJuridicoListener {
           this.precaturJuridicoService.mirrorDealToJuridico(
             payload.workspaceId,
             deal.id,
+            event.workspaceMemberId,
           ),
         );
       }
@@ -92,6 +95,7 @@ export class PrecaturJuridicoListener {
           this.precaturJuridicoService.startDueOnProposalAccepted(
             payload.workspaceId,
             after.id,
+            event.workspaceMemberId,
           ),
         );
       }
@@ -108,6 +112,7 @@ export class PrecaturJuridicoListener {
         this.precaturJuridicoService.mirrorDealToJuridico(
           payload.workspaceId,
           after.id,
+          event.workspaceMemberId,
         ),
       );
     }
@@ -146,6 +151,7 @@ export class PrecaturJuridicoListener {
             payload.workspaceId,
             dealId,
             after.advogadoResponsavelId ?? null,
+            event.workspaceMemberId,
           ),
         );
       }
@@ -164,6 +170,11 @@ export class PrecaturJuridicoListener {
           after.status,
           after.id,
           before.status,
+          {
+            actorMemberId: event.workspaceMemberId,
+            rejectionReason: after.motivoReprovacao,
+            rejectionDetail: after.detalheReprovacao,
+          },
         ),
       );
     }

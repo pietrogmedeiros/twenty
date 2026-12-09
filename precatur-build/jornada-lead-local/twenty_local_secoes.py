@@ -50,6 +50,8 @@ OBJETOS = {
             # (todas no padrão "Médio"; ver twenty_local_analise_ajustes_0712.py para o cartão do Kanban)
             # "valorLiquidoEstimado" desativado (duplicava o líquido da pré-análise; twenty_local_analise_ajustes_0712.py)
             ("Resumo", ["status", "advogadoResponsavel"]),
+            # 09/12: motivo e detalhe da reprovação (twenty_local_motivo_reprovacao.py, rodar antes)
+            ("Reprovação", ["motivoReprovacao", "detalheReprovacao"]),
             ("Vínculos e datas", ["dataAnalise", "entrouNaEtapaEm", "precatorio", "negociacao", "direitosCreditorios"]),
             # 07/12: saíram "protocolo" (vazio; o dado fica no Processo Administrativo), "indiceCorrecao"
             # (a pré-análise extrai do processo) e "honorariosDestacados" (o honorário em R$ agora é um só:
