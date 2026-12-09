@@ -201,3 +201,101 @@ describe('PrecaturJuridicoListener (pagamento)', () => {
     expect(postPurchaseService.openForPaidPayment).not.toHaveBeenCalled();
   });
 });
+
+describe('PrecaturJuridicoListener — author of the automation', () => {
+  const setupJuridico = () => {
+    const juridicoService = {
+      syncDecisionToDeal: jest.fn().mockResolvedValue(undefined),
+      syncLawyerToDeal: jest.fn().mockResolvedValue(undefined),
+      mirrorDealToJuridico: jest.fn().mockResolvedValue(undefined),
+      startDueOnProposalAccepted: jest.fn().mockResolvedValue(undefined),
+    };
+    const listener = new PrecaturJuridicoListener(
+      {
+        isActive: jest.fn().mockResolvedValue(false),
+      } as unknown as PrecaturMigrationModeService,
+      juridicoService as unknown as PrecaturJuridicoService,
+      {} as PrecaturJuridicoPostPurchaseService,
+      {} as PrecaturJuridicoPaymentService,
+    );
+
+    return { listener, juridicoService };
+  };
+
+  it('should pass who rejected the analysis and the reason to the deal', async () => {
+    const { listener, juridicoService } = setupJuridico();
+    const before = {
+      id: 'analysis-id',
+      negociacaoId: 'deal-id',
+      status: 'PRE_ANALISE_AUTOMATICA',
+      advogadoResponsavelId: 'lawyer-id',
+    };
+    const after = {
+      ...before,
+      status: 'REPROVADO',
+      motivoReprovacao: 'BLOQUEIO_PENHORA',
+      detalheReprovacao: 'bloqueio do precatório',
+    };
+
+    await listener.handleAnalysisUpdatedEvent({
+      workspaceId: WORKSPACE_ID,
+      events: [
+        {
+          workspaceMemberId: 'vitoria-id',
+          properties: {
+            before,
+            after,
+            diff: { status: { before: before.status, after: after.status } },
+          },
+        },
+      ],
+    } as unknown as Parameters<
+      PrecaturJuridicoListener['handleAnalysisUpdatedEvent']
+    >[0]);
+
+    expect(juridicoService.syncDecisionToDeal).toHaveBeenCalledWith(
+      WORKSPACE_ID,
+      'deal-id',
+      'REPROVADO',
+      'analysis-id',
+      'PRE_ANALISE_AUTOMATICA',
+      {
+        actorMemberId: 'vitoria-id',
+        rejectionReason: 'BLOQUEIO_PENHORA',
+        rejectionDetail: 'bloqueio do precatório',
+      },
+    );
+    expect(juridicoService.syncLawyerToDeal).not.toHaveBeenCalled();
+  });
+
+  it('should pass who moved the deal to Jurídico', async () => {
+    const { listener, juridicoService } = setupJuridico();
+
+    await listener.handleDealUpdatedEvent({
+      workspaceId: WORKSPACE_ID,
+      events: [
+        {
+          workspaceMemberId: 'closer-id',
+          properties: {
+            before: { id: 'deal-id', status: 'QUALIFICACAO' },
+            after: { id: 'deal-id', status: 'JURIDICO_NO_PIPELINE' },
+            diff: {
+              status: {
+                before: 'QUALIFICACAO',
+                after: 'JURIDICO_NO_PIPELINE',
+              },
+            },
+          },
+        },
+      ],
+    } as unknown as Parameters<
+      PrecaturJuridicoListener['handleDealUpdatedEvent']
+    >[0]);
+
+    expect(juridicoService.mirrorDealToJuridico).toHaveBeenCalledWith(
+      WORKSPACE_ID,
+      'deal-id',
+      'closer-id',
+    );
+  });
+});

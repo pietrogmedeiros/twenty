@@ -74,6 +74,27 @@ export const PRECATUR_JURIDICO_DECISION = {
   REJECTED: 'REPROVADO',
 } as const;
 
+// Reprovação (09/12/2026): a advogada informa o motivo NA ANÁLISE (a regra
+// de etapa do "Reprovado" exige o campo motivoReprovacao) e o negócio vai para
+// Perdido já com o Motivo da perda "Análise jurídica recusada" e, no Detalhe,
+// quem reprovou + motivo + detalhe. Campos criados por
+// precatur-build/jornada-lead-local/twenty_local_motivo_reprovacao.py
+export const PRECATUR_JURIDICO_DEAL_LOSS_REASON_REJECTED = 'ANALISE_RECUSADA';
+// Mesmas opções do script (valor → rótulo; o Twenty recusa vírgula no rótulo)
+export const PRECATUR_JURIDICO_REJECTION_REASON_LABELS: Readonly<
+  Record<string, string>
+> = {
+  BLOQUEIO_PENHORA: 'Bloqueio / penhora do crédito',
+  CESSAO_ANTERIOR: 'Crédito já cedido a terceiro',
+  JA_PAGO: 'Crédito já pago',
+  TITULARIDADE: 'Crédito não é do cliente (titularidade)',
+  SEM_PRECATORIO: 'Sem precatório expedido',
+  VALOR_BAIXO: 'Valor líquido baixo',
+  DOCUMENTACAO_INSUFICIENTE: 'Documentação insuficiente nos autos',
+  RISCO_PROCESSUAL: 'Risco processual (recurso / rescisória / nulidade)',
+  OUTRO: 'Outro (explicar no detalhe)',
+};
+
 export type PrecaturJuridicoDecision =
   (typeof PRECATUR_JURIDICO_DECISION)[keyof typeof PRECATUR_JURIDICO_DECISION];
 

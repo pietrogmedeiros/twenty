@@ -6,7 +6,7 @@ import { getFlatFieldsFromFlatObjectMetadata } from 'src/engine/api/graphql/work
 import { WorkspaceManyOrAllFlatEntityMapsCacheService } from 'src/engine/metadata-modules/flat-entity/services/workspace-many-or-all-flat-entity-maps-cache.service';
 import { type FlatObjectMetadata } from 'src/engine/metadata-modules/flat-object-metadata/types/flat-object-metadata.type';
 import { GlobalWorkspaceOrmManager } from 'src/engine/twenty-orm/global-workspace-datasource/global-workspace-orm.manager';
-import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
+import { buildPrecaturActorAuthContext } from 'src/modules/precatur-actor/utils/build-precatur-actor.util';
 import { PRECATUR_STAGE_ENTRY_DATE_FIELD_NAME } from 'src/modules/precatur-stage-entry/constants/precatur-stage-entry.constants';
 
 // Precatur: grava quando o registro entrou na etapa atual, para filtrar e
@@ -23,11 +23,14 @@ export class PrecaturStageEntryService {
     objectMetadata,
     recordIds,
     enteredAt = new Date(),
+    actorMemberId,
   }: {
     workspaceId: string;
     objectMetadata: FlatObjectMetadata;
     recordIds: string[];
     enteredAt?: Date;
+    // Quem mudou a etapa: o carimbo vai para o histórico em nome dessa pessoa
+    actorMemberId?: string | null;
   }) {
     if (
       recordIds.length === 0 ||
@@ -36,18 +39,21 @@ export class PrecaturStageEntryService {
       return;
     }
 
-    await this.globalWorkspaceOrmManager.executeInWorkspaceContext(async () => {
-      const repository = await this.globalWorkspaceOrmManager.getRepository<
-        Record<string, unknown>
-      >(workspaceId, objectMetadata.nameSingular, {
-        shouldBypassPermissionChecks: true,
-      });
+    await this.globalWorkspaceOrmManager.executeInWorkspaceContext(
+      async () => {
+        const repository = await this.globalWorkspaceOrmManager.getRepository<
+          Record<string, unknown>
+        >(workspaceId, objectMetadata.nameSingular, {
+          shouldBypassPermissionChecks: true,
+        });
 
-      await repository.update(
-        { id: In(recordIds) },
-        { [PRECATUR_STAGE_ENTRY_DATE_FIELD_NAME]: enteredAt.toISOString() },
-      );
-    }, buildSystemAuthContext(workspaceId));
+        await repository.update(
+          { id: In(recordIds) },
+          { [PRECATUR_STAGE_ENTRY_DATE_FIELD_NAME]: enteredAt.toISOString() },
+        );
+      },
+      buildPrecaturActorAuthContext(workspaceId, actorMemberId),
+    );
   }
 
   private async hasStageEntryField(

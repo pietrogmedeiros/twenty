@@ -8,6 +8,15 @@ import {
 
 const WORKSPACE_ID = 'workspace-id';
 
+// Sem ninguém por trás da mudança, a automação grava como Sistema (nunca
+// herda o autor anterior do registro)
+const SYSTEM_ACTOR = {
+  source: 'SYSTEM',
+  workspaceMemberId: null,
+  name: 'Sistema',
+  context: {},
+};
+
 const DEAL: PrecaturJuridicoDeal = {
   id: 'deal-id',
   name: 'Negociação — MARILZA',
@@ -88,6 +97,7 @@ const setup = ({
     ),
     repositories,
     chatMessageService,
+    globalWorkspaceOrmManager,
   };
 };
 
@@ -108,7 +118,7 @@ describe('PrecaturJuridicoService', () => {
       });
       expect(repositories.negociacao.update).toHaveBeenCalledWith(
         { id: DEAL.id },
-        { decisaoJuridica: 'AGUARDANDO' },
+        { decisaoJuridica: 'AGUARDANDO', updatedBy: SYSTEM_ACTOR },
       );
     });
 
@@ -122,7 +132,11 @@ describe('PrecaturJuridicoService', () => {
       expect(repositories.analiseJuridica.save).not.toHaveBeenCalled();
       expect(repositories.analiseJuridica.update).toHaveBeenCalledWith(
         { id: 'analysis-id' },
-        { negociacaoId: DEAL.id, status: 'PRE_ANALISE_AUTOMATICA' },
+        {
+          negociacaoId: DEAL.id,
+          status: 'PRE_ANALISE_AUTOMATICA',
+          updatedBy: SYSTEM_ACTOR,
+        },
       );
     });
 
@@ -135,11 +149,11 @@ describe('PrecaturJuridicoService', () => {
 
       expect(repositories.negociacao.update).toHaveBeenCalledWith(
         { id: DEAL.id },
-        { decisaoJuridica: 'APROVADO' },
+        { decisaoJuridica: 'APROVADO', updatedBy: SYSTEM_ACTOR },
       );
       expect(repositories.negociacao.update).toHaveBeenCalledWith(
         { id: DEAL.id },
-        { advogadoJuridicoId: null },
+        { advogadoJuridicoId: null, updatedBy: SYSTEM_ACTOR },
       );
     });
 
@@ -164,7 +178,7 @@ describe('PrecaturJuridicoService', () => {
       ).resolves.toBeUndefined();
       expect(repositories.negociacao.update).toHaveBeenCalledWith(
         { id: DEAL.id },
-        { decisaoJuridica: 'APROVADO' },
+        { decisaoJuridica: 'APROVADO', updatedBy: SYSTEM_ACTOR },
       );
     });
 
@@ -182,11 +196,11 @@ describe('PrecaturJuridicoService', () => {
 
       expect(repositories.negociacao.update).toHaveBeenCalledWith(
         { id: DEAL.id },
-        { decisaoJuridica: 'AGUARDANDO' },
+        { decisaoJuridica: 'AGUARDANDO', updatedBy: SYSTEM_ACTOR },
       );
       expect(repositories.negociacao.update).toHaveBeenCalledWith(
         { id: DEAL.id },
-        { advogadoJuridicoId: 'lawyer-id' },
+        { advogadoJuridicoId: 'lawyer-id', updatedBy: SYSTEM_ACTOR },
       );
     });
 
@@ -202,7 +216,11 @@ describe('PrecaturJuridicoService', () => {
       expect(repositories.analiseJuridica.save).not.toHaveBeenCalled();
       expect(repositories.analiseJuridica.update).toHaveBeenCalledWith(
         { id: 'imported-id' },
-        { negociacaoId: DEAL.id, status: 'EM_ANALISE' },
+        {
+          negociacaoId: DEAL.id,
+          status: 'EM_ANALISE',
+          updatedBy: SYSTEM_ACTOR,
+        },
       );
     });
 
@@ -221,11 +239,15 @@ describe('PrecaturJuridicoService', () => {
 
       expect(repositories.analiseJuridica.update).toHaveBeenCalledWith(
         { id: 'imported-id' },
-        { negociacaoId: DEAL.id, status: 'PRE_ANALISE_AUTOMATICA' },
+        {
+          negociacaoId: DEAL.id,
+          status: 'PRE_ANALISE_AUTOMATICA',
+          updatedBy: SYSTEM_ACTOR,
+        },
       );
       expect(repositories.negociacao.update).toHaveBeenCalledWith(
         { id: DEAL.id },
-        { decisaoJuridica: 'AGUARDANDO' },
+        { decisaoJuridica: 'AGUARDANDO', updatedBy: SYSTEM_ACTOR },
       );
     });
 
@@ -269,7 +291,11 @@ describe('PrecaturJuridicoService', () => {
 
       expect(repositories.negociacao.update).toHaveBeenCalledWith(
         { id: DEAL.id },
-        { decisaoJuridica: 'REPROVADO', status: 'PERDIDO' },
+        {
+          decisaoJuridica: 'REPROVADO',
+          status: 'PERDIDO',
+          updatedBy: SYSTEM_ACTOR,
+        },
       );
     });
 
@@ -280,7 +306,7 @@ describe('PrecaturJuridicoService', () => {
 
       expect(repositories.negociacao.update).toHaveBeenCalledWith(
         { id: DEAL.id },
-        { decisaoJuridica: 'COM_RESSALVAS' },
+        { decisaoJuridica: 'COM_RESSALVAS', updatedBy: SYSTEM_ACTOR },
       );
     });
 
@@ -300,7 +326,7 @@ describe('PrecaturJuridicoService', () => {
 
       expect(repositories.negociacao.update).toHaveBeenCalledWith(
         { id: DEAL.id },
-        { decisaoJuridica: 'PRE_ANALISE_FINALIZADA' },
+        { decisaoJuridica: 'PRE_ANALISE_FINALIZADA', updatedBy: SYSTEM_ACTOR },
       );
       expect(chatMessageService.post).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -453,7 +479,7 @@ describe('PrecaturJuridicoService', () => {
 
       expect(repositories.negociacao.update).toHaveBeenCalledWith(
         { id: DEAL.id },
-        { advogadoJuridicoId: 'lawyer-id' },
+        { advogadoJuridicoId: 'lawyer-id', updatedBy: SYSTEM_ACTOR },
       );
     });
 
@@ -464,7 +490,7 @@ describe('PrecaturJuridicoService', () => {
 
       expect(repositories.negociacao.update).toHaveBeenCalledWith(
         { id: DEAL.id },
-        { advogadoJuridicoId: null },
+        { advogadoJuridicoId: null, updatedBy: SYSTEM_ACTOR },
       );
     });
   });
@@ -495,11 +521,11 @@ describe('PrecaturJuridicoService', () => {
 
       expect(repositories.analiseJuridica.update).toHaveBeenCalledWith(
         { id: 'analysis-id' },
-        { status: 'DUE' },
+        { status: 'DUE', updatedBy: SYSTEM_ACTOR },
       );
       expect(repositories.negociacao.update).toHaveBeenCalledWith(
         { id: DEAL.id },
-        { decisaoJuridica: 'AGUARDANDO_DUE' },
+        { decisaoJuridica: 'AGUARDANDO_DUE', updatedBy: SYSTEM_ACTOR },
       );
       expect(chatMessageService.post).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -551,7 +577,7 @@ describe('PrecaturJuridicoService', () => {
 
       expect(repositories.analiseJuridica.update).toHaveBeenCalledWith(
         { id: 'analysis-id' },
-        { status: 'DUE' },
+        { status: 'DUE', updatedBy: SYSTEM_ACTOR },
       );
       expect(chatMessageService.post).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -582,6 +608,150 @@ describe('PrecaturJuridicoService', () => {
 
       expect(repositories.analiseJuridica.update).not.toHaveBeenCalled();
       expect(chatMessageService.post).not.toHaveBeenCalled();
+    });
+  });
+  describe('author of the automation', () => {
+    const VITORIA = {
+      id: 'vitoria-id',
+      name: { firstName: 'Vitória', lastName: 'Rossato' },
+    };
+    const VITORIA_ACTOR = {
+      source: 'MANUAL',
+      workspaceMemberId: 'vitoria-id',
+      name: 'Vitória Rossato',
+      context: {},
+    };
+
+    it('should write the deal in the name of who rejected the analysis, with the loss reason', async () => {
+      const { service, repositories, globalWorkspaceOrmManager } = setup({});
+      repositories.workspaceMember.findOne.mockResolvedValue(VITORIA);
+
+      await service.syncDecisionToDeal(
+        WORKSPACE_ID,
+        DEAL.id,
+        'REPROVADO',
+        'analysis-id',
+        'PRE_ANALISE_AUTOMATICA',
+        {
+          actorMemberId: 'vitoria-id',
+          rejectionReason: 'BLOQUEIO_PENHORA',
+          rejectionDetail: 'bloqueio do precatório',
+        },
+      );
+
+      // o contexto carrega a pessoa: o histórico do negócio mostra a Vitória
+      expect(
+        globalWorkspaceOrmManager.executeInWorkspaceContext,
+      ).toHaveBeenCalledWith(
+        expect.any(Function),
+        expect.objectContaining({
+          type: 'system',
+          workspaceMemberId: 'vitoria-id',
+        }),
+      );
+      expect(repositories.negociacao.update).toHaveBeenCalledWith(
+        { id: DEAL.id },
+        {
+          decisaoJuridica: 'REPROVADO',
+          status: 'PERDIDO',
+          updatedBy: VITORIA_ACTOR,
+        },
+      );
+      expect(repositories.negociacao.update).toHaveBeenCalledWith(
+        { id: DEAL.id },
+        {
+          motivoPerda: 'ANALISE_RECUSADA',
+          detalhePerda:
+            'Reprovado no jurídico por Vitória Rossato: Bloqueio / penhora do crédito — bloqueio do precatório',
+        },
+      );
+    });
+
+    it('should tell the closer the rejection reason', async () => {
+      const { service, repositories, chatMessageService } = setup({});
+      repositories.negociacao.findOne.mockResolvedValue({
+        ...DEAL,
+        responsavelComercialId: 'closer-id',
+      });
+
+      await service.syncDecisionToDeal(
+        WORKSPACE_ID,
+        DEAL.id,
+        'REPROVADO',
+        'analysis-id',
+        null,
+        { rejectionReason: 'JA_PAGO' },
+      );
+
+      expect(chatMessageService.post).toHaveBeenCalledWith(
+        expect.objectContaining({
+          text: 'o jurídico reprovou a análise (motivo: Crédito já pago). O negócio foi movido para Perdido.',
+        }),
+      );
+    });
+
+    it('should still send the deal to Perdido when the workspace lacks the loss fields', async () => {
+      const { service, repositories } = setup({});
+      repositories.negociacao.update.mockImplementation(
+        (_where: unknown, data: Record<string, unknown>) =>
+          'motivoPerda' in data
+            ? Promise.reject(
+                new Error('Field metadata for field "motivoPerda" is missing'),
+              )
+            : Promise.resolve(undefined),
+      );
+
+      await expect(
+        service.syncDecisionToDeal(WORKSPACE_ID, DEAL.id, 'REPROVADO'),
+      ).resolves.toBeUndefined();
+      expect(repositories.negociacao.update).toHaveBeenCalledWith(
+        { id: DEAL.id },
+        {
+          decisaoJuridica: 'REPROVADO',
+          status: 'PERDIDO',
+          updatedBy: SYSTEM_ACTOR,
+        },
+      );
+    });
+
+    it('should not fill a loss reason when the analysis is not rejected', async () => {
+      const { service, repositories } = setup({});
+
+      await service.syncDecisionToDeal(WORKSPACE_ID, DEAL.id, 'APROVADO');
+
+      expect(repositories.negociacao.update).toHaveBeenCalledTimes(1);
+    });
+
+    it('should open the analysis in the name of who moved the deal to Jurídico', async () => {
+      const { service, repositories } = setup({});
+      repositories.workspaceMember.findOne.mockResolvedValue(VITORIA);
+
+      await service.mirrorDealToJuridico(WORKSPACE_ID, DEAL.id, 'vitoria-id');
+
+      expect(repositories.analiseJuridica.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          createdBy: VITORIA_ACTOR,
+          updatedBy: VITORIA_ACTOR,
+        }),
+      );
+    });
+
+    it('should move to Due in the name of who marked the acceptance', async () => {
+      const { service, repositories } = setup({
+        analysesByDeal: [buildAnalysis({ status: 'PRE_ANALISE_FINALIZADA' })],
+      });
+      repositories.workspaceMember.findOne.mockResolvedValue(VITORIA);
+
+      await service.startDueOnProposalAccepted(
+        WORKSPACE_ID,
+        DEAL.id,
+        'vitoria-id',
+      );
+
+      expect(repositories.analiseJuridica.update).toHaveBeenCalledWith(
+        { id: 'analysis-id' },
+        { status: 'DUE', updatedBy: VITORIA_ACTOR },
+      );
     });
   });
 });

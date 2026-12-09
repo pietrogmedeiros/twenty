@@ -1,3 +1,5 @@
+import { type PrecaturActor } from 'src/modules/precatur-actor/utils/build-precatur-actor.util';
+
 export type PrecaturJuridicoCurrency = {
   amountMicros: number | string | null;
   currencyCode: string | null;
@@ -17,6 +19,11 @@ export type PrecaturJuridicoDeal = {
   valorAquisicaoReal?: PrecaturJuridicoCurrency | null;
   valorOfertado?: PrecaturJuridicoCurrency | null;
   dadosBancarios?: string | null;
+  // Preenchidos pelo sistema quando a análise é reprovada
+  motivoPerda?: string | null;
+  detalhePerda?: string | null;
+  // Gravados pelas automações em nome de quem as disparou
+  updatedBy?: PrecaturActor;
 };
 
 export type PrecaturJuridicoAnalysis = {
@@ -33,6 +40,12 @@ export type PrecaturJuridicoAnalysis = {
     currencyCode: string | null;
   } | null;
   desagioAplicado?: number | null;
+  // Obrigatório para reprovar (regra de etapa); vira o motivo da perda do negócio
+  motivoReprovacao?: string | null;
+  detalheReprovacao?: string | null;
+  // Gravados pelas automações em nome de quem as disparou
+  createdBy?: PrecaturActor;
+  updatedBy?: PrecaturActor;
 };
 
 export type PrecaturJuridicoPayment = {

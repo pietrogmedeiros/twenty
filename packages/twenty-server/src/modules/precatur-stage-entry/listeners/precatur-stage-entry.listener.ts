@@ -42,9 +42,11 @@ export class PrecaturStageEntryListener {
     await this.stamp(
       payload,
       payload.events
-        .map((event) => event.properties.after)
-        .filter((record) => isDefined(record[stageFieldName]))
-        .map((record) => record.id),
+        .filter((event) => isDefined(event.properties.after[stageFieldName]))
+        .map((event) => ({
+          id: event.properties.after.id,
+          actorMemberId: event.workspaceMemberId,
+        })),
     );
   }
 
@@ -72,7 +74,10 @@ export class PrecaturStageEntryListener {
             event.properties.before[stageFieldName] !==
               event.properties.after[stageFieldName],
         )
-        .map((event) => event.properties.after.id),
+        .map((event) => ({
+          id: event.properties.after.id,
+          actorMemberId: event.workspaceMemberId,
+        })),
     );
   }
 
@@ -82,20 +87,36 @@ export class PrecaturStageEntryListener {
     ];
   }
 
+  // Um carimbo por autor: o "Entrou na etapa em" entra no histórico em nome de
+  // quem mudou a etapa (junto da mudança dela), não como "Sistema"
   private async stamp(
     payload: WorkspaceEventBatch<unknown>,
-    recordIds: string[],
+    records: { id: string; actorMemberId?: string | null }[],
   ) {
-    try {
-      await this.precaturStageEntryService.stampStageEntry({
-        workspaceId: payload.workspaceId,
-        objectMetadata: payload.objectMetadata,
-        recordIds,
-      });
-    } catch (error) {
-      this.logger.error(
-        `Stage entry stamp failed: ${error instanceof Error ? error.message : String(error)}`,
-      );
+    const recordIdsByActor = new Map<string | undefined, string[]>();
+
+    for (const record of records) {
+      const actorMemberId = record.actorMemberId ?? undefined;
+
+      recordIdsByActor.set(actorMemberId, [
+        ...(recordIdsByActor.get(actorMemberId) ?? []),
+        record.id,
+      ]);
+    }
+
+    for (const [actorMemberId, recordIds] of recordIdsByActor) {
+      try {
+        await this.precaturStageEntryService.stampStageEntry({
+          workspaceId: payload.workspaceId,
+          objectMetadata: payload.objectMetadata,
+          recordIds,
+          actorMemberId,
+        });
+      } catch (error) {
+        this.logger.error(
+          `Stage entry stamp failed: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
     }
   }
 }
