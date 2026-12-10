@@ -2,12 +2,15 @@ import { PageLayoutWidgetDndProvider } from '@/page-layout/components/dnd/PageLa
 import { PageLayoutLeftPanel } from '@/page-layout/components/PageLayoutLeftPanel';
 import { PageLayoutTabList } from '@/page-layout/components/PageLayoutTabList';
 import { PageLayoutTabListEffect } from '@/page-layout/components/PageLayoutTabListEffect';
-import { PAGE_LAYOUT_LEFT_PANEL_CONTAINER_WIDTH } from '@/page-layout/constants/PageLayoutLeftPanelContainerWidth';
+import { PAGE_LAYOUT_LEFT_PANEL_MAX_SHARE_OF_PAGE } from '@/page-layout/constants/PageLayoutLeftPanelMaxShareOfPage';
+import { PAGE_LAYOUT_LEFT_PANEL_WIDTH_CSS_VARIABLE } from '@/page-layout/constants/PageLayoutLeftPanelWidthCssVariable';
 import { useCurrentPageLayoutOrThrow } from '@/page-layout/hooks/useCurrentPageLayoutOrThrow';
 import { useIsPageLayoutInEditMode } from '@/page-layout/hooks/useIsPageLayoutInEditMode';
 import { usePageLayoutAddTabStrategy } from '@/page-layout/hooks/usePageLayoutAddTabStrategy';
 import { usePageLayoutRenderableTabs } from '@/page-layout/hooks/usePageLayoutRenderableTabs';
 import { PageLayoutMainContent } from '@/page-layout/PageLayoutMainContent';
+import { pageLayoutLeftPanelWidthState } from '@/page-layout/states/pageLayoutLeftPanelWidthState';
+import { clampPageLayoutLeftPanelWidth } from '@/page-layout/utils/clampPageLayoutLeftPanelWidth';
 import { getScrollWrapperInstanceIdFromPageLayoutId } from '@/page-layout/utils/getScrollWrapperInstanceIdFromPageLayoutId';
 import { getTabListInstanceIdFromPageLayoutAndRecord } from '@/page-layout/utils/getTabListInstanceIdFromPageLayoutAndRecord';
 import { shouldEnableTabEditingFeatures } from '@/page-layout/utils/shouldEnableTabEditingFeatures';
@@ -16,13 +19,22 @@ import { useLayoutRenderingContext } from '@/ui/layout/contexts/LayoutRenderingC
 import { activeTabIdComponentState } from '@/ui/layout/tab-list/states/activeTabIdComponentState';
 import { ScrollWrapper } from '@/ui/utilities/scroll/components/ScrollWrapper';
 import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
+import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { styled } from '@linaria/react';
 import { isDefined } from 'twenty-shared/utils';
 
-const StyledContainer = styled.div<{ hasPinnedTab: boolean }>`
+// The pinned panel width is read from a CSS variable so dragging the divider
+// resizes it without re-rendering the page. The saved width is the fallback,
+// so the first paint already uses it before the variable is set.
+const StyledContainer = styled.div<{
+  hasPinnedTab: boolean;
+  leftPanelWidth: number;
+}>`
   display: grid;
-  grid-template-columns: ${({ hasPinnedTab }) =>
-    hasPinnedTab ? `${PAGE_LAYOUT_LEFT_PANEL_CONTAINER_WIDTH}px 1fr` : '1fr'};
+  grid-template-columns: ${({ hasPinnedTab, leftPanelWidth }) =>
+    hasPinnedTab
+      ? `min(var(${PAGE_LAYOUT_LEFT_PANEL_WIDTH_CSS_VARIABLE}, ${leftPanelWidth}px), ${PAGE_LAYOUT_LEFT_PANEL_MAX_SHARE_OF_PAGE}) 1fr`
+      : '1fr'};
   grid-template-rows: minmax(0, 1fr);
   height: 100%;
   width: 100%;
@@ -73,6 +85,10 @@ export const PageLayoutTabsRenderer = () => {
 
   const activeTabId = useAtomComponentStateValue(activeTabIdComponentState);
 
+  const leftPanelWidth = clampPageLayoutLeftPanelWidth(
+    useAtomStateValue(pageLayoutLeftPanelWidthState),
+  );
+
   const tabListInstanceId = getTabListInstanceIdFromPageLayoutAndRecord({
     pageLayoutId: currentPageLayout.id,
     layoutType,
@@ -99,7 +115,10 @@ export const PageLayoutTabsRenderer = () => {
 
   return (
     <PageLayoutWidgetDndProvider>
-      <StyledContainer hasPinnedTab={isDefined(pinnedLeftTab)}>
+      <StyledContainer
+        hasPinnedTab={isDefined(pinnedLeftTab)}
+        leftPanelWidth={leftPanelWidth}
+      >
         {isDefined(pinnedLeftTab) && (
           <PageLayoutLeftPanel pinnedLeftTabId={pinnedLeftTab.id} />
         )}
