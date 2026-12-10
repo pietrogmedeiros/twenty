@@ -17,6 +17,7 @@ import {
   type PrecaturJuridicoDeal,
   type PrecaturJuridicoPayment,
 } from 'src/modules/precatur-juridico/types/precatur-juridico.types';
+import { buildPrecaturJuridicoSystemActor } from 'src/modules/precatur-juridico/utils/build-precatur-juridico-system-actor.util';
 
 const hasAmount = (currency: PrecaturJuridicoCurrency | null | undefined) =>
   isDefined(currency?.amountMicros) && Number(currency.amountMicros) > 0;
@@ -129,7 +130,10 @@ export class PrecaturJuridicoPaymentService {
           return null;
         }
 
+        // Objeto custom: sem o autor o banco recusa o insert (não há default
+        // para createdByName/updatedByName)
         const created = await paymentRepository.save({
+          ...buildPrecaturJuridicoSystemActor(),
           negociacaoId: dealId,
           tipo: PRECATUR_JURIDICO_PAYMENT_TO_ASSIGNOR_TYPE,
           status: PRECATUR_JURIDICO_PAYMENT_DEFAULT_STATUS,

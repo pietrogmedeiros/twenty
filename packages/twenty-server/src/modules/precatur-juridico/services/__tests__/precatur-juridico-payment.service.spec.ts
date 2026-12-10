@@ -159,7 +159,16 @@ describe('PrecaturJuridicoPaymentService', () => {
       expect(repositories.pagamento.findOne).toHaveBeenCalledWith({
         where: { negociacaoId: DEAL.id, tipo: 'PAGAMENTO_AO_CEDENTE' },
       });
+      // Objeto custom: o insert sem autor é recusado pelo banco
       expect(repositories.pagamento.save).toHaveBeenCalledWith({
+        createdBy: expect.objectContaining({
+          source: 'SYSTEM',
+          name: 'Sistema',
+        }),
+        updatedBy: expect.objectContaining({
+          source: 'SYSTEM',
+          name: 'Sistema',
+        }),
         negociacaoId: DEAL.id,
         tipo: 'PAGAMENTO_AO_CEDENTE',
         status: 'PREVISTO',
