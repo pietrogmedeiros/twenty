@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { WorkspaceDomainsModule } from 'src/engine/core-modules/domain/workspace-domains/workspace-domains.module';
 import { WorkspaceEntity } from 'src/engine/core-modules/workspace/workspace.entity';
+import { WorkspaceManyOrAllFlatEntityMapsCacheModule } from 'src/engine/metadata-modules/flat-entity/services/workspace-many-or-all-flat-entity-maps-cache.module';
 import { PrecaturChatMentionNotificationJob } from 'src/modules/precatur-chat/jobs/precatur-chat-mention-notification.job';
 import { PrecaturChatMessageListener } from 'src/modules/precatur-chat/listeners/precatur-chat-message.listener';
 import { PrecaturChatMessageCreateManyPreQueryHook } from 'src/modules/precatur-chat/query-hooks/precatur-chat-message.create-many.pre-query-hook';
@@ -25,6 +26,7 @@ import { PrecaturMigrationModeModule } from 'src/modules/precatur-migration-mode
   imports: [
     PrecaturMigrationModeModule,
     WorkspaceDomainsModule,
+    WorkspaceManyOrAllFlatEntityMapsCacheModule,
     TypeOrmModule.forFeature([WorkspaceEntity]),
   ],
   providers: [

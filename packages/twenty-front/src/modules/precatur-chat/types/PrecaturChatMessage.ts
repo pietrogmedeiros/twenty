@@ -9,6 +9,8 @@ export type PrecaturChatMessage = ObjectRecord & {
   attachmentIds: string[] | null;
   createdAt: string;
   editedAt: string | null;
+  // Texto de antes de cada edição (o servidor grava); ausente sem o campo
+  versoesAnteriores?: { body: string | null; writtenAt: string }[] | null;
   createdBy: {
     source: string;
     workspaceMemberId: string | null;

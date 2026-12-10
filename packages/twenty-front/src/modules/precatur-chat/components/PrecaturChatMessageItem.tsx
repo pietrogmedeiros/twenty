@@ -6,7 +6,12 @@ import { styled } from '@linaria/react';
 import { type KeyboardEvent, useState } from 'react';
 import { isDefined, getSafeUrl } from 'twenty-shared/utils';
 import { Avatar } from 'twenty-ui/data-display';
-import { IconPaperclip, IconPencil } from 'twenty-ui/icon';
+import {
+  IconChevronDown,
+  IconChevronUp,
+  IconPaperclip,
+  IconPencil,
+} from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
 const StyledRow = styled.div<{ isOwn: boolean }>`
@@ -135,6 +140,35 @@ const StyledPendingAttachment = styled.div`
   font-size: ${themeCssVariables.font.size.sm};
 `;
 
+// Texto antes de cada edição: aparece ao clicar em "editada"
+const StyledPreviousVersions = styled.div`
+  border-top: 1px solid ${themeCssVariables.border.color.light};
+  display: flex;
+  flex-direction: column;
+  gap: ${themeCssVariables.spacing[2]};
+  padding-top: ${themeCssVariables.spacing[2]};
+`;
+
+const StyledPreviousVersion = styled.div`
+  color: ${themeCssVariables.font.color.secondary};
+  font-size: ${themeCssVariables.font.size.sm};
+  white-space: pre-wrap;
+  word-break: break-word;
+`;
+
+const StyledPreviousVersionLabel = styled.div`
+  color: ${themeCssVariables.font.color.light};
+  font-size: ${themeCssVariables.font.size.xs};
+`;
+
+const formatPreviousVersionTime = (writtenAt: string) =>
+  new Date(writtenAt).toLocaleString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+
 type PrecaturChatMessageItemProps = {
   message: PrecaturChatMessage;
   isOwn: boolean;
@@ -163,6 +197,8 @@ export const PrecaturChatMessageItem = ({
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [hasEditError, setHasEditError] = useState(false);
+  const [showsPreviousVersions, setShowsPreviousVersions] = useState(false);
+  const previousVersions = message.versoesAnteriores ?? [];
 
   const canSaveEdit =
     !isSavingEdit &&
@@ -296,9 +332,38 @@ export const PrecaturChatMessageItem = ({
               Editar
             </StyledTextButton>
           )}
-          {isDefined(message.editedAt) && <span>editada</span>}
+          {isDefined(message.editedAt) &&
+            (previousVersions.length > 0 ? (
+              <StyledTextButton
+                type="button"
+                title="Ver o texto antes da edição"
+                onClick={() => setShowsPreviousVersions((shows) => !shows)}
+              >
+                editada
+                {showsPreviousVersions ? (
+                  <IconChevronUp size={12} />
+                ) : (
+                  <IconChevronDown size={12} />
+                )}
+              </StyledTextButton>
+            ) : (
+              <span>editada</span>
+            ))}
           {formatPrecaturChatTime(new Date(message.createdAt))}
         </StyledFooter>
+        {showsPreviousVersions && previousVersions.length > 0 && (
+          <StyledPreviousVersions>
+            {previousVersions.map((version, index) => (
+              <StyledPreviousVersion key={`${version.writtenAt}-${index}`}>
+                <StyledPreviousVersionLabel>
+                  {index === 0 ? 'Original' : `Edição ${index}`} ·{' '}
+                  {formatPreviousVersionTime(version.writtenAt)}
+                </StyledPreviousVersionLabel>
+                {version.body ?? ''}
+              </StyledPreviousVersion>
+            ))}
+          </StyledPreviousVersions>
+        )}
       </StyledBubble>
     </StyledRow>
   );

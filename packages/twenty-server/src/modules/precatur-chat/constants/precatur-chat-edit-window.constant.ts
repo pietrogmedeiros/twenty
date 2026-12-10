@@ -13,7 +13,12 @@ export const PRECATUR_CHAT_LOCKED_FIELD_NAMES = [
   'createdAt',
   'createdBy',
   'deletedAt',
+  'versoesAnteriores',
 ];
+
+// Texto anterior de cada edição, guardado na própria mensagem: quem pode ver a
+// mensagem vê as versões ("editada" abre o original). Só o servidor grava.
+export const PRECATUR_CHAT_PREVIOUS_VERSIONS_FIELD_NAME = 'versoesAnteriores';
 
 // Campos que o servidor preenche sozinho na criação: o que vier do navegador
 // é descartado (senão daria para antedatar). O autor é regravado à parte.
@@ -21,4 +26,5 @@ export const PRECATUR_CHAT_CLIENT_STRIPPED_FIELD_NAMES = [
   'createdAt',
   'editedAt',
   'deletedAt',
+  'versoesAnteriores',
 ];

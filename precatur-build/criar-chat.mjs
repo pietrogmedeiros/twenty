@@ -46,6 +46,8 @@ const OBJECTS = [
       ['mentionedWorkspaceMemberIds', 'Mencionados', 'RAW_JSON'],
       ['attachmentIds', 'Anexos', 'RAW_JSON'],
       ['editedAt', 'Editada em', 'DATE_TIME'],
+      // Texto de antes de cada edição (só o servidor grava; "editada" mostra)
+      ['versoesAnteriores', 'Versões anteriores', 'RAW_JSON'],
     ],
   },
   {

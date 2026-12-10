@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
 import { msg } from '@lingui/core/macro';
+import { isDefined } from 'twenty-shared/utils';
 import { In } from 'typeorm';
 
 import {
@@ -10,19 +11,29 @@ import {
 import { buildCreatedByFromFullNameMetadata } from 'src/engine/core-modules/actor/utils/build-created-by-from-full-name-metadata.util';
 import { isUserAuthContext } from 'src/engine/core-modules/auth/guards/is-user-auth-context.guard';
 import { type WorkspaceAuthContext } from 'src/engine/core-modules/auth/types/workspace-auth-context.type';
+import { WorkspaceManyOrAllFlatEntityMapsCacheService } from 'src/engine/metadata-modules/flat-entity/services/workspace-many-or-all-flat-entity-maps-cache.service';
+import { findFlatEntityByIdInFlatEntityMaps } from 'src/engine/metadata-modules/flat-entity/utils/find-flat-entity-by-id-in-flat-entity-maps.util';
+import { buildFieldMapsFromFlatObjectMetadata } from 'src/engine/metadata-modules/flat-field-metadata/utils/build-field-maps-from-flat-object-metadata.util';
+import { buildObjectIdByNameMaps } from 'src/engine/metadata-modules/flat-object-metadata/utils/build-object-id-by-name-maps.util';
 import { GlobalWorkspaceOrmManager } from 'src/engine/twenty-orm/global-workspace-datasource/global-workspace-orm.manager';
 import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
 import {
   PRECATUR_CHAT_CLIENT_STRIPPED_FIELD_NAMES,
   PRECATUR_CHAT_LOCKED_FIELD_NAMES,
+  PRECATUR_CHAT_PREVIOUS_VERSIONS_FIELD_NAME,
 } from 'src/modules/precatur-chat/constants/precatur-chat-edit-window.constant';
 import { PRECATUR_CHAT_MESSAGE_OBJECT_NAME } from 'src/modules/precatur-chat/constants/precatur-chat-object-names.constant';
+import {
+  buildPrecaturChatPreviousVersions,
+  type PrecaturChatVersionedMessage,
+} from 'src/modules/precatur-chat/utils/build-precatur-chat-previous-versions.util';
 import {
   getPrecaturChatEditError,
   type PrecaturChatEditableMessage,
 } from 'src/modules/precatur-chat/utils/get-precatur-chat-edit-error.util';
 
-type MessageRecord = PrecaturChatEditableMessage & { id: string };
+type MessageRecord = PrecaturChatEditableMessage &
+  PrecaturChatVersionedMessage & { id: string };
 
 // Precatur: travas do chat para pessoas (usuário logado). Só o autor edita a
 // própria mensagem (até 15 min) e só o autor apaga/restaura. Chave de API e
@@ -31,6 +42,7 @@ type MessageRecord = PrecaturChatEditableMessage & { id: string };
 export class PrecaturChatMessageEditGuardService {
   constructor(
     private readonly globalWorkspaceOrmManager: GlobalWorkspaceOrmManager,
+    private readonly flatEntityMapsCacheService: WorkspaceManyOrAllFlatEntityMapsCacheService,
   ) {}
 
   // Criação: autor e "editada" vêm do servidor, e "criar ou atualizar"
@@ -132,9 +144,64 @@ export class PrecaturChatMessageEditGuardService {
       }
     }
 
+    // Versões guardadas por mensagem: uma edição por vez
+    if (messages.length > 1) {
+      throw new CommonQueryRunnerException(
+        'Chat message edit must target a single message',
+        CommonQueryRunnerExceptionCode.INVALID_QUERY_INPUT,
+        {
+          userFriendlyMessage: msg`Edite uma mensagem por vez.`,
+        },
+      );
+    }
+
+    const [message] = messages;
+
+    // O texto substituído fica guardado na própria mensagem ("editada" abre o
+    // original). Só quando o texto muda e o campo já foi criado.
+    if (
+      message !== undefined &&
+      'body' in data &&
+      data.body !== message.body &&
+      (await this.hasPreviousVersionsField(authContext.workspace.id))
+    ) {
+      data[PRECATUR_CHAT_PREVIOUS_VERSIONS_FIELD_NAME] =
+        buildPrecaturChatPreviousVersions(message);
+    }
+
     // A marca "editada" é do servidor: o navegador não escolhe a hora nem
     // consegue editar sem deixar a marca
     data.editedAt = new Date(now).toISOString();
+  }
+
+  private async hasPreviousVersionsField(workspaceId: string) {
+    const { flatObjectMetadataMaps, flatFieldMetadataMaps } =
+      await this.flatEntityMapsCacheService.getOrRecomputeManyOrAllFlatEntityMaps(
+        {
+          workspaceId,
+          flatMapsKeys: ['flatObjectMetadataMaps', 'flatFieldMetadataMaps'],
+        },
+      );
+
+    const objectId = buildObjectIdByNameMaps(flatObjectMetadataMaps)
+      .idByNameSingular[PRECATUR_CHAT_MESSAGE_OBJECT_NAME];
+    const flatObjectMetadata = isDefined(objectId)
+      ? findFlatEntityByIdInFlatEntityMaps({
+          flatEntityId: objectId,
+          flatEntityMaps: flatObjectMetadataMaps,
+        })
+      : undefined;
+
+    if (!isDefined(flatObjectMetadata)) {
+      return false;
+    }
+
+    const { fieldIdByName } = buildFieldMapsFromFlatObjectMetadata(
+      flatFieldMetadataMaps,
+      flatObjectMetadata,
+    );
+
+    return PRECATUR_CHAT_PREVIOUS_VERSIONS_FIELD_NAME in fieldIdByName;
   }
 
   // Apagar, restaurar e destruir: só o autor, sem prazo

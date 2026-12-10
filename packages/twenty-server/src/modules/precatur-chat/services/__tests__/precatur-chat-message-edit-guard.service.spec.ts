@@ -1,4 +1,5 @@
 import { type WorkspaceAuthContext } from 'src/engine/core-modules/auth/types/workspace-auth-context.type';
+import { type WorkspaceManyOrAllFlatEntityMapsCacheService } from 'src/engine/metadata-modules/flat-entity/services/workspace-many-or-all-flat-entity-maps-cache.service';
 import { type GlobalWorkspaceOrmManager } from 'src/engine/twenty-orm/global-workspace-datasource/global-workspace-orm.manager';
 import { PrecaturChatMessageEditGuardService } from 'src/modules/precatur-chat/services/precatur-chat-message-edit-guard.service';
 
@@ -27,8 +28,29 @@ const buildService = (messages: Record<string, unknown>[]) => {
     executeInWorkspaceContext: (callback: () => unknown) => callback(),
     getRepository: jest.fn().mockResolvedValue({ find }),
   } as unknown as GlobalWorkspaceOrmManager;
+  // Sem o campo de versões: a edição segue, só não guarda o texto antigo
+  const flatEntityMapsCacheService = {
+    getOrRecomputeManyOrAllFlatEntityMaps: jest.fn().mockResolvedValue({
+      flatObjectMetadataMaps: {
+        byUniversalIdentifier: {},
+        universalIdentifierById: {},
+        universalIdentifiersByApplicationId: {},
+      },
+      flatFieldMetadataMaps: {
+        byUniversalIdentifier: {},
+        universalIdentifierById: {},
+        universalIdentifiersByApplicationId: {},
+      },
+    }),
+  } as unknown as WorkspaceManyOrAllFlatEntityMapsCacheService;
 
-  return { service: new PrecaturChatMessageEditGuardService(ormManager), find };
+  return {
+    service: new PrecaturChatMessageEditGuardService(
+      ormManager,
+      flatEntityMapsCacheService,
+    ),
+    find,
+  };
 };
 
 const recentMessage = {
@@ -121,6 +143,33 @@ describe('PrecaturChatMessageEditGuardService', () => {
           data: { body: 'invadido' },
         }),
       ).rejects.toThrow('can only be changed by its author');
+    });
+
+    it('should refuse editing several messages at once', async () => {
+      const { service } = buildService([
+        recentMessage,
+        { ...recentMessage, id: 'message-2' },
+      ]);
+
+      await expect(
+        service.validateEdit({
+          authContext: userContext(AUTHOR_ID),
+          recordIds: ['message-1', 'message-2'],
+          data: { body: 'mesmo texto' },
+        }),
+      ).rejects.toThrow('must target a single message');
+    });
+
+    it('should refuse writing previous versions from the browser', async () => {
+      const { service } = buildService([recentMessage]);
+
+      await expect(
+        service.validateEdit({
+          authContext: userContext(AUTHOR_ID),
+          recordIds: ['message-1'],
+          data: { body: 'x', versoesAnteriores: [] },
+        }),
+      ).rejects.toThrow('cannot be edited');
     });
 
     it('should refuse changing the message id', async () => {
