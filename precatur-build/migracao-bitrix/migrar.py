@@ -258,8 +258,6 @@ def montar_deal(d, ctx):
     resp = membros.get(str(d.get("ASSIGNED_BY_ID")), {})
     resp_membro = resp.get("membro") or ti
     resp_nome = resp.get("nome")
-    # Quem criou o card no Bitrix (atribuição da SDR que trouxe o lead) — Victor, 07/12
-    criador_nome = membros.get(str(d.get("CREATED_BY_ID")), {}).get("nome")
 
     # Cedente: CPF > contato do Bitrix > o próprio negócio
     contato = contatos.get(str(d.get("CONTACT_ID") or ""))
@@ -333,7 +331,7 @@ def montar_deal(d, ctx):
         "id": ids["negociacao"], "name": titulo[:200], "createdAt": criado, "status": destino["status"],
         "entrouNaEtapaEm": movido, "precatorioId": ids["precatorio"], "cedenteId": cedente_id,
         "responsavelComercialId": resp_membro, "responsavelBitrix": resp_nome, "idBitrix": str(d["ID"]),
-        "criadoPorBitrix": criador_nome, "idExterno": texto(d.get("UF_CRM_ID_EXTERNO")),
+        "idExterno": texto(d.get("UF_CRM_ID_EXTERNO")),
         "nomeCedente": nome_cedente, "cpfCnpjCedente": texto(uf("cpf")), "telefone": texto(uf("telefone")),
         "numeroPrecatorio": texto(uf("precatorio")), "numeroProcesso": texto(uf("processo")), "enteDevedor": ente,
         "valorOficio": moeda(uf("valor_oficio")), "propostaInicial": moeda(uf("proposta_inicial")),
@@ -687,8 +685,7 @@ def preparar(gravar_de_verdade):
         {"objectMetadataId": neg, "type": "TEXT", "name": "detalhePerda", "label": "Detalhe da perda", "icon": "IconNotes", "isNullable": True},
         {"objectMetadataId": neg, "type": "TEXT", "name": "responsavelBitrix", "label": "Responsável no Bitrix", "icon": "IconUser", "isNullable": True},
         {"objectMetadataId": neg, "type": "TEXT", "name": "idBitrix", "label": "ID no Bitrix", "icon": "IconHash", "isNullable": True},
-        # 07/12: também criados pelo jornada-lead-local/twenty_local_campos_bitrix_extra.py
-        {"objectMetadataId": neg, "type": "TEXT", "name": "criadoPorBitrix", "label": "Criado por (Bitrix)", "icon": "IconUserPlus", "isNullable": True},
+        # 07/12: também criado pelo jornada-lead-local/twenty_local_campos_bitrix_extra.py
         {"objectMetadataId": neg, "type": "TEXT", "name": "idExterno", "label": "ID externo (Callix/WhatsApp)", "icon": "IconLink", "isNullable": True},
     ]
     for f in novos:
