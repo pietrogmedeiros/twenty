@@ -166,7 +166,7 @@ export const PrecaturChatMessageItem = ({
 
   const canSaveEdit =
     !isSavingEdit &&
-    draft !== (message.body ?? '') &&
+    draft.trim() !== (message.body ?? '').trim() &&
     (draft.trim().length > 0 || attachmentIds.length > 0);
 
   const startEditing = () => {
@@ -233,8 +233,8 @@ export const PrecaturChatMessageItem = ({
             />
             {hasEditError && (
               <StyledEditError>
-                Não foi possível salvar. A edição só vale até 15 minutos depois
-                do envio.
+                Não foi possível salvar. Confira a conexão; a edição só vale até
+                15 minutos depois do envio.
               </StyledEditError>
             )}
             <StyledEditActions>

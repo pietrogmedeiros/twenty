@@ -25,17 +25,20 @@ export const useEditPrecaturChatMessage = () => {
     hasAttachments,
     mentionedWorkspaceMemberIds,
   }: EditPrecaturChatMessageInput) => {
-    const preview = body.trim() || (hasAttachments ? 'Anexo' : '');
+    const trimmedBody = body.trim();
+    const preview = trimmedBody || (hasAttachments ? 'Anexo' : '');
 
     setIsSavingEdit(true);
 
     try {
+      // O servidor carimba a hora real da edição; esta só aparece até a
+      // resposta chegar
       await updateOneRecord<PrecaturChatMessage>({
         objectNameSingular: PRECATUR_CHAT_MESSAGE_OBJECT_NAME,
         idToUpdate: messageId,
         updateOneRecordInput: {
           name: preview.slice(0, MESSAGE_NAME_MAX_LENGTH),
-          body,
+          body: trimmedBody,
           mentionedWorkspaceMemberIds,
           editedAt: new Date().toISOString(),
         },

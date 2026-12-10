@@ -104,9 +104,13 @@ export const PrecaturChatMessageList = ({
         messageId: message.id,
         body,
         hasAttachments: (message.attachmentIds ?? []).length > 0,
-        mentionedWorkspaceMemberIds: getPrecaturChatMentionedMemberIds(body, [
-          ...workspaceMembersById.values(),
-        ]),
+        // Como no envio: o autor não menciona a si mesmo
+        mentionedWorkspaceMemberIds: getPrecaturChatMentionedMemberIds(
+          body,
+          [...workspaceMembersById.values()].filter(
+            (member) => member.id !== message.createdBy?.workspaceMemberId,
+          ),
+        ),
       });
     } finally {
       setSavingMessageId(null);
