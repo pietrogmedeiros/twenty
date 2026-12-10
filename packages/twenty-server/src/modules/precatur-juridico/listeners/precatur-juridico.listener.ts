@@ -4,6 +4,7 @@ import {
   type ObjectRecordCreateEvent,
   type ObjectRecordUpdateEvent,
 } from 'twenty-shared/database-events';
+import { isNonEmptyString } from '@sniptt/guards';
 import { isDefined } from 'twenty-shared/utils';
 
 import { OnDatabaseBatchEvent } from 'src/engine/api/graphql/graphql-query-runner/decorators/on-database-batch-event.decorator';
@@ -12,6 +13,7 @@ import { type WorkspaceEventBatch } from 'src/engine/workspace-event-emitter/typ
 import {
   PRECATUR_JURIDICO_ANALYSIS_OBJECT_NAME,
   PRECATUR_JURIDICO_ANALYSIS_STATUS,
+  PRECATUR_JURIDICO_DEAL_CLOSED_STAGE_VALUE,
   PRECATUR_JURIDICO_DEAL_OBJECT_NAME,
   PRECATUR_JURIDICO_DEAL_REJECTED_STAGE_VALUE,
   PRECATUR_JURIDICO_DEAL_STAGE_VALUE,
@@ -29,10 +31,23 @@ import {
 import { isPrecaturJuridicoPaidToAssignor } from 'src/modules/precatur-juridico/utils/is-precatur-juridico-paid-to-assignor.util';
 import { PrecaturMigrationModeService } from 'src/modules/precatur-migration-mode/services/precatur-migration-mode.service';
 
+// Campos do anexo usados para achar a análise do documento (pasta do
+// precatório, negócio ou a própria análise)
+type PrecaturAttachment = {
+  id: string;
+  tipoDocumento?: string | null;
+  targetPrecatorioId?: string | null;
+  targetNegociacaoId?: string | null;
+  targetAnaliseJuridicaId?: string | null;
+};
+
 // Negócio entrou em "Jurídico" → espelha na Análise Jurídica.
 // Status da análise mudou → devolve a decisão para o negócio.
 // Negócio foi para Perdido → análise para "Perdido no comercial"; saiu de
 // Perdido → análise volta para a etapa em que estava + tag "Recuperado".
+// Pré-análise finalizada + aceite + documentos da Due → análise vai para a
+// Due (conferido no aceite, na pré-análise finalizada e a cada anexo).
+// Negócio entrou em "Fechado" → abre o pagamento ao cedente (Previsto).
 // Pagamento criado pela negociação → completa com os dados do negócio.
 // Pagamento ao cedente pago → abre o Acompanhamento Pós-Compra.
 // Negócio e análise são gravados em nome de quem fez a mudança que disparou
@@ -91,17 +106,18 @@ export class PrecaturJuridicoListener {
     for (const event of payload.events) {
       const { before, after } = event.properties;
 
-      // Comercial marcou o aceite da proposta → análise vai para a Due
+      // Comercial marcou o aceite da proposta → a análise vai para a Due se
+      // já estiver tudo pronto; senão o bate-papo avisa o que falta
       if (
         isDefined(event.properties.diff?.aceite) &&
         after.aceite === true &&
         before.aceite !== true
       ) {
         await this.run(() =>
-          this.precaturJuridicoService.startDueOnProposalAccepted(
+          this.precaturJuridicoService.startDueWhenReady(
             payload.workspaceId,
-            after.id,
-            event.workspaceMemberId,
+            { dealIds: [after.id] },
+            { actorMemberId: event.workspaceMemberId, notifyMissing: true },
           ),
         );
       }
@@ -113,6 +129,19 @@ export class PrecaturJuridicoListener {
       // Comercial perdeu o negócio → análise para "Perdido no comercial";
       // recuperou → análise volta para a etapa em que estava (antes do
       // espelho abaixo, que lê a etapa da análise) e o negócio ganha a tag
+      // Negócio fechado → pagamento ao cedente (Previsto, valor = Valor Cedente)
+      if (
+        stageChanged &&
+        after.status === PRECATUR_JURIDICO_DEAL_CLOSED_STAGE_VALUE
+      ) {
+        await this.run(async () => {
+          await this.precaturJuridicoPaymentService.openForClosedDeal(
+            payload.workspaceId,
+            after.id,
+          );
+        });
+      }
+
       if (
         stageChanged &&
         after.status === PRECATUR_JURIDICO_DEAL_REJECTED_STAGE_VALUE
@@ -224,7 +253,92 @@ export class PrecaturJuridicoListener {
           },
         ),
       );
+
+      // Pré-análise finalizada: se o aceite e os documentos já estão lá, a
+      // análise segue direto para a Due
+      if (
+        after.status === PRECATUR_JURIDICO_ANALYSIS_STATUS.PRE_ANALYSIS_DONE
+      ) {
+        await this.run(() =>
+          this.precaturJuridicoService.startDueWhenReady(
+            payload.workspaceId,
+            { analysisIds: [after.id] },
+            { actorMemberId: event.workspaceMemberId },
+          ),
+        );
+      }
     }
+  }
+
+  // Documento anexado (ou com o tipo trocado) na pasta do precatório, no
+  // negócio ou na análise: pode ter sido o último que faltava para a Due
+  @OnDatabaseBatchEvent('attachment', DatabaseEventAction.CREATED)
+  async handleAttachmentCreatedEvent(
+    payload: WorkspaceEventBatch<ObjectRecordCreateEvent<PrecaturAttachment>>,
+  ) {
+    await this.checkDueForAttachments(
+      payload.workspaceId,
+      payload.events.map((event) => event.properties.after),
+      payload.events[0]?.workspaceMemberId,
+    );
+  }
+
+  @OnDatabaseBatchEvent('attachment', DatabaseEventAction.UPDATED)
+  async handleAttachmentUpdatedEvent(
+    payload: WorkspaceEventBatch<ObjectRecordUpdateEvent<PrecaturAttachment>>,
+  ) {
+    await this.checkDueForAttachments(
+      payload.workspaceId,
+      payload.events
+        .filter(
+          ({ properties: { before, after } }) =>
+            before.tipoDocumento !== after.tipoDocumento ||
+            before.targetPrecatorioId !== after.targetPrecatorioId ||
+            before.targetNegociacaoId !== after.targetNegociacaoId ||
+            before.targetAnaliseJuridicaId !== after.targetAnaliseJuridicaId,
+        )
+        .map((event) => event.properties.after),
+      payload.events[0]?.workspaceMemberId,
+    );
+  }
+
+  private async checkDueForAttachments(
+    workspaceId: string,
+    attachments: PrecaturAttachment[],
+    actorMemberId?: string | null,
+  ) {
+    const typed = attachments.filter((attachment) =>
+      isNonEmptyString(attachment?.tipoDocumento),
+    );
+
+    if (typed.length === 0) {
+      return;
+    }
+
+    // Modo migração: a importação anexa milhares de arquivos
+    if (await this.precaturMigrationModeService.isActive(workspaceId)) {
+      return;
+    }
+
+    const idsOf = (key: keyof PrecaturAttachment) => [
+      ...new Set(
+        typed
+          .map((attachment) => attachment[key])
+          .filter((id): id is string => isNonEmptyString(id)),
+      ),
+    ];
+
+    await this.run(() =>
+      this.precaturJuridicoService.startDueWhenReady(
+        workspaceId,
+        {
+          precatorioIds: idsOf('targetPrecatorioId'),
+          dealIds: idsOf('targetNegociacaoId'),
+          analysisIds: idsOf('targetAnaliseJuridicaId'),
+        },
+        { actorMemberId },
+      ),
+    );
   }
 
   @OnDatabaseBatchEvent(

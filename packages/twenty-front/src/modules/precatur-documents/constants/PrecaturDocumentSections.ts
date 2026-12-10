@@ -66,4 +66,28 @@ export const PRECATUR_DOCUMENT_SECTIONS: readonly PrecaturDocumentSection[] = [
     area: 'Jurídico',
     documentTypes: ['PARECER_JURIDICO'],
   },
+  {
+    // Peças da etapa "Documentação" da análise (10/12/2026)
+    key: 'juridico-documentacao',
+    title: 'Documentação',
+    area: 'Jurídico',
+    documentTypes: [
+      'PAPER',
+      'MINUTA_ESCRITURA_PUBLICA',
+      'MINUTA_CONTRATO_PARTICULAR',
+      'PETICAO_HOMOLOGACAO',
+    ],
+  },
+  {
+    // Depois do Fechado: o Pagamento só vai para "Pago" com o comprovante e o
+    // traslado anexados (regra de etapa do Pagamento, 10/12/2026)
+    key: 'juridico-cessao-pagamento',
+    title: 'Cessão e pagamento',
+    area: 'Jurídico',
+    documentTypes: [
+      'COMPROVANTE_PAGAMENTO',
+      'TRASLADO',
+      'CONTRATO_PARTICULAR_ASSINADO',
+    ],
+  },
 ];

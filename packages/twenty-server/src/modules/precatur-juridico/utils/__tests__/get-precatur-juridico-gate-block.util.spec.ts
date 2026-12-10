@@ -9,6 +9,7 @@ const stageOptions = [
   { value: 'EM_NEGOCIACAO', position: 4 },
   { value: 'FECHADO', position: 5 },
   { value: 'PERDIDO', position: 6 },
+  { value: 'STAND_BY', position: 7 },
 ];
 
 describe('getPrecaturJuridicoGateBlock', () => {
@@ -201,5 +202,46 @@ describe('getPrecaturJuridicoGateBlock', () => {
         decision: null,
       }),
     ).toBeNull();
+  });
+
+  describe('Stand by (fora da fila, depois do Fechado na lista)', () => {
+    it('should let any deal go to Stand by, even before the Jurídico', () => {
+      for (const currentStage of [
+        'NOVO_LEAD',
+        'JURIDICO_NO_PIPELINE',
+        'EM_NEGOCIACAO',
+      ]) {
+        expect(
+          getPrecaturJuridicoGateBlock({
+            stageOptions,
+            currentStage,
+            targetStage: 'STAND_BY',
+            decision: currentStage === 'NOVO_LEAD' ? null : 'AGUARDANDO',
+          }),
+        ).toBeNull();
+      }
+    });
+
+    it('should not let a deal without analysis jump from Stand by to Fechado', () => {
+      expect(
+        getPrecaturJuridicoGateBlock({
+          stageOptions,
+          currentStage: 'STAND_BY',
+          targetStage: 'FECHADO',
+          decision: null,
+        }),
+      ).toBe('WAITING_APPROVAL');
+    });
+
+    it('should let an approved deal leave Stand by for Fechado', () => {
+      expect(
+        getPrecaturJuridicoGateBlock({
+          stageOptions,
+          currentStage: 'STAND_BY',
+          targetStage: 'FECHADO',
+          decision: 'APROVADO',
+        }),
+      ).toBeNull();
+    });
   });
 });

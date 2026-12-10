@@ -40,6 +40,7 @@ const setup = ({
     pagamento: {
       findOne: jest.fn().mockResolvedValue(payment),
       update: jest.fn().mockResolvedValue(undefined),
+      save: jest.fn().mockResolvedValue({ id: 'new-payment-id' }),
     },
     negociacao: { findOne: jest.fn().mockResolvedValue(deal) },
   };
@@ -125,5 +126,66 @@ describe('PrecaturJuridicoPaymentService', () => {
 
     expect(repositories.negociacao.findOne).not.toHaveBeenCalled();
     expect(repositories.pagamento.update).not.toHaveBeenCalled();
+  });
+
+  it('should pay the Valor Cedente when the deal has it', async () => {
+    const { service, repositories } = setup({
+      deal: {
+        ...DEAL,
+        valorCedente: { amountMicros: 45_000_000_000, currencyCode: 'BRL' },
+      },
+    });
+
+    await service.fillFromDeal(WORKSPACE_ID, NEW_PAYMENT.id);
+
+    expect(repositories.pagamento.update).toHaveBeenCalledWith(
+      { id: 'payment-id' },
+      expect.objectContaining({
+        valor: { amountMicros: 45_000_000_000, currencyCode: 'BRL' },
+      }),
+    );
+  });
+
+  describe('openForClosedDeal', () => {
+    it('should open one payment to the assignor, Previsto, and fill it from the deal', async () => {
+      const { service, repositories } = setup();
+      repositories.pagamento.findOne
+        .mockResolvedValueOnce(null)
+        .mockResolvedValue({ ...NEW_PAYMENT, id: 'new-payment-id' });
+
+      await expect(
+        service.openForClosedDeal(WORKSPACE_ID, DEAL.id),
+      ).resolves.toBe('new-payment-id');
+
+      expect(repositories.pagamento.findOne).toHaveBeenNthCalledWith(1, {
+        where: { negociacaoId: DEAL.id, tipo: 'PAGAMENTO_AO_CEDENTE' },
+      });
+      expect(repositories.pagamento.save).toHaveBeenCalledWith({
+        negociacaoId: DEAL.id,
+        tipo: 'PAGAMENTO_AO_CEDENTE',
+        status: 'PREVISTO',
+      });
+      expect(repositories.pagamento.update).toHaveBeenCalledWith(
+        { id: 'new-payment-id' },
+        expect.objectContaining({
+          precatorioId: 'precatorio-id',
+          dadosBancariosCedente: 'Banco 001, ag. 1234, cc 5678-9',
+        }),
+      );
+    });
+
+    it('should not open a second payment when the deal is closed again', async () => {
+      const { service, repositories } = setup();
+      repositories.pagamento.findOne.mockResolvedValue({
+        ...NEW_PAYMENT,
+        tipo: 'PAGAMENTO_AO_CEDENTE',
+      });
+
+      await expect(
+        service.openForClosedDeal(WORKSPACE_ID, DEAL.id),
+      ).resolves.toBeNull();
+
+      expect(repositories.pagamento.save).not.toHaveBeenCalled();
+    });
   });
 });

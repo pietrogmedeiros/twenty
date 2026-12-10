@@ -8,7 +8,6 @@ import { PrecaturJuridicoCreateOnePreQueryHook } from 'src/modules/precatur-juri
 import { PrecaturJuridicoUpdateManyPreQueryHook } from 'src/modules/precatur-juridico/query-hooks/precatur-juridico.update-many.pre-query-hook';
 import { PrecaturJuridicoUpdateOnePreQueryHook } from 'src/modules/precatur-juridico/query-hooks/precatur-juridico.update-one.pre-query-hook';
 import { PrecaturDocumentsModule } from 'src/modules/precatur-documents/precatur-documents.module';
-import { PrecaturJuridicoAcceptanceGateService } from 'src/modules/precatur-juridico/services/precatur-juridico-acceptance-gate.service';
 import { PrecaturJuridicoCommercialLossService } from 'src/modules/precatur-juridico/services/precatur-juridico-commercial-loss.service';
 import { PrecaturJuridicoBankDataGateService } from 'src/modules/precatur-juridico/services/precatur-juridico-bank-data-gate.service';
 import { PrecaturJuridicoPaymentService } from 'src/modules/precatur-juridico/services/precatur-juridico-payment.service';
@@ -16,6 +15,7 @@ import { PrecaturJuridicoPostPurchaseService } from 'src/modules/precatur-juridi
 import { PrecaturJuridicoGateService } from 'src/modules/precatur-juridico/services/precatur-juridico-gate.service';
 import { PrecaturJuridicoService } from 'src/modules/precatur-juridico/services/precatur-juridico.service';
 import { PrecaturMigrationModeModule } from 'src/modules/precatur-migration-mode/precatur-migration-mode.module';
+import { PrecaturStageRulesModule } from 'src/modules/precatur-stage-rules/precatur-stage-rules.module';
 
 // Precatur: etapa "Jurídico" da Negociação espelhada na Análise Jurídica,
 // com o negócio travado até a pré-análise ser finalizada (proposta) e até a
@@ -27,11 +27,11 @@ import { PrecaturMigrationModeModule } from 'src/modules/precatur-migration-mode
     WorkspaceManyOrAllFlatEntityMapsCacheModule,
     PrecaturChatModule,
     PrecaturDocumentsModule,
+    PrecaturStageRulesModule,
   ],
   providers: [
     PrecaturJuridicoService,
     PrecaturJuridicoGateService,
-    PrecaturJuridicoAcceptanceGateService,
     PrecaturJuridicoBankDataGateService,
     PrecaturJuridicoPostPurchaseService,
     PrecaturJuridicoPaymentService,

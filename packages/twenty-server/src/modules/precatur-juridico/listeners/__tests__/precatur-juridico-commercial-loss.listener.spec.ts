@@ -20,7 +20,7 @@ const setup = () => {
     }),
     syncDecisionToDeal: jest.fn().mockResolvedValue(undefined),
     syncLawyerToDeal: jest.fn().mockResolvedValue(undefined),
-    startDueOnProposalAccepted: jest.fn().mockResolvedValue(undefined),
+    startDueWhenReady: jest.fn().mockResolvedValue(undefined),
   };
   const commercialLossService = {
     parkAnalysisOnDealLost: jest.fn().mockResolvedValue(undefined),

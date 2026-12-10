@@ -12,6 +12,7 @@ import { type WorkspaceAuthContext } from 'src/engine/core-modules/auth/types/wo
 import { GlobalWorkspaceOrmManager } from 'src/engine/twenty-orm/global-workspace-datasource/global-workspace-orm.manager';
 import {
   PRECATUR_JURIDICO_DEAL_BANK_DATA_FIELD_NAME,
+  PRECATUR_JURIDICO_DEAL_CLOSED_STAGE_VALUE,
   PRECATUR_JURIDICO_DEAL_OBJECT_NAME,
 } from 'src/modules/precatur-juridico/constants/precatur-juridico.constants';
 import { type PrecaturJuridicoDeal } from 'src/modules/precatur-juridico/types/precatur-juridico.types';
@@ -20,10 +21,12 @@ const normalizeBankData = (value: unknown) =>
   typeof value === 'string' ? value.trim() : '';
 
 // Precatur: os dados bancários do cedente saem da negociação para o pagamento
-// (PrecaturJuridicoPaymentService). Depois do aceite a Due confere esses
-// dados, então eles ficam travados na negociação: correção é feita pelo
-// Financeiro direto no pagamento. Evita trocar a conta do cedente pouco antes
-// do pagamento.
+// ao cedente, que nasce quando o negócio entra em "Fechado"
+// (PrecaturJuridicoPaymentService). A partir do Fechado eles ficam travados na
+// negociação: a correção é feita pelo Financeiro direto no pagamento. Evita
+// trocar a conta do cedente pouco antes do pagamento. Até o Fechado o campo é
+// livre (até 10/12/2026 travava no aceite, o que impedia até o 1º
+// preenchimento).
 @Injectable()
 export class PrecaturJuridicoBankDataGateService {
   constructor(
@@ -77,16 +80,16 @@ export class PrecaturJuridicoBankDataGateService {
 
       const lockedDeal = deals.find(
         (deal) =>
-          deal.aceite === true &&
+          deal.status === PRECATUR_JURIDICO_DEAL_CLOSED_STAGE_VALUE &&
           normalizeBankData(deal.dadosBancarios) !== newBankData,
       );
 
       if (isDefined(lockedDeal)) {
         throw new CommonQueryRunnerException(
-          `Deal ${lockedDeal.id} bank data is locked after acceptance`,
+          `Deal ${lockedDeal.id} bank data is locked after closing`,
           CommonQueryRunnerExceptionCode.INVALID_QUERY_INPUT,
           {
-            userFriendlyMessage: msg`Os dados bancários ficam travados depois do aceite (a Due confere esses dados). Para corrigir, peça ao Financeiro para ajustar direto no pagamento.`,
+            userFriendlyMessage: msg`Os dados bancários ficam travados depois do Fechado (já foram para o pagamento ao cedente). Para corrigir, peça ao Financeiro para ajustar direto no pagamento.`,
           },
         );
       }

@@ -61,11 +61,12 @@ export class PrecaturJuridicoPaymentService {
           return false;
         }
 
-        const dealAmount = hasAmount(deal.valorAquisicaoReal)
-          ? deal.valorAquisicaoReal
-          : hasAmount(deal.valorOfertado)
-            ? deal.valorOfertado
-            : null;
+        // O que o cedente recebe é o "Valor Cedente" (10/12/2026); os outros
+        // valores só entram se ele estiver vazio
+        const dealAmount =
+          [deal.valorCedente, deal.valorAquisicaoReal, deal.valorOfertado].find(
+            hasAmount,
+          ) ?? null;
 
         const update: Partial<PrecaturJuridicoPayment> = {
           ...(!isDefined(payment.precatorioId) && isDefined(deal.precatorioId)
@@ -104,5 +105,49 @@ export class PrecaturJuridicoPaymentService {
       },
       buildSystemAuthContext(workspaceId),
     );
+  }
+
+  // Negócio entrou em "Fechado": abre o pagamento ao cedente (Previsto), um
+  // por negócio. Reabrir e fechar de novo não duplica; pagamento ao cedente já
+  // criado à mão para o negócio também conta. O resto (valor = Valor Cedente,
+  // dados bancários, precatório, nome) vem do fillFromDeal.
+  async openForClosedDeal(workspaceId: string, dealId: string) {
+    const paymentId =
+      await this.globalWorkspaceOrmManager.executeInWorkspaceContext(
+        async () => {
+          const paymentRepository =
+            await this.globalWorkspaceOrmManager.getRepository<PrecaturJuridicoPayment>(
+              workspaceId,
+              PRECATUR_JURIDICO_PAYMENT_OBJECT_NAME,
+              { shouldBypassPermissionChecks: true },
+            );
+
+          const existing = await paymentRepository.findOne({
+            where: {
+              negociacaoId: dealId,
+              tipo: PRECATUR_JURIDICO_PAYMENT_TO_ASSIGNOR_TYPE,
+            },
+          });
+
+          if (isDefined(existing)) {
+            return null;
+          }
+
+          const created = await paymentRepository.save({
+            negociacaoId: dealId,
+            tipo: PRECATUR_JURIDICO_PAYMENT_TO_ASSIGNOR_TYPE,
+            status: PRECATUR_JURIDICO_PAYMENT_DEFAULT_STATUS,
+          });
+
+          return created.id;
+        },
+        buildSystemAuthContext(workspaceId),
+      );
+
+    if (isDefined(paymentId)) {
+      await this.fillFromDeal(workspaceId, paymentId);
+    }
+
+    return paymentId;
   }
 }

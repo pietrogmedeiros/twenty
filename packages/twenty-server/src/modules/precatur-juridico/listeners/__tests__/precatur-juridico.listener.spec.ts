@@ -210,7 +210,10 @@ describe('PrecaturJuridicoListener — author of the automation', () => {
       syncDecisionToDeal: jest.fn().mockResolvedValue(undefined),
       syncLawyerToDeal: jest.fn().mockResolvedValue(undefined),
       mirrorDealToJuridico: jest.fn().mockResolvedValue(undefined),
-      startDueOnProposalAccepted: jest.fn().mockResolvedValue(undefined),
+      startDueWhenReady: jest.fn().mockResolvedValue(undefined),
+    };
+    const paymentService = {
+      openForClosedDeal: jest.fn().mockResolvedValue('payment-id'),
     };
     const listener = new PrecaturJuridicoListener(
       {
@@ -218,14 +221,14 @@ describe('PrecaturJuridicoListener — author of the automation', () => {
       } as unknown as PrecaturMigrationModeService,
       juridicoService as unknown as PrecaturJuridicoService,
       {} as PrecaturJuridicoPostPurchaseService,
-      {} as PrecaturJuridicoPaymentService,
+      paymentService as unknown as PrecaturJuridicoPaymentService,
       {
         parkAnalysisOnDealLost: jest.fn().mockResolvedValue(undefined),
         restoreAnalysisOnDealRecovered: jest.fn().mockResolvedValue(undefined),
       } as unknown as PrecaturJuridicoCommercialLossService,
     );
 
-    return { listener, juridicoService };
+    return { listener, juridicoService, paymentService };
   };
 
   it('should pass who rejected the analysis and the reason to the deal', async () => {
@@ -303,5 +306,155 @@ describe('PrecaturJuridicoListener — author of the automation', () => {
       'deal-id',
       'closer-id',
     );
+  });
+  const dealUpdated = (
+    before: Record<string, unknown>,
+    after: Record<string, unknown>,
+    diff: Record<string, unknown>,
+  ) =>
+    ({
+      workspaceId: WORKSPACE_ID,
+      events: [
+        { workspaceMemberId: 'closer-id', properties: { before, after, diff } },
+      ],
+    }) as unknown as Parameters<
+      PrecaturJuridicoListener['handleDealUpdatedEvent']
+    >[0];
+
+  it('should check the Due (and say what is missing) when the acceptance is marked', async () => {
+    const { listener, juridicoService } = setupJuridico();
+
+    await listener.handleDealUpdatedEvent(
+      dealUpdated(
+        { id: 'deal-id', status: 'EM_NEGOCIACAO', aceite: false },
+        { id: 'deal-id', status: 'EM_NEGOCIACAO', aceite: true },
+        { aceite: { before: false, after: true } },
+      ),
+    );
+
+    expect(juridicoService.startDueWhenReady).toHaveBeenCalledWith(
+      WORKSPACE_ID,
+      { dealIds: ['deal-id'] },
+      { actorMemberId: 'closer-id', notifyMissing: true },
+    );
+  });
+
+  it('should open the payment to the assignor when the deal is closed', async () => {
+    const { listener, paymentService } = setupJuridico();
+
+    await listener.handleDealUpdatedEvent(
+      dealUpdated(
+        { id: 'deal-id', status: 'EM_NEGOCIACAO' },
+        { id: 'deal-id', status: 'FECHADO' },
+        { status: { before: 'EM_NEGOCIACAO', after: 'FECHADO' } },
+      ),
+    );
+
+    expect(paymentService.openForClosedDeal).toHaveBeenCalledWith(
+      WORKSPACE_ID,
+      'deal-id',
+    );
+  });
+
+  it('should check the Due when the pre-analysis is finished', async () => {
+    const { listener, juridicoService } = setupJuridico();
+    const before = {
+      id: 'analysis-id',
+      negociacaoId: 'deal-id',
+      status: 'PRE_ANALISE_AUTOMATICA',
+    };
+
+    await listener.handleAnalysisUpdatedEvent({
+      workspaceId: WORKSPACE_ID,
+      events: [
+        {
+          workspaceMemberId: 'lawyer-id',
+          properties: {
+            before,
+            after: { ...before, status: 'PRE_ANALISE_FINALIZADA' },
+            diff: { status: {} },
+          },
+        },
+      ],
+    } as unknown as Parameters<
+      PrecaturJuridicoListener['handleAnalysisUpdatedEvent']
+    >[0]);
+
+    expect(juridicoService.startDueWhenReady).toHaveBeenCalledWith(
+      WORKSPACE_ID,
+      { analysisIds: ['analysis-id'] },
+      { actorMemberId: 'lawyer-id' },
+    );
+  });
+
+  it('should check the Due for every typed document attached, wherever it is attached', async () => {
+    const { listener, juridicoService } = setupJuridico();
+
+    await listener.handleAttachmentCreatedEvent({
+      workspaceId: WORKSPACE_ID,
+      events: [
+        {
+          workspaceMemberId: 'closer-id',
+          properties: {
+            after: {
+              id: 'a1',
+              tipoDocumento: 'COMPROVANTE_RESIDENCIA',
+              targetPrecatorioId: 'precatorio-id',
+            },
+          },
+        },
+        {
+          workspaceMemberId: 'closer-id',
+          properties: {
+            after: {
+              id: 'a2',
+              tipoDocumento: 'DOCUMENTO_PESSOAL',
+              targetNegociacaoId: 'deal-id',
+            },
+          },
+        },
+        // Sem tipo: não conta para regra nenhuma
+        { properties: { after: { id: 'a3', targetPrecatorioId: 'p2' } } },
+      ],
+    } as unknown as Parameters<
+      PrecaturJuridicoListener['handleAttachmentCreatedEvent']
+    >[0]);
+
+    expect(juridicoService.startDueWhenReady).toHaveBeenCalledTimes(1);
+    expect(juridicoService.startDueWhenReady).toHaveBeenCalledWith(
+      WORKSPACE_ID,
+      {
+        precatorioIds: ['precatorio-id'],
+        dealIds: ['deal-id'],
+        analysisIds: [],
+      },
+      { actorMemberId: 'closer-id' },
+    );
+  });
+
+  it('should ignore an attachment edit that does not change type or place', async () => {
+    const { listener, juridicoService } = setupJuridico();
+    const attachment = {
+      id: 'a1',
+      name: 'rg.pdf',
+      tipoDocumento: 'DOCUMENTO_PESSOAL',
+      targetPrecatorioId: 'precatorio-id',
+    };
+
+    await listener.handleAttachmentUpdatedEvent({
+      workspaceId: WORKSPACE_ID,
+      events: [
+        {
+          properties: {
+            before: attachment,
+            after: { ...attachment, name: 'rg-frente.pdf' },
+          },
+        },
+      ],
+    } as unknown as Parameters<
+      PrecaturJuridicoListener['handleAttachmentUpdatedEvent']
+    >[0]);
+
+    expect(juridicoService.startDueWhenReady).not.toHaveBeenCalled();
   });
 });

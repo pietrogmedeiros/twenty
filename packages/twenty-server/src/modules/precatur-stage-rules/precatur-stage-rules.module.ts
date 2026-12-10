@@ -23,5 +23,7 @@ import { PrecaturMigrationModeModule } from 'src/modules/precatur-migration-mode
     PrecaturStageRuleCreateOnePreQueryHook,
     PrecaturStageRuleCreateManyPreQueryHook,
   ],
+  // Usado pela Due automática do jurídico para conferir a regra antes de mover
+  exports: [PrecaturStageRuleValidatorService],
 })
 export class PrecaturStageRulesModule {}

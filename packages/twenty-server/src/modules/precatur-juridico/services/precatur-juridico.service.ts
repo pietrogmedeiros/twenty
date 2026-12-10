@@ -1,9 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 
 import { isDefined } from 'twenty-shared/utils';
-import { IsNull } from 'typeorm';
+import { In, IsNull } from 'typeorm';
 
+import { CommonQueryRunnerException } from 'src/engine/api/common/common-query-runners/errors/common-query-runner.exception';
 import { GlobalWorkspaceOrmManager } from 'src/engine/twenty-orm/global-workspace-datasource/global-workspace-orm.manager';
+import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
 import {
   buildPrecaturActor,
   buildPrecaturActorAuthContext,
@@ -20,6 +22,7 @@ import {
 import {
   PRECATUR_JURIDICO_ANALYSIS_FINAL_STATUSES,
   PRECATUR_JURIDICO_ANALYSIS_OBJECT_NAME,
+  PRECATUR_JURIDICO_ANALYSIS_STAGE_FIELD_NAME,
   PRECATUR_JURIDICO_ANALYSIS_STATUS,
   PRECATUR_JURIDICO_DEAL_LOSS_REASON_REJECTED,
   PRECATUR_JURIDICO_DEAL_OBJECT_NAME,
@@ -35,6 +38,7 @@ import {
   getPrecaturJuridicoRejectionReasonLabel,
 } from 'src/modules/precatur-juridico/utils/build-precatur-juridico-loss-detail.util';
 import { getPrecaturJuridicoDecision } from 'src/modules/precatur-juridico/utils/get-precatur-juridico-decision.util';
+import { PrecaturStageRuleValidatorService } from 'src/modules/precatur-stage-rules/services/precatur-stage-rule-validator.service';
 
 // Decisão final do jurídico: o closer fica sabendo no bate-papo do negócio
 const FINAL_DECISION_NOTICES: Partial<Record<string, string>> = {
@@ -53,6 +57,7 @@ export class PrecaturJuridicoService {
   constructor(
     private readonly globalWorkspaceOrmManager: GlobalWorkspaceOrmManager,
     private readonly precaturChatSystemMessageService: PrecaturChatSystemMessageService,
+    private readonly precaturStageRuleValidatorService: PrecaturStageRuleValidatorService,
   ) {}
 
   // Negócio entrou em "Jurídico": abre (ou reaproveita) a Análise Jurídica
@@ -322,28 +327,160 @@ export class PrecaturJuridicoService {
     });
   }
 
-  // Comercial marcou o aceite da proposta: a análise que estava com a
-  // pré-análise finalizada vai para a Due e o aviso sai UMA vez, no bate-papo
-  // do negócio (a conversa única do caso), mencionando o advogado responsável
-  // e o closer. Em qualquer outra etapa não mexe em nada. O avanço é
-  // automático, então não passa pela regra de documentos da Due (os documentos
-  // continuam exigidos para aprovar).
-  async startDueOnProposalAccepted(
+  // Due automática (10/12/2026): a análise vai sozinha da "Pré-análise
+  // finalizada" para a "Due" quando TUDO estiver pronto, seja qual for o último
+  // a acontecer: aceite marcado no negócio, pré-análise finalizada e o que a
+  // regra de etapa da Due exige (documentos pessoais, processo do precatório,
+  // "negociacao:aceite"...). Chamada no aceite, na pré-análise finalizada e a
+  // cada documento anexado. A conferência é a mesma da regra de etapa (o
+  // validador), então a Due nunca começa com algo faltando. Só vale a análise
+  // mais recente de cada negócio.
+  // notifyMissing: no aceite, avisa no bate-papo o que ainda falta (uma vez).
+  async startDueWhenReady(
     workspaceId: string,
-    dealId: string,
+    {
+      dealIds = [],
+      analysisIds = [],
+      precatorioIds = [],
+    }: { dealIds?: string[]; analysisIds?: string[]; precatorioIds?: string[] },
+    {
+      actorMemberId,
+      notifyMissing = false,
+    }: { actorMemberId?: string | null; notifyMissing?: boolean } = {},
+  ) {
+    const candidates = await this.findDueCandidates(workspaceId, {
+      dealIds,
+      analysisIds,
+      precatorioIds,
+    });
+
+    for (const analysis of candidates) {
+      const missing = await this.getDueMissingItems(workspaceId, analysis.id);
+
+      if (missing === null) {
+        await this.moveAnalysisToDue(workspaceId, analysis, actorMemberId);
+      } else if (notifyMissing && isDefined(analysis.negociacaoId)) {
+        await this.inWorkspace(workspaceId, actorMemberId, async () => {
+          await this.notifyCloser(
+            workspaceId,
+            analysis.negociacaoId as string,
+            `o aceite foi registrado. A análise vai para a Due sozinha assim que estiver completa${missing.length > 0 ? `; falta: ${missing}` : ''}.`,
+          );
+        });
+      }
+    }
+  }
+
+  // Análises na "Pré-análise finalizada", mais recentes do seu negócio, com o
+  // aceite marcado no negócio
+  private async findDueCandidates(
+    workspaceId: string,
+    {
+      dealIds,
+      analysisIds,
+      precatorioIds,
+    }: { dealIds: string[]; analysisIds: string[]; precatorioIds: string[] },
+  ): Promise<PrecaturJuridicoAnalysis[]> {
+    return this.inWorkspace(workspaceId, null, async () => {
+      const analysisRepository = await this.getAnalysisRepository(workspaceId);
+      const dealRepository = await this.getDealRepository(workspaceId);
+      const pending = PRECATUR_JURIDICO_ANALYSIS_STATUS.PRE_ANALYSIS_DONE;
+
+      const found = [
+        ...(dealIds.length > 0
+          ? await analysisRepository.find({
+              where: { negociacaoId: In(dealIds), status: pending },
+            })
+          : []),
+        ...(analysisIds.length > 0
+          ? await analysisRepository.find({
+              where: { id: In(analysisIds), status: pending },
+            })
+          : []),
+        ...(precatorioIds.length > 0
+          ? await analysisRepository.find({
+              where: { precatorioId: In(precatorioIds), status: pending },
+            })
+          : []),
+      ];
+      const unique = [
+        ...new Map(found.map((analysis) => [analysis.id, analysis])).values(),
+      ];
+      const candidates: PrecaturJuridicoAnalysis[] = [];
+
+      for (const analysis of unique) {
+        if (!isDefined(analysis.negociacaoId)) {
+          continue;
+        }
+
+        const latest = await this.findLatestAnalysis(analysisRepository, {
+          negociacaoId: analysis.negociacaoId,
+        });
+        const deal = await dealRepository.findOne({
+          where: { id: analysis.negociacaoId },
+        });
+
+        if (latest?.id === analysis.id && deal?.aceite === true) {
+          candidates.push(analysis);
+        }
+      }
+
+      return candidates;
+    });
+  }
+
+  // null = pode ir para a Due; senão, o que falta (texto da regra de etapa)
+  private async getDueMissingItems(
+    workspaceId: string,
+    analysisId: string,
+  ): Promise<string | null> {
+    try {
+      await this.precaturStageRuleValidatorService.validateStageChange({
+        authContext: buildSystemAuthContext(workspaceId),
+        objectName: PRECATUR_JURIDICO_ANALYSIS_OBJECT_NAME,
+        recordIds: [analysisId],
+        data: {
+          [PRECATUR_JURIDICO_ANALYSIS_STAGE_FIELD_NAME]:
+            PRECATUR_JURIDICO_ANALYSIS_STATUS.DUE,
+        },
+      });
+
+      return null;
+    } catch (error) {
+      if (error instanceof CommonQueryRunnerException) {
+        const separator = error.message.indexOf(': ');
+
+        return separator >= 0 ? error.message.slice(separator + 2) : '';
+      }
+
+      throw error;
+    }
+  }
+
+  // A análise vai para a Due e o aviso sai UMA vez, no bate-papo do negócio,
+  // mencionando o advogado responsável e o closer
+  private async moveAnalysisToDue(
+    workspaceId: string,
+    analysis: PrecaturJuridicoAnalysis,
     actorMemberId?: string | null,
   ) {
+    const dealId = analysis.negociacaoId;
+
+    if (!isDefined(dealId)) {
+      return;
+    }
+
     await this.inWorkspace(workspaceId, actorMemberId, async (actor) => {
       const dealRepository = await this.getDealRepository(workspaceId);
       const analysisRepository = await this.getAnalysisRepository(workspaceId);
 
-      const analysis = await this.findLatestAnalysis(analysisRepository, {
-        negociacaoId: dealId,
+      // Relida: outra automação pode ter mexido nela nesse meio-tempo
+      const current = await analysisRepository.findOne({
+        where: { id: analysis.id },
       });
 
       if (
-        !isDefined(analysis) ||
-        analysis.status !== PRECATUR_JURIDICO_ANALYSIS_STATUS.PRE_ANALYSIS_DONE
+        current?.status !== PRECATUR_JURIDICO_ANALYSIS_STATUS.PRE_ANALYSIS_DONE
       ) {
         return;
       }
@@ -363,8 +500,8 @@ export class PrecaturJuridicoService {
       );
 
       const deal = await dealRepository.findOne({ where: { id: dealId } });
-      const lawyers = isDefined(analysis.advogadoResponsavelId)
-        ? await this.findMembers(workspaceId, analysis.advogadoResponsavelId)
+      const lawyers = isDefined(current.advogadoResponsavelId)
+        ? await this.findMembers(workspaceId, current.advogadoResponsavelId)
         : [];
       const closers = isDefined(deal?.responsavelComercialId)
         ? await this.findMembers(workspaceId, deal.responsavelComercialId)
@@ -378,9 +515,9 @@ export class PrecaturJuridicoService {
         workspaceId,
         targetObjectNameSingular: PRECATUR_JURIDICO_DEAL_OBJECT_NAME,
         targetRecordId: dealId,
-        targetRecordLabel: deal?.name ?? analysis.name ?? 'Negociação',
+        targetRecordLabel: deal?.name ?? current.name ?? 'Negociação',
         mentionedMembers,
-        text: `a proposta foi aceita pelo cedente. A análise foi movida para a Due e está liberada para o jurídico.${lawyers.length === 0 ? ' Ainda não há advogado responsável definido na análise.' : ''}`,
+        text: `a proposta foi aceita e os documentos da Due estão completos. A análise foi movida para a Due e está liberada para o jurídico.${lawyers.length === 0 ? ' Ainda não há advogado responsável definido na análise.' : ''}`,
       });
     });
   }

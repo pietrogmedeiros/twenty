@@ -11,6 +11,9 @@ export const PRECATUR_JURIDICO_DEAL_STAGE_FIELD_NAME = 'status';
 export const PRECATUR_JURIDICO_DEAL_STAGE_VALUE = 'JURIDICO_NO_PIPELINE';
 export const PRECATUR_JURIDICO_DEAL_REJECTED_STAGE_VALUE = 'PERDIDO';
 export const PRECATUR_JURIDICO_DEAL_CLOSED_STAGE_VALUE = 'FECHADO';
+// "Stand by" fica fora da fila, como o Perdido: está depois do Fechado na
+// lista de etapas, mas ir para ele não é "passar do Fechado" (10/12/2026)
+export const PRECATUR_JURIDICO_DEAL_STAND_BY_STAGE_VALUE = 'STAND_BY';
 
 export const PRECATUR_JURIDICO_ANALYSIS_OBJECT_NAME = 'analiseJuridica';
 
@@ -43,23 +46,15 @@ export const PRECATUR_JURIDICO_ANALYSIS_FINAL_STATUSES: readonly string[] = [
   PRECATUR_JURIDICO_ANALYSIS_STATUS.REJECTED,
 ];
 
-// O comercial marca "Aceite" na negociação quando o cedente aceita a proposta
+// O comercial marca "Aceite" na negociação quando o cedente aceita a proposta.
+// Marcar é livre (10/12/2026); a Due começa sozinha quando a pré-análise está
+// finalizada, o aceite marcado e os documentos da regra da Due anexados
+// (PrecaturJuridicoDueTriggerService), seja qual for o último a acontecer.
 export const PRECATUR_JURIDICO_DEAL_ACCEPTANCE_FIELD_NAME = 'aceite';
-// Travados depois do aceite (vão para o pagamento ao cedente)
+// Travados a partir do Fechado (vão para o pagamento ao cedente, que nasce no
+// Fechado); depois disso só o Financeiro corrige, no pagamento
 export const PRECATUR_JURIDICO_DEAL_BANK_DATA_FIELD_NAME = 'dadosBancarios';
 export const PRECATUR_JURIDICO_ANALYSIS_STAGE_FIELD_NAME = 'status';
-// Status da análise em que o aceite ainda não pode ser marcado: sem a
-// pré-análise finalizada a Due não começaria (e o aceite não seria
-// reaproveitado depois). Análise reprovada também bloqueia (sem proposta).
-export const PRECATUR_JURIDICO_ACCEPTANCE_PRE_ANALYSIS_STATUSES: readonly string[] =
-  [
-    PRECATUR_JURIDICO_ANALYSIS_STATUS.PENDING,
-    PRECATUR_JURIDICO_ANALYSIS_STATUS.CREDIT_RIGHT,
-  ];
-// Documentos exigidos para marcar o aceite quando a regra da Due estiver vazia
-export const PRECATUR_JURIDICO_ACCEPTANCE_FALLBACK_DOCUMENT_ITEMS = [
-  'documento:DOCUMENTO_PESSOAL',
-] as const;
 
 // Campos criados por precatur-build/criar-espelho-juridico.mjs
 export const PRECATUR_JURIDICO_DEAL_DECISION_FIELD_NAME = 'decisaoJuridica';
@@ -69,8 +64,9 @@ export const PRECATUR_JURIDICO_ANALYSIS_DEAL_FIELD_NAME = 'negociacao';
 // precatur-build/jornada-lead-local/twenty_local_perdido_comercial.py
 export const PRECATUR_JURIDICO_ANALYSIS_STAGE_BEFORE_LOSS_FIELD_NAME =
   'etapaAntesPerdaComercial';
-// Negócio que saiu de "Perdido" ganha esta tag (aparece no card do Kanban)
-export const PRECATUR_JURIDICO_DEAL_TAGS_FIELD_NAME = 'tags';
+// Negócio que saiu de "Perdido" ganha esta marca na tag "Recuperado" (campo
+// próprio desde 10/12/2026; antes ia na Esfera). Aparece no card do Kanban.
+export const PRECATUR_JURIDICO_DEAL_RECOVERED_FIELD_NAME = 'recuperado';
 export const PRECATUR_JURIDICO_DEAL_RECOVERED_TAG = 'RECUPERADO';
 // Rótulos das etapas da análise, para os avisos no bate-papo do negócio
 export const PRECATUR_JURIDICO_ANALYSIS_STATUS_LABELS: Readonly<
