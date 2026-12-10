@@ -24,6 +24,11 @@ export type PrecaturJuridicoGateBlock =
 //  2. Chegar em "Fechado" exige a análise aprovada (Due e Análise definitiva
 //     acontecem depois do aceite da proposta). Negócio que já passou do Jurídico
 //     sem nenhuma análise ligada (importados) não é afetado.
+// Quem sai de "Perdido" ou "Stand by" (fora da fila) é tratado como se
+// estivesse antes do Jurídico (10/12/2026): voltar ao funil depois do Jurídico
+// exige pré-análise finalizada (ou decisão final) e o Fechado exige a análise
+// aprovada. Sem isso, Novo Lead → Stand by/Perdido → Em negociação → Fechado
+// pularia o jurídico.
 export const getPrecaturJuridicoGateBlock = ({
   stageOptions,
   currentStage,
@@ -53,22 +58,21 @@ export const getPrecaturJuridicoGateBlock = ({
   }
 
   const closedPosition = positionOf(PRECATUR_JURIDICO_DEAL_CLOSED_STAGE_VALUE);
-  const currentPosition = positionOf(currentStage) ?? -Infinity;
+  const isOutOfQueue =
+    currentStage === PRECATUR_JURIDICO_DEAL_REJECTED_STAGE_VALUE ||
+    currentStage === PRECATUR_JURIDICO_DEAL_STAND_BY_STAGE_VALUE;
+  const currentPosition = isOutOfQueue
+    ? -Infinity
+    : (positionOf(currentStage) ?? -Infinity);
 
   const isLeavingJuridico =
     targetPosition > juridicoPosition && currentPosition <= juridicoPosition;
-  // Vale também a partir de "Perdido", que fica depois de "Fechado" no funil
   const isReachingClosed =
     isDefined(closedPosition) &&
     targetPosition >= closedPosition &&
     currentStage !== PRECATUR_JURIDICO_DEAL_CLOSED_STAGE_VALUE;
-  // Stand by é livre para entrar (desfecho), então sair dele para o Fechado
-  // exige a aprovação mesmo sem análise: senão Novo Lead → Stand by → Fechado
-  // pularia o jurídico
   const isPastJuridicoWithAnalysis =
-    currentPosition > juridicoPosition &&
-    (decision !== null ||
-      currentStage === PRECATUR_JURIDICO_DEAL_STAND_BY_STAGE_VALUE);
+    currentPosition > juridicoPosition && decision !== null;
 
   const isApproved =
     decision === PRECATUR_JURIDICO_DECISION.APPROVED ||

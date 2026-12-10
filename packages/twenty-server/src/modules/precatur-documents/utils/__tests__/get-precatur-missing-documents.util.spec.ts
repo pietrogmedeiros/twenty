@@ -98,4 +98,33 @@ describe('getPrecaturMissingDocuments', () => {
       run({ __temNumeroPrecatorio: true }, ['PROCESSO_PRECATORIO']),
     ).toEqual([]);
   });
+
+  it('should require a "_SE_AO_CEDENTE" document only on the payment to the assignor', () => {
+    const ruleItems = [
+      'documento:COMPROVANTE_PAGAMENTO_SE_AO_CEDENTE',
+      'documento:TRASLADO_SE_AO_CEDENTE',
+    ];
+    const labels = new Map([
+      ['COMPROVANTE_PAGAMENTO', 'Comprovante de pagamento'],
+      ['TRASLADO', 'Traslado'],
+    ]);
+
+    expect(
+      getPrecaturMissingDocuments({
+        ruleItems,
+        record: { tipo: 'RECEBIMENTO_DO_ENTE' },
+        presentDocumentTypes: new Set(),
+        documentTypeLabelByValue: labels,
+      }),
+    ).toEqual([]);
+
+    expect(
+      getPrecaturMissingDocuments({
+        ruleItems,
+        record: { tipo: 'PAGAMENTO_AO_CEDENTE' },
+        presentDocumentTypes: new Set(['TRASLADO']),
+        documentTypeLabelByValue: labels,
+      }),
+    ).toEqual(['Comprovante de pagamento']);
+  });
 });

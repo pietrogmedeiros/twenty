@@ -354,6 +354,14 @@ export class PrecaturJuridicoService {
       precatorioIds,
     });
 
+    if (notifyMissing && candidates.length === 0) {
+      await this.notifyAcceptanceWaitingPreAnalysis(
+        workspaceId,
+        dealIds,
+        actorMemberId,
+      );
+    }
+
     for (const analysis of candidates) {
       const missing = await this.getDueMissingItems(workspaceId, analysis.id);
 
@@ -402,6 +410,18 @@ export class PrecaturJuridicoService {
               where: { precatorioId: In(precatorioIds), status: pending },
             })
           : []),
+        // Documento na pasta do precatório do NEGÓCIO: a análise pode não ter
+        // o precatório (ele foi ligado ao negócio depois)
+        ...(precatorioIds.length > 0
+          ? await this.findPendingAnalysesOfDeals(
+              analysisRepository,
+              (
+                await dealRepository.find({
+                  where: { precatorioId: In(precatorioIds) },
+                })
+              ).map((deal) => deal.id),
+            )
+          : []),
       ];
       const unique = [
         ...new Map(found.map((analysis) => [analysis.id, analysis])).values(),
@@ -426,6 +446,52 @@ export class PrecaturJuridicoService {
       }
 
       return candidates;
+    });
+  }
+
+  private async findPendingAnalysesOfDeals(
+    analysisRepository: Awaited<
+      ReturnType<PrecaturJuridicoService['getAnalysisRepository']>
+    >,
+    dealIds: string[],
+  ) {
+    return dealIds.length > 0
+      ? analysisRepository.find({
+          where: {
+            negociacaoId: In(dealIds),
+            status: PRECATUR_JURIDICO_ANALYSIS_STATUS.PRE_ANALYSIS_DONE,
+          },
+        })
+      : [];
+  }
+
+  // Aceite marcado com a análise ainda antes da pré-análise finalizada: o
+  // closer fica sabendo que a Due começa sozinha depois (antes o aceite era
+  // recusado com essa explicação)
+  private async notifyAcceptanceWaitingPreAnalysis(
+    workspaceId: string,
+    dealIds: string[],
+    actorMemberId?: string | null,
+  ) {
+    await this.inWorkspace(workspaceId, actorMemberId, async () => {
+      const analysisRepository = await this.getAnalysisRepository(workspaceId);
+
+      for (const dealId of dealIds) {
+        const analysis = await this.findLatestAnalysis(analysisRepository, {
+          negociacaoId: dealId,
+        });
+
+        if (
+          analysis?.status === PRECATUR_JURIDICO_ANALYSIS_STATUS.PENDING ||
+          analysis?.status === PRECATUR_JURIDICO_ANALYSIS_STATUS.CREDIT_RIGHT
+        ) {
+          await this.notifyCloser(
+            workspaceId,
+            dealId,
+            'o aceite foi registrado. A Due começa sozinha quando o jurídico finalizar a pré-análise e os documentos da Due estiverem anexados.',
+          );
+        }
+      }
     });
   }
 
@@ -485,10 +551,20 @@ export class PrecaturJuridicoService {
         return;
       }
 
-      await analysisRepository.update(
-        { id: analysis.id },
+      // Só move quem ainda está na Pré-análise finalizada: dois gatilhos ao
+      // mesmo tempo (os dois últimos documentos, ou aceite + documento) não
+      // movem nem avisam duas vezes
+      const moved = await analysisRepository.update(
+        {
+          id: analysis.id,
+          status: PRECATUR_JURIDICO_ANALYSIS_STATUS.PRE_ANALYSIS_DONE,
+        },
         { status: PRECATUR_JURIDICO_ANALYSIS_STATUS.DUE, updatedBy: actor },
       );
+
+      if (moved?.affected === 0) {
+        return;
+      }
       await dealRepository.update(
         { id: dealId },
         {

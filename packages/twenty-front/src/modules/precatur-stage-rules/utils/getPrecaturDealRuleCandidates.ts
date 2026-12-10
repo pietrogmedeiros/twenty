@@ -2,6 +2,7 @@ import { type EnrichedObjectMetadataItem } from '@/object-metadata/types/Enriche
 import { type PrecaturStageRuleCandidate } from '@/precatur-stage-rules/types/PrecaturStageRuleCandidate';
 import { getPrecaturStageRuleCandidateFields } from '@/precatur-stage-rules/utils/getPrecaturStageRuleCandidateFields';
 import { isDefined } from 'twenty-shared/utils';
+import { FieldMetadataType, RelationType } from '~/generated-metadata/graphql';
 
 // Item de regra que exige um campo da Negociação ligada ao registro (o
 // servidor confere em precatur-stage-rule-validator: "negociacao:<campo>")
@@ -18,7 +19,14 @@ export const getPrecaturDealRuleCandidates = (
   if (
     !isDefined(selectedObject) ||
     selectedObject.nameSingular === DEAL_OBJECT_NAME ||
-    !selectedObject.fields.some((field) => field.name === DEAL_OBJECT_NAME)
+    // O servidor acha o negócio pelo vínculo "negociacao" (muitos para um)
+    !selectedObject.fields.some(
+      (field) =>
+        field.name === DEAL_OBJECT_NAME &&
+        field.isActive === true &&
+        field.type === FieldMetadataType.RELATION &&
+        field.relation?.type === RelationType.MANY_TO_ONE,
+    )
   ) {
     return [];
   }

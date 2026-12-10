@@ -156,6 +156,29 @@ describe('PrecaturDocumentFolderService.getDocumentTypesForRecords', () => {
 
     expect(types.get('deal-id')).toEqual(new Set(['CALCULO']));
   });
+
+  it('should count the linked deal documents for a payment without precatório (upload from the Arquivos tab goes to the deal)', async () => {
+    const types = await setup({
+      attachments: [
+        {
+          targetNegociacaoId: 'deal-id',
+          tipoDocumento: 'COMPROVANTE_PAGAMENTO',
+        },
+        { targetPagamentoId: 'payment-id', tipoDocumento: 'TRASLADO' },
+      ],
+    }).getDocumentTypesForRecords({
+      workspaceId: 'workspace-id',
+      objectName: 'pagamento',
+      records: [
+        { id: 'payment-id', precatorioId: null, negociacaoId: 'deal-id' },
+      ],
+      folderContext: FOLDER_CONTEXT,
+    });
+
+    expect(types.get('payment-id')).toEqual(
+      new Set(['COMPROVANTE_PAGAMENTO', 'TRASLADO']),
+    );
+  });
 });
 
 describe('PrecaturDocumentFolderService.withDealCivilStatus', () => {

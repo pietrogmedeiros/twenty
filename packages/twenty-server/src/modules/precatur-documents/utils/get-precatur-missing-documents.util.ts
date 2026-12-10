@@ -1,4 +1,6 @@
 import {
+  PRECATUR_ASSIGNOR_PAYMENT_ONLY_RULE_SUFFIX,
+  PRECATUR_ASSIGNOR_PAYMENT_TYPE,
   PRECATUR_CERTIFICATE_FIELD_PREFIX,
   PRECATUR_CIVIL_CERTIFICATE_DOCUMENT_TYPE,
   PRECATUR_CIVIL_CERTIFICATE_IF_MARRIED_RULE_KEY,
@@ -8,6 +10,7 @@ import {
   PRECATUR_FISCAL_MIRROR_IF_POSITIVE_RULE_KEY,
   PRECATUR_HAS_PRECATORIO_NUMBER_KEY,
   PRECATUR_MARRIED_CIVIL_STATUSES,
+  PRECATUR_PAYMENT_TYPE_FIELD_NAME,
   PRECATUR_POSITIVE_CERTIFICATE_VALUE,
   PRECATUR_PRECATORIO_PROCESS_DOCUMENT_TYPE,
   PRECATUR_PRECATORIO_PROCESS_IF_NUMBER_RULE_KEY,
@@ -86,6 +89,22 @@ export const getPrecaturMissingDocuments = ({
             PRECATUR_PRECATORIO_PROCESS_DOCUMENT_TYPE,
           ) ?? 'Processo do precatório',
         );
+      }
+      continue;
+    }
+
+    if (key.endsWith(PRECATUR_ASSIGNOR_PAYMENT_ONLY_RULE_SUFFIX)) {
+      const documentType = key.slice(
+        0,
+        -PRECATUR_ASSIGNOR_PAYMENT_ONLY_RULE_SUFFIX.length,
+      );
+
+      if (
+        record[PRECATUR_PAYMENT_TYPE_FIELD_NAME] ===
+          PRECATUR_ASSIGNOR_PAYMENT_TYPE &&
+        !presentDocumentTypes.has(documentType)
+      ) {
+        missing.add(documentTypeLabelByValue.get(documentType) ?? documentType);
       }
       continue;
     }

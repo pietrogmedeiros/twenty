@@ -276,12 +276,97 @@ export class PrecaturDocumentFolderService {
       });
     }
 
-    return this.getDocumentTypesByRecordId({
+    const typesByRecordId = await this.getDocumentTypesByRecordId({
       workspaceId,
       objectName,
       records,
       folderContext,
     });
+
+    // Cards ligados a uma negociação (Pagamento, Pós-compra...) também contam o
+    // que está na negociação e na pasta do precatório dela: a aba Arquivos
+    // grava no negócio quando o card ainda não tem precatório (10/12/2026)
+    if (
+      objectName !== PRECATUR_DEAL_OBJECT_NAME &&
+      objectName !== PRECATUR_DOCUMENT_FOLDER_OBJECT_NAME
+    ) {
+      await this.addLinkedDealDocumentTypes({
+        workspaceId,
+        records: records as (Record<string, unknown> & {
+          id: string;
+          negociacaoId?: string | null;
+        })[],
+        typesByRecordId,
+      });
+    }
+
+    return typesByRecordId;
+  }
+
+  // Junta aos tipos de cada registro os da negociação ligada a ele (pasta do
+  // precatório da negociação + anexos da própria negociação)
+  private async addLinkedDealDocumentTypes({
+    workspaceId,
+    records,
+    typesByRecordId,
+  }: {
+    workspaceId: string;
+    records: (Record<string, unknown> & {
+      id: string;
+      negociacaoId?: string | null;
+    })[];
+    typesByRecordId: Map<string, Set<string>>;
+  }) {
+    const dealIds = [
+      ...new Set(
+        records
+          .map((record) => record.negociacaoId)
+          .filter((dealId): dealId is string => typeof dealId === 'string'),
+      ),
+    ];
+
+    if (dealIds.length === 0) {
+      return;
+    }
+
+    const dealFolderContext = await this.getFolderContext(
+      workspaceId,
+      PRECATUR_DEAL_OBJECT_NAME,
+    );
+
+    if (!isDefined(dealFolderContext)) {
+      return;
+    }
+
+    const dealRepository = await this.globalWorkspaceOrmManager.getRepository<
+      Record<string, unknown> & { id: string }
+    >(workspaceId, PRECATUR_DEAL_OBJECT_NAME, {
+      shouldBypassPermissionChecks: true,
+    });
+    const deals = await dealRepository.find({ where: { id: In(dealIds) } });
+    const typesByDealId = await this.getDocumentTypesByRecordId({
+      workspaceId,
+      objectName: PRECATUR_DEAL_OBJECT_NAME,
+      records: deals,
+      folderContext: dealFolderContext,
+    });
+
+    for (const record of records) {
+      const dealTypes = isDefined(record.negociacaoId)
+        ? typesByDealId.get(record.negociacaoId)
+        : undefined;
+
+      if (!isDefined(dealTypes)) {
+        continue;
+      }
+
+      const types = typesByRecordId.get(record.id) ?? new Set<string>();
+
+      for (const documentType of dealTypes) {
+        types.add(documentType);
+      }
+      typesByRecordId.set(record.id, types);
+    }
   }
 
   // A certidão de casamento depende do estado civil, que fica na Negociação:

@@ -31,6 +31,23 @@ import {
 import { isPrecaturJuridicoPaidToAssignor } from 'src/modules/precatur-juridico/utils/is-precatur-juridico-paid-to-assignor.util';
 import { PrecaturMigrationModeService } from 'src/modules/precatur-migration-mode/services/precatur-migration-mode.service';
 
+// Mudanças do negócio que não mexem em nada exigido pela regra da Due (as
+// próprias automações gravam esses campos): não reconferem a Due
+const DEAL_FIELDS_IGNORED_FOR_DUE: readonly string[] = [
+  'aceite',
+  'status',
+  'decisaoJuridica',
+  'advogadoJuridico',
+  'recuperado',
+  'entrouNaEtapaEm',
+  'motivoPerda',
+  'detalhePerda',
+  'updatedBy',
+  'updatedAt',
+  'position',
+  'searchVector',
+];
+
 // Campos do anexo usados para achar a análise do documento (pasta do
 // precatório, negócio ou a própria análise)
 type PrecaturAttachment = {
@@ -164,6 +181,49 @@ export class PrecaturJuridicoListener {
             event.workspaceMemberId,
           ),
         );
+        // A análise pode ter voltado para a Pré-análise finalizada com o aceite
+        // e os documentos juntados enquanto o negócio estava perdido
+        await this.run(() =>
+          this.precaturJuridicoService.startDueWhenReady(
+            payload.workspaceId,
+            { dealIds: [after.id] },
+            { actorMemberId: event.workspaceMemberId },
+          ),
+        );
+      }
+
+      // Campo do negócio que a regra da Due pode exigir mudou (estado civil,
+      // Nº do precatório, itens "negociacao:..."): com o aceite marcado, pode ter
+      // sido o último que faltava
+      const changedFields = Object.keys(event.properties.diff ?? {});
+
+      if (
+        after.aceite === true &&
+        before.aceite === true &&
+        changedFields.some(
+          (fieldName) =>
+            !DEAL_FIELDS_IGNORED_FOR_DUE.includes(fieldName) &&
+            !fieldName.startsWith('followUp'),
+        )
+      ) {
+        await this.run(() =>
+          this.precaturJuridicoService.startDueWhenReady(
+            payload.workspaceId,
+            { dealIds: [after.id] },
+            { actorMemberId: event.workspaceMemberId },
+          ),
+        );
+      }
+
+      // Dados bancários preenchidos: completam o pagamento ao cedente que ainda
+      // estiver sem conta (nunca sobrescrevem o que o Financeiro gravou)
+      if (isDefined(event.properties.diff?.dadosBancarios)) {
+        await this.run(async () => {
+          await this.precaturJuridicoPaymentService.fillDealPayments(
+            payload.workspaceId,
+            after.id,
+          );
+        });
       }
 
       if (

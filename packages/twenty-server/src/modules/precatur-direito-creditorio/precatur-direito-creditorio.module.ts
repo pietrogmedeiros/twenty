@@ -7,11 +7,16 @@ import { PrecaturDireitoCreditorioUpdateOnePreQueryHook } from 'src/modules/prec
 import { PrecaturDireitoCreditorioGateService } from 'src/modules/precatur-direito-creditorio/services/precatur-direito-creditorio-gate.service';
 import { PrecaturDireitoCreditorioService } from 'src/modules/precatur-direito-creditorio/services/precatur-direito-creditorio.service';
 import { PrecaturMigrationModeModule } from 'src/modules/precatur-migration-mode/precatur-migration-mode.module';
+import { PrecaturStageRulesModule } from 'src/modules/precatur-stage-rules/precatur-stage-rules.module';
 
 // Precatur: workflow Direito creditório (crédito que ainda não virou precatório);
 // a análise só entra nessa etapa se o precatório ainda não tem número
 @Module({
-  imports: [PrecaturMigrationModeModule, PrecaturChatModule],
+  imports: [
+    PrecaturMigrationModeModule,
+    PrecaturChatModule,
+    PrecaturStageRulesModule,
+  ],
   providers: [
     PrecaturDireitoCreditorioService,
     PrecaturDireitoCreditorioGateService,

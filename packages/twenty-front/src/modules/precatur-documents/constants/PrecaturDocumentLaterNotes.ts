@@ -9,4 +9,8 @@ export const PRECATUR_DOCUMENT_LATER_NOTES: Readonly<
 > = {
   CONTRATO_CESSAO: msg`after the deal is closed`,
   COMPROVANTE_PAGAMENTO: msg`after the deal is closed`,
+  // Seção "Cessão e pagamento" (10/12/2026): exigidos para o Pagamento ir a
+  // "Pago", não por uma etapa da análise
+  TRASLADO: msg`after the deal is closed`,
+  CONTRATO_PARTICULAR_ASSINADO: msg`after the deal is closed`,
 };

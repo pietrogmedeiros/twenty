@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 
 import { isNonEmptyString } from '@sniptt/guards';
 import { isDefined } from 'twenty-shared/utils';
+import { In } from 'typeorm';
 
 import { GlobalWorkspaceOrmManager } from 'src/engine/twenty-orm/global-workspace-datasource/global-workspace-orm.manager';
 import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
@@ -110,44 +111,80 @@ export class PrecaturJuridicoPaymentService {
   // Negócio entrou em "Fechado": abre o pagamento ao cedente (Previsto), um
   // por negócio. Reabrir e fechar de novo não duplica; pagamento ao cedente já
   // criado à mão para o negócio também conta. O resto (valor = Valor Cedente,
-  // dados bancários, precatório, nome) vem do fillFromDeal.
+  // dados bancários, precatório, nome) vem do fillFromDeal, chamado pelo
+  // evento de criação do pagamento (PrecaturJuridicoListener).
   async openForClosedDeal(workspaceId: string, dealId: string) {
-    const paymentId =
-      await this.globalWorkspaceOrmManager.executeInWorkspaceContext(
-        async () => {
-          const paymentRepository =
-            await this.globalWorkspaceOrmManager.getRepository<PrecaturJuridicoPayment>(
-              workspaceId,
-              PRECATUR_JURIDICO_PAYMENT_OBJECT_NAME,
-              { shouldBypassPermissionChecks: true },
-            );
+    return this.globalWorkspaceOrmManager.executeInWorkspaceContext(
+      async () => {
+        const paymentRepository = await this.getPaymentRepository(workspaceId);
 
-          const existing = await paymentRepository.findOne({
-            where: {
-              negociacaoId: dealId,
-              tipo: PRECATUR_JURIDICO_PAYMENT_TO_ASSIGNOR_TYPE,
-            },
-          });
-
-          if (isDefined(existing)) {
-            return null;
-          }
-
-          const created = await paymentRepository.save({
+        const existing = await paymentRepository.findOne({
+          where: {
             negociacaoId: dealId,
             tipo: PRECATUR_JURIDICO_PAYMENT_TO_ASSIGNOR_TYPE,
-            status: PRECATUR_JURIDICO_PAYMENT_DEFAULT_STATUS,
-          });
+          },
+        });
 
-          return created.id;
-        },
-        buildSystemAuthContext(workspaceId),
-      );
+        if (isDefined(existing)) {
+          return null;
+        }
 
-    if (isDefined(paymentId)) {
-      await this.fillFromDeal(workspaceId, paymentId);
+        const created = await paymentRepository.save({
+          negociacaoId: dealId,
+          tipo: PRECATUR_JURIDICO_PAYMENT_TO_ASSIGNOR_TYPE,
+          status: PRECATUR_JURIDICO_PAYMENT_DEFAULT_STATUS,
+        });
+
+        return created.id;
+      },
+      buildSystemAuthContext(workspaceId),
+    );
+  }
+
+  // Dados bancários do negócio mudaram: completa os pagamentos ao cedente dele
+  // que ainda estão vazios (fillFromDeal nunca sobrescreve)
+  async fillDealPayments(workspaceId: string, dealId: string) {
+    const payments = await this.findAssignorPayments(workspaceId, [dealId]);
+
+    for (const payment of payments) {
+      await this.fillFromDeal(workspaceId, payment.id);
+    }
+  }
+
+  // Negócios (dos informados) que já têm pagamento ao cedente: a partir daí os
+  // dados bancários do negócio ficam travados (trava dos dados bancários)
+  async findDealsWithAssignorPayment(workspaceId: string, dealIds: string[]) {
+    const payments = await this.findAssignorPayments(workspaceId, dealIds);
+
+    return new Set(
+      payments
+        .map((payment) => payment.negociacaoId)
+        .filter((dealId): dealId is string => isDefined(dealId)),
+    );
+  }
+
+  private async findAssignorPayments(workspaceId: string, dealIds: string[]) {
+    if (dealIds.length === 0) {
+      return [];
     }
 
-    return paymentId;
+    return this.globalWorkspaceOrmManager.executeInWorkspaceContext(
+      async () =>
+        (await this.getPaymentRepository(workspaceId)).find({
+          where: {
+            negociacaoId: In(dealIds),
+            tipo: PRECATUR_JURIDICO_PAYMENT_TO_ASSIGNOR_TYPE,
+          },
+        }),
+      buildSystemAuthContext(workspaceId),
+    );
+  }
+
+  private getPaymentRepository(workspaceId: string) {
+    return this.globalWorkspaceOrmManager.getRepository<PrecaturJuridicoPayment>(
+      workspaceId,
+      PRECATUR_JURIDICO_PAYMENT_OBJECT_NAME,
+      { shouldBypassPermissionChecks: true },
+    );
   }
 }

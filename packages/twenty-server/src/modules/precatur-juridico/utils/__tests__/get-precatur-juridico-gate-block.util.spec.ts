@@ -244,4 +244,69 @@ describe('getPrecaturJuridicoGateBlock', () => {
       ).toBeNull();
     });
   });
+
+  describe('saindo de Stand by ou Perdido (como se estivesse antes do Jurídico)', () => {
+    it.each(['STAND_BY', 'PERDIDO'])(
+      'should not let a deal without analysis go from %s to the proposal',
+      (currentStage) => {
+        expect(
+          getPrecaturJuridicoGateBlock({
+            stageOptions,
+            currentStage,
+            targetStage: 'EM_NEGOCIACAO',
+            decision: null,
+          }),
+        ).toBe('WAITING_DECISION');
+      },
+    );
+
+    it.each(['STAND_BY', 'PERDIDO'])(
+      'should not let a deal without analysis go from %s to Fechado',
+      (currentStage) => {
+        expect(
+          getPrecaturJuridicoGateBlock({
+            stageOptions,
+            currentStage,
+            targetStage: 'FECHADO',
+            decision: null,
+          }),
+        ).toBe('WAITING_APPROVAL');
+      },
+    );
+
+    it('should not let a pending analysis skip the Jurídico through Stand by', () => {
+      expect(
+        getPrecaturJuridicoGateBlock({
+          stageOptions,
+          currentStage: 'STAND_BY',
+          targetStage: 'PROPOSTA_ENVIADA',
+          decision: 'AGUARDANDO',
+        }),
+      ).toBe('WAITING_DECISION');
+    });
+
+    it('should let a deal with the pre-analysis finished come back to the proposal', () => {
+      expect(
+        getPrecaturJuridicoGateBlock({
+          stageOptions,
+          currentStage: 'PERDIDO',
+          targetStage: 'PROPOSTA_ENVIADA',
+          decision: 'PRE_ANALISE_FINALIZADA',
+        }),
+      ).toBeNull();
+    });
+
+    it('should let any deal go back to the start of the funnel or to the Jurídico', () => {
+      for (const targetStage of ['NOVO_LEAD', 'JURIDICO_NO_PIPELINE']) {
+        expect(
+          getPrecaturJuridicoGateBlock({
+            stageOptions,
+            currentStage: 'STAND_BY',
+            targetStage,
+            decision: null,
+          }),
+        ).toBeNull();
+      }
+    });
+  });
 });
