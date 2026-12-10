@@ -19,6 +19,7 @@ import { RecordFieldComponentInstanceContext } from '@/object-record/record-fiel
 import { isJunctionRelationForbidden } from '@/object-record/record-field/ui/utils/junction/isJunctionRelationForbidden';
 import { RecordInlineCell } from '@/object-record/record-inline-cell/components/RecordInlineCell';
 import { RECORD_INLINE_CELL_LABEL_WIDTH_IN_PX } from '@/object-record/record-inline-cell/constants/RecordInlineCellLabelWidthInPx';
+import { RECORD_INLINE_CELL_MULTILINE_MAX_ROWS } from '@/object-record/record-inline-cell/constants/RecordInlineCellMultilineMaxRows';
 import { PropertyBox } from '@/object-record/record-inline-cell/property-box/components/PropertyBox';
 import { useRecordShowContainerActions } from '@/object-record/record-show/hooks/useRecordShowContainerActions';
 import { useRecordShowContainerData } from '@/object-record/record-show/hooks/useRecordShowContainerData';
@@ -38,6 +39,7 @@ type RecordFieldListProps = {
   showRelationSections?: boolean;
   excludeFieldMetadataIds?: string[];
   excludeCreatedAtAndUpdatedAt?: boolean;
+  onlyFieldMetadataIds?: string[];
 };
 
 export const RecordFieldList = ({
@@ -48,6 +50,7 @@ export const RecordFieldList = ({
   showRelationSections = true,
   excludeFieldMetadataIds = [],
   excludeCreatedAtAndUpdatedAt = true,
+  onlyFieldMetadataIds,
 }: RecordFieldListProps) => {
   const { recordLoading } = useRecordShowContainerData({
     objectRecordId,
@@ -89,7 +92,10 @@ export const RecordFieldList = ({
     excludeFieldMetadataIds,
     showRelationSections,
     excludeCreatedAtAndUpdatedAt,
+    onlyFieldMetadataIds,
   });
+
+  const hasFieldSelection = onlyFieldMetadataIds !== undefined;
 
   return (
     <RecordFieldListComponentInstanceContext.Provider
@@ -182,7 +188,12 @@ export const RecordFieldList = ({
                 isLabelIdentifier: false,
                 fieldDefinition,
                 useUpdateRecord: useUpdateOneObjectRecordMutation,
-                isDisplayModeFixHeight: true,
+                // Precatur: no cartão de campos escolhidos o texto longo quebra
+                // em linhas (como o painel principal) em vez de cortar com "..."
+                isDisplayModeFixHeight: !hasFieldSelection,
+                displayedMaxRows: hasFieldSelection
+                  ? RECORD_INLINE_CELL_MULTILINE_MAX_ROWS
+                  : undefined,
                 isRecordFieldReadOnly: isRecordFieldReadOnly({
                   isRecordReadOnly,
                   isSystemObject: objectMetadataItem.isSystem,
@@ -295,10 +306,12 @@ export const RecordFieldList = ({
       <RecordFieldListCellHoveredPortal
         objectMetadataItem={objectMetadataItem}
         recordId={objectRecordId}
+        onlyFieldMetadataIds={onlyFieldMetadataIds}
       />
       <RecordFieldListCellEditModePortal
         objectMetadataItem={objectMetadataItem}
         recordId={objectRecordId}
+        onlyFieldMetadataIds={onlyFieldMetadataIds}
       />
     </RecordFieldListComponentInstanceContext.Provider>
   );

@@ -6,6 +6,7 @@ import { useFieldListFieldMetadataFromPosition } from '@/object-record/record-fi
 import { RecordFieldListComponentInstanceContext } from '@/object-record/record-field-list/states/contexts/RecordFieldListComponentInstanceContext';
 import { recordFieldListCellEditModePositionComponentState } from '@/object-record/record-field-list/states/recordFieldListCellEditModePositionComponentState';
 import { FieldInput } from '@/object-record/record-field/ui/components/FieldInput';
+import { RECORD_INLINE_CELL_MULTILINE_MAX_ROWS } from '@/object-record/record-inline-cell/constants/RecordInlineCellMultilineMaxRows';
 import { RecordInlineCellAnchoredPortal } from '@/object-record/record-inline-cell/components/RecordInlineCellAnchoredPortal';
 import { RecordInlineCellEditMode } from '@/object-record/record-inline-cell/components/RecordInlineCellEditMode';
 import { useAvailableComponentInstanceIdOrThrow } from '@/ui/utilities/state/component-state/hooks/useAvailableComponentInstanceIdOrThrow';
@@ -14,11 +15,14 @@ import { isDefined } from 'twenty-shared/utils';
 type RecordFieldListCellEditModePortalProps = {
   objectMetadataItem: EnrichedObjectMetadataItem;
   recordId: string;
+  // Precatur: cartão de campos escolhidos (ver RecordFieldList)
+  onlyFieldMetadataIds?: string[];
 };
 
 export const RecordFieldListCellEditModePortal = ({
   objectMetadataItem,
   recordId,
+  onlyFieldMetadataIds,
 }: RecordFieldListCellEditModePortalProps) => {
   const instanceId = useAvailableComponentInstanceIdOrThrow(
     RecordFieldListComponentInstanceContext,
@@ -30,6 +34,7 @@ export const RecordFieldListCellEditModePortal = ({
 
   const { editedFieldMetadataItem } = useFieldListFieldMetadataFromPosition({
     objectNameSingular: objectMetadataItem.nameSingular,
+    onlyFieldMetadataIds,
   });
 
   if (
@@ -45,6 +50,12 @@ export const RecordFieldListCellEditModePortal = ({
       objectMetadataItem={objectMetadataItem}
       recordId={recordId}
       instanceIdPrefix={instanceId}
+      isMultilineDisplay={onlyFieldMetadataIds !== undefined}
+      displayedMaxRows={
+        onlyFieldMetadataIds !== undefined
+          ? RECORD_INLINE_CELL_MULTILINE_MAX_ROWS
+          : undefined
+      }
     >
       <RecordFieldListInputContextProvider
         fieldMetadataItem={editedFieldMetadataItem}

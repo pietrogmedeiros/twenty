@@ -19,9 +19,11 @@ import { FieldWidgetShowMoreButton } from '@/page-layout/widgets/field/component
 import { FIELD_WIDGET_RELATION_CARD_INITIAL_VISIBLE_ITEMS } from '@/page-layout/widgets/field/constants/FieldWidgetRelationCardInitialVisibleItems';
 import { FIELD_WIDGET_RELATION_CARD_LOAD_MORE_INCREMENT } from '@/page-layout/widgets/field/constants/FieldWidgetRelationCardLoadMoreIncrement';
 import { generateFieldWidgetInstanceId } from '@/page-layout/widgets/field/utils/generateFieldWidgetInstanceId';
+import { isFieldWidget } from '@/page-layout/widgets/field/utils/isFieldWidget';
 import { useCurrentWidget } from '@/page-layout/widgets/hooks/useCurrentWidget';
 import { useTargetRecord } from '@/ui/layout/contexts/useTargetRecord';
 import { SidePanelProvider } from '@/ui/layout/side-panel/contexts/SidePanelContext';
+import { useViewById } from '@/views/hooks/useViewById';
 import { isDefined } from 'twenty-shared/utils';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
@@ -41,6 +43,16 @@ export const FieldWidgetRelationCard = ({
   isInSidePanel,
 }: FieldWidgetRelationCardProps) => {
   const widget = useCurrentWidget();
+
+  // Precatur: se o bloco tiver uma visão ligada (viewId), a seta abre só os campos
+  // visíveis dessa visão, na ordem dela. Sem visão, abre todos (comportamento original).
+  const { view: fieldSelectionView } = useViewById(
+    isFieldWidget(widget) ? (widget.configuration.viewId ?? null) : null,
+  );
+  const onlyFieldMetadataIds = fieldSelectionView?.viewFields
+    .filter((viewField) => viewField.isVisible)
+    .sort((a, b) => a.position - b.position)
+    .map((viewField) => viewField.fieldMetadataId);
 
   const [expandedItem, setExpandedItem] = useState('');
   const [visibleItemsCount, setVisibleItemsCount] = useState(
@@ -157,6 +169,7 @@ export const FieldWidgetRelationCard = ({
                     relationObjectNameSingular
                   }
                   relationFieldMetadataId={relationFieldMetadataId}
+                  onlyFieldMetadataIds={onlyFieldMetadataIds}
                 />
               </Fragment>
             ))}

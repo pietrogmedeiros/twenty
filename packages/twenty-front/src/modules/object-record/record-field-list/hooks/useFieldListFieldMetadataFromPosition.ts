@@ -6,10 +6,14 @@ import { isDefined } from 'twenty-shared/utils';
 
 type UseFieldListFieldMetadataFromPositionProps = {
   objectNameSingular: string;
+  // Precatur: a mesma seleção de campos da lista, senão a posição do mouse
+  // aponta para o campo errado
+  onlyFieldMetadataIds?: string[];
 };
 
 export const useFieldListFieldMetadataFromPosition = ({
   objectNameSingular,
+  onlyFieldMetadataIds,
 }: UseFieldListFieldMetadataFromPositionProps) => {
   const recordFieldListHoverPosition = useAtomComponentStateValue(
     recordFieldListHoverPositionComponentState,
@@ -25,6 +29,7 @@ export const useFieldListFieldMetadataFromPosition = ({
     boxedRelationFieldMetadataItems,
   } = useFieldListFieldMetadataItems({
     objectNameSingular,
+    onlyFieldMetadataIds,
   });
 
   const fieldMetadataItems = [
