@@ -14,7 +14,10 @@ import { useNumberField } from '@/object-record/record-field/ui/meta-types/hooks
 import { useNumberFormat } from '@/localization/hooks/useNumberFormat';
 import { computeDraftValueFromFieldValue } from '@/object-record/record-field/ui/utils/computeDraftValueFromFieldValue';
 import { isDefined } from 'twenty-shared/utils';
-import { parsePrecaturNumberText } from '@/precatur-fields/utils/parsePrecaturNumberText';
+import {
+  formatPrecaturPersistedNumberText,
+  normalizePrecaturNumberFieldText,
+} from '@/precatur-fields/utils/normalizePrecaturNumberFieldText';
 import { getSeparatorsForNumberFormat } from '~/utils/format/getSeparatorsForNumberFormat';
 
 export const NumberFieldInput = () => {
@@ -32,11 +35,8 @@ export const NumberFieldInput = () => {
   const { numberFormat } = useNumberFormat();
   const { radix } = getSeparatorsForNumberFormat(numberFormat);
 
-  // Precatur: texto digitado ou colado no formato brasileiro vira número
-  // ("12,5" → 12,5; "58.000" → 58000; "R$ 1.234,56" → 1234,56). O texto
-  // igual ao valor gravado fica como está: o rascunho mostra o valor com
-  // ponto decimal ("1.125") e abrir e fechar o campo não pode virar milhar.
-  // Texto que não dá para ler segue a conversão original
+  // Precatur: o valor gravado abre no formato do usuário e o texto digitado
+  // ou colado no formato brasileiro vira número
   const persistedDraftValue = computeDraftValueFromFieldValue({
     fieldDefinition,
     fieldValue,
@@ -44,11 +44,14 @@ export const NumberFieldInput = () => {
   const persistedText = isDefined(persistedDraftValue)
     ? String(persistedDraftValue)
     : '';
+  const draftText = draftValue?.toString() ?? '';
+  const displayedText =
+    draftText === persistedText
+      ? formatPrecaturPersistedNumberText(persistedText, radix)
+      : draftText;
 
   const normalizeNumberText = (text: string) =>
-    text.trim() === '' || text === persistedText
-      ? text
-      : (parsePrecaturNumberText(text, radix) ?? text);
+    normalizePrecaturNumberFieldText({ text, persistedText, radix });
 
   const getNumberValueToPersist = (
     rawValue: string,
@@ -133,7 +136,7 @@ export const NumberFieldInput = () => {
         instanceId={instanceId}
         placeholder={fieldDefinition.metadata.placeHolder}
         autoFocus
-        value={draftValue?.toString() ?? ''}
+        value={displayedText}
         onClickOutside={handleClickOutside}
         onEnter={handleEnter}
         onEscape={handleEscape}
