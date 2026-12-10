@@ -7,6 +7,7 @@ import { isFieldCellSupported } from '@/object-record/utils/isFieldCellSupported
 import { useIsFeatureEnabled } from '@/workspace/hooks/useIsFeatureEnabled';
 import groupBy from 'lodash.groupby';
 import { CoreObjectNameSingular, FieldMetadataType } from 'twenty-shared/types';
+import { isDefined } from 'twenty-shared/utils';
 import { FeatureFlagKey } from '~/generated-metadata/graphql';
 
 type UseFieldListFieldMetadataItemsProps = {
@@ -15,6 +16,8 @@ type UseFieldListFieldMetadataItemsProps = {
   excludeCreatedAtAndUpdatedAt?: boolean;
   showRelationSections?: boolean;
   includeSystemObjectRelations?: boolean;
+  // Precatur: quando definido, mostra SÓ estes campos, nesta ordem (lista vinda de uma visão)
+  onlyFieldMetadataIds?: string[];
 };
 
 export const useFieldListFieldMetadataItems = ({
@@ -23,7 +26,10 @@ export const useFieldListFieldMetadataItems = ({
   showRelationSections = true,
   excludeCreatedAtAndUpdatedAt = true,
   includeSystemObjectRelations = false,
+  onlyFieldMetadataIds,
 }: UseFieldListFieldMetadataItemsProps) => {
+  const hasFieldSelection =
+    isDefined(onlyFieldMetadataIds) && onlyFieldMetadataIds.length > 0;
   const { labelIdentifierFieldMetadataItem } =
     useLabelIdentifierFieldMetadataItem({
       objectNameSingular,
@@ -49,10 +55,14 @@ export const useFieldListFieldMetadataItems = ({
         }) &&
         fieldMetadataItem.id !== labelIdentifierFieldMetadataItem?.id &&
         !excludeFieldMetadataIds.includes(fieldMetadataItem.id) &&
+        (!hasFieldSelection ||
+          onlyFieldMetadataIds.includes(fieldMetadataItem.id)) &&
         (!excludeCreatedAtAndUpdatedAt ||
           (fieldMetadataItem.name !== 'createdAt' &&
             fieldMetadataItem.name !== 'deletedAt')) &&
+        // com seleção de campos, um campo de relação escolhido aparece mesmo sem as seções de relação
         (showRelationSections ||
+          hasFieldSelection ||
           (fieldMetadataItem.type !== FieldMetadataType.RELATION &&
             fieldMetadataItem.type !== FieldMetadataType.MORPH_RELATION)),
     )
@@ -98,7 +108,11 @@ export const useFieldListFieldMetadataItems = ({
   const allInlineFieldMetadataItems = [
     ...(inlineFieldMetadataItems ?? []),
     ...inlineRelationFields,
-  ].sort((a, b) => a.name.localeCompare(b.name));
+  ].sort((a, b) =>
+    hasFieldSelection
+      ? onlyFieldMetadataIds.indexOf(a.id) - onlyFieldMetadataIds.indexOf(b.id)
+      : a.name.localeCompare(b.name),
+  );
 
   return {
     inlineFieldMetadataItems: allInlineFieldMetadataItems,

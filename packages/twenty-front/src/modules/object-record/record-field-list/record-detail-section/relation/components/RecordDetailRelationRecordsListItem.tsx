@@ -67,6 +67,8 @@ type RecordDetailRelationRecordsListItemProps = {
   relationRecord: ObjectRecord;
   relationObjectMetadataNameSingular: string;
   relationFieldMetadataId: string;
+  // Precatur: ao expandir, mostra só estes campos (na ordem); vazio = todos
+  onlyFieldMetadataIds?: string[];
 };
 
 export const RecordDetailRelationRecordsListItem = ({
@@ -75,6 +77,7 @@ export const RecordDetailRelationRecordsListItem = ({
   relationRecord,
   relationObjectMetadataNameSingular,
   relationFieldMetadataId,
+  onlyFieldMetadataIds,
 }: RecordDetailRelationRecordsListItemProps) => {
   const { scopeInstanceId } = useRecordFieldsScopeContextOrThrow();
   const {
@@ -271,6 +274,7 @@ export const RecordDetailRelationRecordsListItem = ({
           showRelationSections={false}
           excludeCreatedAtAndUpdatedAt={true}
           excludeFieldMetadataIds={[relationFieldMetadataId]}
+          onlyFieldMetadataIds={onlyFieldMetadataIds}
         />
       </AnimatedEaseInOut>
       {createPortal(

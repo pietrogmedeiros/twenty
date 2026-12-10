@@ -6,6 +6,7 @@ import { RecordFieldListInputContextProvider } from '@/object-record/record-fiel
 import { useFieldListFieldMetadataFromPosition } from '@/object-record/record-field-list/hooks/useFieldListFieldMetadataFromPosition';
 import { RecordFieldListComponentInstanceContext } from '@/object-record/record-field-list/states/contexts/RecordFieldListComponentInstanceContext';
 import { recordFieldListHoverPositionComponentState } from '@/object-record/record-field-list/states/recordFieldListHoverPositionComponentState';
+import { RECORD_INLINE_CELL_MULTILINE_MAX_ROWS } from '@/object-record/record-inline-cell/constants/RecordInlineCellMultilineMaxRows';
 import { RecordInlineCellAnchoredPortal } from '@/object-record/record-inline-cell/components/RecordInlineCellAnchoredPortal';
 import { useAvailableComponentInstanceIdOrThrow } from '@/ui/utilities/state/component-state/hooks/useAvailableComponentInstanceIdOrThrow';
 import { isDefined } from 'twenty-shared/utils';
@@ -13,11 +14,14 @@ import { isDefined } from 'twenty-shared/utils';
 type RecordFieldListCellHoveredPortalProps = {
   objectMetadataItem: EnrichedObjectMetadataItem;
   recordId: string;
+  // Precatur: cartão de campos escolhidos (ver RecordFieldList)
+  onlyFieldMetadataIds?: string[];
 };
 
 export const RecordFieldListCellHoveredPortal = ({
   objectMetadataItem,
   recordId,
+  onlyFieldMetadataIds,
 }: RecordFieldListCellHoveredPortalProps) => {
   const instanceId = useAvailableComponentInstanceIdOrThrow(
     RecordFieldListComponentInstanceContext,
@@ -29,6 +33,7 @@ export const RecordFieldListCellHoveredPortal = ({
 
   const { hoveredFieldMetadataItem } = useFieldListFieldMetadataFromPosition({
     objectNameSingular: objectMetadataItem.nameSingular,
+    onlyFieldMetadataIds,
   });
 
   if (
@@ -44,6 +49,12 @@ export const RecordFieldListCellHoveredPortal = ({
       objectMetadataItem={objectMetadataItem}
       recordId={recordId}
       instanceIdPrefix={instanceId}
+      isMultilineDisplay={onlyFieldMetadataIds !== undefined}
+      displayedMaxRows={
+        onlyFieldMetadataIds !== undefined
+          ? RECORD_INLINE_CELL_MULTILINE_MAX_ROWS
+          : undefined
+      }
     >
       <RecordFieldListInputContextProvider
         fieldMetadataItem={hoveredFieldMetadataItem}
