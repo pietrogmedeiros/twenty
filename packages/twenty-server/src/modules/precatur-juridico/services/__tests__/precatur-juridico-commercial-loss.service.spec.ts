@@ -42,7 +42,7 @@ const setup = ({
         status: 'PERDIDO',
         precatorioId: null,
         decisaoJuridica: 'APROVADO',
-        tags: ['MUNICIPAL'],
+        recuperado: null,
         ...deal,
       }),
       update: dealUpdate,
@@ -168,7 +168,7 @@ describe('PrecaturJuridicoCommercialLossService', () => {
 
       expect(repositories.negociacao.update).toHaveBeenCalledWith(
         { id: 'deal-id' },
-        { tags: ['MUNICIPAL', 'RECUPERADO'], updatedBy: ACTOR },
+        { recuperado: ['RECUPERADO'], updatedBy: ACTOR },
       );
       expect(repositories.analiseJuridica.update).toHaveBeenCalledWith(
         { id: 'analysis-id' },
@@ -192,7 +192,7 @@ describe('PrecaturJuridicoCommercialLossService', () => {
     it('should tag a recovered deal without analysis and not add the tag twice', async () => {
       const { service, repositories } = setup({
         analysis: null,
-        deal: { tags: null },
+        deal: { recuperado: null },
       });
 
       await service.restoreAnalysisOnDealRecovered(
@@ -203,12 +203,12 @@ describe('PrecaturJuridicoCommercialLossService', () => {
 
       expect(repositories.negociacao.update).toHaveBeenCalledWith(
         { id: 'deal-id' },
-        { tags: ['RECUPERADO'], updatedBy: ACTOR },
+        { recuperado: ['RECUPERADO'], updatedBy: ACTOR },
       );
 
       const tagged = setup({
         analysis: null,
-        deal: { tags: ['RECUPERADO'] },
+        deal: { recuperado: ['RECUPERADO'] },
       });
 
       await tagged.service.restoreAnalysisOnDealRecovered(

@@ -4,6 +4,7 @@ import {
   PRECATUR_JURIDICO_DEAL_CLOSED_STAGE_VALUE,
   PRECATUR_JURIDICO_DEAL_REJECTED_STAGE_VALUE,
   PRECATUR_JURIDICO_DEAL_STAGE_VALUE,
+  PRECATUR_JURIDICO_DEAL_STAND_BY_STAGE_VALUE,
   PRECATUR_JURIDICO_DECISION,
   type PrecaturJuridicoDecision,
 } from 'src/modules/precatur-juridico/constants/precatur-juridico.constants';
@@ -15,7 +16,8 @@ export type PrecaturJuridicoGateBlock =
   | 'WAITING_APPROVAL'
   | 'REJECTED';
 
-// Duas travas. Voltar, ficar e ir para "Perdido" são sempre permitidos.
+// Duas travas. Voltar, ficar e ir para "Perdido" ou "Stand by" são sempre
+// permitidos (os dois ficam fora da fila, depois do Fechado na lista).
 //  1. Sair da etapa "Jurídico" (ou pular por cima dela) exige a pré-análise
 //     finalizada ou uma decisão final: o jurídico devolve o negócio ao comercial
 //     com valor atualizado e deságio para o closer fazer a proposta.
@@ -33,7 +35,10 @@ export const getPrecaturJuridicoGateBlock = ({
   targetStage: string;
   decision: PrecaturJuridicoDecision | null;
 }): PrecaturJuridicoGateBlock | null => {
-  if (targetStage === PRECATUR_JURIDICO_DEAL_REJECTED_STAGE_VALUE) {
+  if (
+    targetStage === PRECATUR_JURIDICO_DEAL_REJECTED_STAGE_VALUE ||
+    targetStage === PRECATUR_JURIDICO_DEAL_STAND_BY_STAGE_VALUE
+  ) {
     return null;
   }
 
@@ -57,8 +62,13 @@ export const getPrecaturJuridicoGateBlock = ({
     isDefined(closedPosition) &&
     targetPosition >= closedPosition &&
     currentStage !== PRECATUR_JURIDICO_DEAL_CLOSED_STAGE_VALUE;
+  // Stand by é livre para entrar (desfecho), então sair dele para o Fechado
+  // exige a aprovação mesmo sem análise: senão Novo Lead → Stand by → Fechado
+  // pularia o jurídico
   const isPastJuridicoWithAnalysis =
-    currentPosition > juridicoPosition && decision !== null;
+    currentPosition > juridicoPosition &&
+    (decision !== null ||
+      currentStage === PRECATUR_JURIDICO_DEAL_STAND_BY_STAGE_VALUE);
 
   const isApproved =
     decision === PRECATUR_JURIDICO_DECISION.APPROVED ||

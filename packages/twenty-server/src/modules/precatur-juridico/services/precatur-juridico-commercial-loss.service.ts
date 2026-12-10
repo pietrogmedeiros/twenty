@@ -155,16 +155,16 @@ export class PrecaturJuridicoCommercialLossService {
         return;
       }
 
-      const tags = deal.tags ?? [];
+      const marks = deal.recuperado ?? [];
 
-      if (tags.includes(PRECATUR_JURIDICO_DEAL_RECOVERED_TAG)) {
+      if (marks.includes(PRECATUR_JURIDICO_DEAL_RECOVERED_TAG)) {
         return;
       }
 
       await dealRepository.update(
         { id: dealId },
         {
-          tags: [...tags, PRECATUR_JURIDICO_DEAL_RECOVERED_TAG],
+          recuperado: [...marks, PRECATUR_JURIDICO_DEAL_RECOVERED_TAG],
           updatedBy: actor,
         },
       );

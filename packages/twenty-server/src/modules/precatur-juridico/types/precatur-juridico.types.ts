@@ -15,15 +15,18 @@ export type PrecaturJuridicoDeal = {
   aceite?: boolean | null;
   // Espelho do Advogado responsável da análise (preenchido pelo sistema)
   advogadoJuridicoId?: string | null;
-  // Usados para completar o pagamento criado pela negociação
+  // Usados para completar o pagamento criado pela negociação (o valor pago ao
+  // cedente é o "Valor Cedente"; os outros ficam como reserva)
+  valorCedente?: PrecaturJuridicoCurrency | null;
   valorAquisicaoReal?: PrecaturJuridicoCurrency | null;
   valorOfertado?: PrecaturJuridicoCurrency | null;
   dadosBancarios?: string | null;
   // Preenchidos pelo sistema quando a análise é reprovada
   motivoPerda?: string | null;
   detalhePerda?: string | null;
-  // Multi-seleção; o sistema acrescenta RECUPERADO quando o negócio sai de Perdido
-  tags?: string[] | null;
+  // Tag "Recuperado" (multi-seleção): o sistema acrescenta RECUPERADO quando o
+  // negócio sai de Perdido
+  recuperado?: string[] | null;
   // Gravados pelas automações em nome de quem as disparou
   updatedBy?: PrecaturActor;
 };

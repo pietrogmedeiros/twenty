@@ -27,6 +27,11 @@ import {
   getPrecaturMissingDocuments,
   isPrecaturDocumentRuleItem,
 } from 'src/modules/precatur-documents/utils/get-precatur-missing-documents.util';
+import {
+  PRECATUR_STAGE_RULE_DEAL_ITEM_PREFIX,
+  PRECATUR_STAGE_RULE_DEAL_OBJECT_NAME,
+  PRECATUR_STAGE_RULE_LINKED_DEAL_KEY,
+} from 'src/modules/precatur-stage-rules/constants/precatur-stage-rule-deal-item.constant';
 import { PRECATUR_STAGE_RULE_OBJECT_NAME } from 'src/modules/precatur-stage-rules/constants/precatur-stage-rule-object-name.constant';
 import { PRECATUR_STAGE_RULE_OUTCOME_STAGES } from 'src/modules/precatur-stage-rules/constants/precatur-stage-rule-outcome-stages.constant';
 import { getPrecaturStagesToValidate } from 'src/modules/precatur-stage-rules/utils/get-precatur-stages-to-validate.util';
@@ -184,6 +189,22 @@ export class PrecaturStageRuleValidatorService {
       flatFieldMetadataMaps,
     );
 
+    const dealObjectId = idByNameSingular[PRECATUR_STAGE_RULE_DEAL_OBJECT_NAME];
+    const dealObjectMetadata =
+      isDefined(dealObjectId) &&
+      objectName !== PRECATUR_STAGE_RULE_DEAL_OBJECT_NAME
+        ? findFlatEntityByIdInFlatEntityMaps({
+            flatEntityId: dealObjectId,
+            flatEntityMaps: flatObjectMetadataMaps,
+          })
+        : undefined;
+    const dealFields = isDefined(dealObjectMetadata)
+      ? getFlatFieldsFromFlatObjectMetadata(
+          dealObjectMetadata,
+          flatFieldMetadataMaps,
+        )
+      : [];
+
     const changedStageFields = objectFields.filter(
       (field) =>
         field.type === FieldMetadataType.SELECT &&
@@ -238,14 +259,20 @@ export class PrecaturStageRuleValidatorService {
         : await recordRepository.find({
             where: { id: In(recordIds ?? []) },
           });
-      const records = await this.withPrecatorioNumber({
+      const records = await this.withLinkedDeal({
         workspaceId,
         rules,
         data,
-        records: await this.withDealCivilStatus({
+        hasDealFields: dealFields.length > 0,
+        records: await this.withPrecatorioNumber({
           workspaceId,
           rules,
-          records: storedRecords,
+          data,
+          records: await this.withDealCivilStatus({
+            workspaceId,
+            rules,
+            records: storedRecords,
+          }),
         }),
       });
 
@@ -268,6 +295,7 @@ export class PrecaturStageRuleValidatorService {
           records,
           data,
           objectFields,
+          dealFields,
         });
       }
     }, authContext);
@@ -375,6 +403,72 @@ export class PrecaturStageRuleValidatorService {
     });
   }
 
+  // Itens "negociacao:<campo>": carrega a negociação ligada a cada registro
+  // (a trocada na mesma gravação já conta). Só busca quando alguma regra usa.
+  private async withLinkedDeal({
+    workspaceId,
+    rules,
+    data,
+    hasDealFields,
+    records,
+  }: {
+    workspaceId: string;
+    rules: StageRuleRecord[];
+    data: RecordValues;
+    hasDealFields: boolean;
+    records: RecordValues[];
+  }): Promise<RecordValues[]> {
+    const usesDealItems =
+      hasDealFields &&
+      rules.some(
+        (rule) =>
+          Array.isArray(rule.requiredFieldNames) &&
+          rule.requiredFieldNames.some(
+            (item) =>
+              typeof item === 'string' &&
+              item.startsWith(PRECATUR_STAGE_RULE_DEAL_ITEM_PREFIX),
+          ),
+      );
+
+    if (!usesDealItems) {
+      return records;
+    }
+
+    const dealIdOf = (record: RecordValues) => {
+      const dealId = Object.prototype.hasOwnProperty.call(data, 'negociacaoId')
+        ? data.negociacaoId
+        : record.negociacaoId;
+
+      return typeof dealId === 'string' ? dealId : null;
+    };
+    const dealIds = [
+      ...new Set(records.map(dealIdOf).filter(isDefined)),
+    ] as string[];
+
+    const dealRepository =
+      await this.globalWorkspaceOrmManager.getRepository<RecordValues>(
+        workspaceId,
+        PRECATUR_STAGE_RULE_DEAL_OBJECT_NAME,
+        { shouldBypassPermissionChecks: true },
+      );
+    const deals =
+      dealIds.length > 0
+        ? await dealRepository.find({ where: { id: In(dealIds) } })
+        : [];
+    const dealById = new Map(deals.map((deal) => [String(deal.id), deal]));
+
+    return records.map((record) => {
+      const dealId = dealIdOf(record);
+
+      return {
+        ...record,
+        [PRECATUR_STAGE_RULE_LINKED_DEAL_KEY]: isDefined(dealId)
+          ? (dealById.get(dealId) ?? null)
+          : null,
+      };
+    });
+  }
+
   // Só consulta a pasta quando alguma regra exige documento
   private async getDocumentTypesByRecordId({
     workspaceId,
@@ -440,6 +534,7 @@ export class PrecaturStageRuleValidatorService {
     records,
     data,
     objectFields,
+    dealFields,
   }: {
     isCreate: boolean;
     documentTypesByRecordId: DocumentTypesByRecordId | null;
@@ -448,6 +543,7 @@ export class PrecaturStageRuleValidatorService {
     records: RecordValues[];
     data: RecordValues;
     objectFields: FlatFieldMetadata[];
+    dealFields: FlatFieldMetadata[];
   }) {
     if (rules.length === 0) {
       return;
@@ -510,6 +606,34 @@ export class PrecaturStageRuleValidatorService {
           )
         ) {
           missingFieldLabels.add(field.label);
+        }
+      }
+
+      // Itens "negociacao:<campo>": o campo da negociação ligada. Sem
+      // negociação ligada, o item conta como faltando.
+      const linkedDeal = (recordAfterUpdate[
+        PRECATUR_STAGE_RULE_LINKED_DEAL_KEY
+      ] ?? {}) as RecordValues;
+
+      for (const itemName of requiredFieldNames) {
+        if (!itemName.startsWith(PRECATUR_STAGE_RULE_DEAL_ITEM_PREFIX)) {
+          continue;
+        }
+
+        const dealField = dealFields.find(
+          (field) =>
+            field.name ===
+            itemName.slice(PRECATUR_STAGE_RULE_DEAL_ITEM_PREFIX.length),
+        );
+
+        if (
+          isDefined(dealField) &&
+          !isPrecaturStageRuleFieldFilled(
+            dealField.type,
+            getFieldValue(dealField, linkedDeal),
+          )
+        ) {
+          missingFieldLabels.add(`${dealField.label} (no negócio)`);
         }
       }
 

@@ -1,3 +1,7 @@
+import {
+  CommonQueryRunnerException,
+  CommonQueryRunnerExceptionCode,
+} from 'src/engine/api/common/common-query-runners/errors/common-query-runner.exception';
 import { type GlobalWorkspaceOrmManager } from 'src/engine/twenty-orm/global-workspace-datasource/global-workspace-orm.manager';
 import { type PrecaturChatSystemMessageService } from 'src/modules/precatur-chat/services/precatur-chat-system-message.service';
 import { PrecaturJuridicoService } from 'src/modules/precatur-juridico/services/precatur-juridico.service';
@@ -5,6 +9,20 @@ import {
   type PrecaturJuridicoAnalysis,
   type PrecaturJuridicoDeal,
 } from 'src/modules/precatur-juridico/types/precatur-juridico.types';
+import { type PrecaturStageRuleValidatorService } from 'src/modules/precatur-stage-rules/services/precatur-stage-rule-validator.service';
+
+// Imita o In(...) do typeorm (FindOperator com .value) e a igualdade simples
+const matchesWhere = (
+  record: Record<string, unknown>,
+  where: Record<string, unknown>,
+) =>
+  Object.entries(where).every(([key, expected]) =>
+    typeof expected === 'object' &&
+    expected !== null &&
+    Array.isArray((expected as { value?: unknown }).value)
+      ? (expected as { value: unknown[] }).value.includes(record[key])
+      : record[key] === expected,
+  );
 
 const WORKSPACE_ID = 'workspace-id';
 
@@ -70,7 +88,11 @@ const setup = ({
         Promise.resolve(
           'negociacaoId' in where && where.negociacaoId === DEAL.id
             ? analysesByDeal
-            : orphanAnalyses,
+            : 'status' in where
+              ? [...analysesByDeal, ...orphanAnalyses].filter((analysis) =>
+                  matchesWhere(analysis, where),
+                )
+              : orphanAnalyses,
         ),
       ),
       update: jest.fn().mockResolvedValue(undefined),
@@ -89,15 +111,20 @@ const setup = ({
   } as unknown as GlobalWorkspaceOrmManager;
 
   const chatMessageService = { post: jest.fn().mockResolvedValue(undefined) };
+  const validator = {
+    validateStageChange: jest.fn().mockResolvedValue(undefined),
+  };
 
   return {
     service: new PrecaturJuridicoService(
       globalWorkspaceOrmManager,
       chatMessageService as unknown as PrecaturChatSystemMessageService,
+      validator as unknown as PrecaturStageRuleValidatorService,
     ),
     repositories,
     chatMessageService,
     globalWorkspaceOrmManager,
+    validator,
   };
 };
 
@@ -495,20 +522,23 @@ describe('PrecaturJuridicoService', () => {
     });
   });
 
-  describe('startDueOnProposalAccepted', () => {
+  describe('startDueWhenReady', () => {
     const finishedAnalysis = buildAnalysis({
       status: 'PRE_ANALISE_FINALIZADA',
       advogadoResponsavelId: 'lawyer-id',
     });
+    const ACCEPTED_DEAL = {
+      ...DEAL,
+      aceite: true,
+      responsavelComercialId: 'closer-id',
+    };
 
-    it('should move the analysis to Due and warn lawyer and closer once, in the deal chat', async () => {
-      const { service, repositories, chatMessageService } = setup({
+    it('should move the analysis to Due and warn lawyer and closer once, when everything is ready', async () => {
+      const { service, repositories, chatMessageService, validator } = setup({
         analysesByDeal: [finishedAnalysis],
       });
-      repositories.negociacao.findOne.mockResolvedValue({
-        ...DEAL,
-        responsavelComercialId: 'closer-id',
-      });
+      repositories.negociacao.findOne.mockResolvedValue(ACCEPTED_DEAL);
+      repositories.analiseJuridica.findOne.mockResolvedValue(finishedAnalysis);
       repositories.workspaceMember.findOne.mockImplementation(
         ({ where }: { where: { id: string } }) =>
           Promise.resolve({
@@ -517,8 +547,16 @@ describe('PrecaturJuridicoService', () => {
           }),
       );
 
-      await service.startDueOnProposalAccepted(WORKSPACE_ID, DEAL.id);
+      await service.startDueWhenReady(WORKSPACE_ID, { dealIds: [DEAL.id] });
 
+      // Conferido pela mesma regra de etapa que vale na tela
+      expect(validator.validateStageChange).toHaveBeenCalledWith(
+        expect.objectContaining({
+          objectName: 'analiseJuridica',
+          recordIds: ['analysis-id'],
+          data: { status: 'DUE' },
+        }),
+      );
       expect(repositories.analiseJuridica.update).toHaveBeenCalledWith(
         { id: 'analysis-id' },
         { status: 'DUE', updatedBy: SYSTEM_ACTOR },
@@ -535,32 +573,80 @@ describe('PrecaturJuridicoService', () => {
             expect.objectContaining({ id: 'lawyer-id' }),
             expect.objectContaining({ id: 'closer-id' }),
           ],
-          text: expect.stringContaining('proposta foi aceita'),
+          text: expect.stringContaining('movida para a Due'),
         }),
       );
       expect(chatMessageService.post).toHaveBeenCalledTimes(1);
     });
 
-    it('should not mention the same person twice', async () => {
-      const { service, repositories, chatMessageService } = setup({
+    it('should not move without the acceptance marked on the deal', async () => {
+      const { service, repositories, chatMessageService, validator } = setup({
         analysesByDeal: [finishedAnalysis],
       });
       repositories.negociacao.findOne.mockResolvedValue({
         ...DEAL,
-        responsavelComercialId: 'lawyer-id',
-      });
-      repositories.workspaceMember.findOne.mockResolvedValue({
-        id: 'lawyer-id',
-        name: { firstName: 'Bia', lastName: 'Advogada' },
+        aceite: false,
       });
 
-      await service.startDueOnProposalAccepted(WORKSPACE_ID, DEAL.id);
+      await service.startDueWhenReady(
+        WORKSPACE_ID,
+        { analysisIds: ['analysis-id'] },
+        { notifyMissing: true },
+      );
 
+      expect(validator.validateStageChange).not.toHaveBeenCalled();
+      expect(repositories.analiseJuridica.update).not.toHaveBeenCalled();
+      expect(chatMessageService.post).not.toHaveBeenCalled();
+    });
+
+    it('should not move while the Due rule is missing something, and say what is missing on the acceptance', async () => {
+      const { service, repositories, chatMessageService, validator } = setup({
+        analysesByDeal: [finishedAnalysis],
+      });
+      repositories.negociacao.findOne.mockResolvedValue(ACCEPTED_DEAL);
+      validator.validateStageChange.mockRejectedValue(
+        new CommonQueryRunnerException(
+          'Missing required fields for stage DUE: documento Comprovante de residência',
+          CommonQueryRunnerExceptionCode.INVALID_QUERY_INPUT,
+          { userFriendlyMessage: { id: 'missing', message: 'falta' } },
+        ),
+      );
+
+      await service.startDueWhenReady(
+        WORKSPACE_ID,
+        { dealIds: [DEAL.id] },
+        { notifyMissing: true },
+      );
+
+      expect(repositories.analiseJuridica.update).not.toHaveBeenCalled();
       expect(chatMessageService.post).toHaveBeenCalledWith(
         expect.objectContaining({
-          mentionedMembers: [expect.objectContaining({ id: 'lawyer-id' })],
+          text: expect.stringContaining(
+            'falta: documento Comprovante de residência',
+          ),
         }),
       );
+    });
+
+    it('should stay silent when a document arrives and something is still missing', async () => {
+      const { service, repositories, chatMessageService, validator } = setup({
+        analysesByDeal: [finishedAnalysis],
+      });
+      repositories.negociacao.findOne.mockResolvedValue(ACCEPTED_DEAL);
+      validator.validateStageChange.mockRejectedValue(
+        new CommonQueryRunnerException(
+          'Missing required fields for stage DUE: documento Traslado',
+          CommonQueryRunnerExceptionCode.INVALID_QUERY_INPUT,
+          { userFriendlyMessage: { id: 'missing', message: 'falta' } },
+        ),
+      );
+
+      await service.startDueWhenReady(WORKSPACE_ID, {
+        precatorioIds: ['precatorio-id'],
+      });
+
+      expect(repositories.analiseJuridica.update).not.toHaveBeenCalled();
+      expect(chatMessageService.post).not.toHaveBeenCalled();
     });
 
     it('should still move to Due and say so when there is no responsible lawyer', async () => {
@@ -572,8 +658,15 @@ describe('PrecaturJuridicoService', () => {
           }),
         ],
       });
+      repositories.negociacao.findOne.mockResolvedValue(ACCEPTED_DEAL);
+      repositories.analiseJuridica.findOne.mockResolvedValue(
+        buildAnalysis({
+          status: 'PRE_ANALISE_FINALIZADA',
+          advogadoResponsavelId: null,
+        }),
+      );
 
-      await service.startDueOnProposalAccepted(WORKSPACE_ID, DEAL.id);
+      await service.startDueWhenReady(WORKSPACE_ID, { dealIds: [DEAL.id] });
 
       expect(repositories.analiseJuridica.update).toHaveBeenCalledWith(
         { id: 'analysis-id' },
@@ -581,7 +674,6 @@ describe('PrecaturJuridicoService', () => {
       );
       expect(chatMessageService.post).toHaveBeenCalledWith(
         expect.objectContaining({
-          mentionedMembers: [],
           text: expect.stringContaining('Ainda não há advogado responsável'),
         }),
       );
@@ -593,23 +685,41 @@ describe('PrecaturJuridicoService', () => {
         const { service, repositories, chatMessageService } = setup({
           analysesByDeal: [buildAnalysis({ status })],
         });
+        repositories.negociacao.findOne.mockResolvedValue(ACCEPTED_DEAL);
 
-        await service.startDueOnProposalAccepted(WORKSPACE_ID, DEAL.id);
+        await service.startDueWhenReady(
+          WORKSPACE_ID,
+          { dealIds: [DEAL.id] },
+          { notifyMissing: true },
+        );
 
         expect(repositories.analiseJuridica.update).not.toHaveBeenCalled();
         expect(chatMessageService.post).not.toHaveBeenCalled();
       },
     );
 
-    it('should do nothing when the deal has no analysis', async () => {
-      const { service, repositories, chatMessageService } = setup({});
+    it('should ignore an older analysis of the same deal', async () => {
+      const { service, repositories, validator } = setup({
+        analysesByDeal: [
+          buildAnalysis({
+            id: 'newer-analysis-id',
+            status: 'PRE_ANALISE_AUTOMATICA',
+            createdAt: '2026-12-01T12:00:00.000Z',
+          }),
+          finishedAnalysis,
+        ],
+      });
+      repositories.negociacao.findOne.mockResolvedValue(ACCEPTED_DEAL);
 
-      await service.startDueOnProposalAccepted(WORKSPACE_ID, DEAL.id);
+      await service.startDueWhenReady(WORKSPACE_ID, {
+        analysisIds: ['analysis-id'],
+      });
 
+      expect(validator.validateStageChange).not.toHaveBeenCalled();
       expect(repositories.analiseJuridica.update).not.toHaveBeenCalled();
-      expect(chatMessageService.post).not.toHaveBeenCalled();
     });
   });
+
   describe('author of the automation', () => {
     const VITORIA = {
       id: 'vitoria-id',
@@ -740,12 +850,16 @@ describe('PrecaturJuridicoService', () => {
       const { service, repositories } = setup({
         analysesByDeal: [buildAnalysis({ status: 'PRE_ANALISE_FINALIZADA' })],
       });
+      repositories.negociacao.findOne.mockResolvedValue({
+        ...DEAL,
+        aceite: true,
+      });
       repositories.workspaceMember.findOne.mockResolvedValue(VITORIA);
 
-      await service.startDueOnProposalAccepted(
+      await service.startDueWhenReady(
         WORKSPACE_ID,
-        DEAL.id,
-        'vitoria-id',
+        { dealIds: [DEAL.id] },
+        { actorMemberId: 'vitoria-id' },
       );
 
       expect(repositories.analiseJuridica.update).toHaveBeenCalledWith(

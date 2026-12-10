@@ -3,5 +3,6 @@
 export const PRECATUR_YEAR_FIELD_NAMES: readonly string[] = [
   'anoOrcamentario',
   'previsaoPagamentoAno',
+  'anoPagadorEnte',
   'exercicioPagamento',
 ];
