@@ -30,6 +30,7 @@ import {
   FieldMetadataType,
   type CoreObjectNameSingular,
 } from 'twenty-shared/types';
+import { isDefined } from 'twenty-shared/utils';
 
 type RecordFieldListProps = {
   instanceId: string;
@@ -95,7 +96,15 @@ export const RecordFieldList = ({
     onlyFieldMetadataIds,
   });
 
-  const hasFieldSelection = onlyFieldMetadataIds !== undefined;
+  const hasFieldSelection = isDefined(onlyFieldMetadataIds);
+
+  // os balões de hover/edição precisam montar a mesma lista para casar a posição
+  const fieldListOptions = {
+    excludeFieldMetadataIds,
+    showRelationSections,
+    excludeCreatedAtAndUpdatedAt,
+    onlyFieldMetadataIds,
+  };
 
   return (
     <RecordFieldListComponentInstanceContext.Provider
@@ -306,12 +315,12 @@ export const RecordFieldList = ({
       <RecordFieldListCellHoveredPortal
         objectMetadataItem={objectMetadataItem}
         recordId={objectRecordId}
-        onlyFieldMetadataIds={onlyFieldMetadataIds}
+        fieldListOptions={fieldListOptions}
       />
       <RecordFieldListCellEditModePortal
         objectMetadataItem={objectMetadataItem}
         recordId={objectRecordId}
-        onlyFieldMetadataIds={onlyFieldMetadataIds}
+        fieldListOptions={fieldListOptions}
       />
     </RecordFieldListComponentInstanceContext.Provider>
   );

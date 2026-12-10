@@ -16,7 +16,8 @@ type UseFieldListFieldMetadataItemsProps = {
   excludeCreatedAtAndUpdatedAt?: boolean;
   showRelationSections?: boolean;
   includeSystemObjectRelations?: boolean;
-  // Precatur: quando definido, mostra SÓ estes campos, nesta ordem (lista vinda de uma visão)
+  // Precatur: quando definido, mostra SÓ estes campos, nesta ordem (lista vinda de
+  // uma visão); campos de relação continuam dependendo de showRelationSections
   onlyFieldMetadataIds?: string[];
 };
 
@@ -60,9 +61,7 @@ export const useFieldListFieldMetadataItems = ({
         (!excludeCreatedAtAndUpdatedAt ||
           (fieldMetadataItem.name !== 'createdAt' &&
             fieldMetadataItem.name !== 'deletedAt')) &&
-        // com seleção de campos, um campo de relação escolhido aparece mesmo sem as seções de relação
         (showRelationSections ||
-          hasFieldSelection ||
           (fieldMetadataItem.type !== FieldMetadataType.RELATION &&
             fieldMetadataItem.type !== FieldMetadataType.MORPH_RELATION)),
     )

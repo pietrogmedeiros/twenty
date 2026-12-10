@@ -90,8 +90,8 @@ não só a de 07/12. Para desfazer só uma mudança, edite a lista no script e r
 O documento com todas as melhorias, o porquê de cada uma e as duas rodadas de revisão
 está com o Victor (`melhorias_crm_local.html`).
 
-### Rodada de 10/12 (branch )
+### Rodada de 10/12 (branch `feat/precatur-cartao-campos`)
 
 | # | Script | O que faz | Quando | Tipo |
 |---|---|---|---|---|
-| 27 |  | **Precatório e Análise Jurídica à vista na Negociação.** No topo da coluna da esquerda (acima da lista de campos), dois cartões: "Precatório" (a seta abre os campos dele) e "Análise Jurídica" (a seta abre só Ano orçamentário, Previsão Alfred, Valor líquido (pré-análise), Pendências e Honorários contratuais % e R$). Só exibe, não copia dado. A lista fica na visão "Análise na Negociação" (TABLE_WIDGET) ligada ao bloco por ; para mudar, edite  e rode  + . Sem o código desta branch, o cartão da análise abre todos os campos (não quebra). | depois do código (antes dele, abre todos os campos) | API |
+| 27 | `twenty_local_quickview_negociacao.py` | **Precatório e Análise Jurídica à vista na Negociação.** No topo da coluna da esquerda (acima da lista de campos), dois cartões: "Precatório" (a seta abre os campos dele) e "Análise Jurídica" (a seta abre só Ano orçamentário, Previsão Alfred, Valor líquido (pré-análise), Pendências e Honorários contratuais % e R$). Só exibe, não copia dado. A lista fica na visão "Análise na Negociação" (tipo `FIELDS_WIDGET`, não aparece no seletor de visões) ligada ao bloco por `configuration.viewId`; para mudar, edite `CAMPOS_ANALISE` e rode `desfazer` + `aplicar`. O `desfazer` recusa se o layout mudou na tela depois do `aplicar` (`desfazer forcar` desfaz assim mesmo) e só dá o registro por encerrado se tudo deu certo. Sem o código desta branch, o cartão da análise abre todos os campos (não quebra). | **depois do código** (antes dele, o cartão abre todos os campos) | API |

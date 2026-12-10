@@ -4,16 +4,23 @@ import { recordFieldListHoverPositionComponentState } from '@/object-record/reco
 import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
 import { isDefined } from 'twenty-shared/utils';
 
+// Precatur: as mesmas opções com que o RecordFieldList montou a lista; com
+// opções diferentes a posição do mouse aponta para outro campo
+export type FieldListOptions = {
+  excludeFieldMetadataIds?: string[];
+  showRelationSections?: boolean;
+  excludeCreatedAtAndUpdatedAt?: boolean;
+  onlyFieldMetadataIds?: string[];
+};
+
 type UseFieldListFieldMetadataFromPositionProps = {
   objectNameSingular: string;
-  // Precatur: a mesma seleção de campos da lista, senão a posição do mouse
-  // aponta para o campo errado
-  onlyFieldMetadataIds?: string[];
+  fieldListOptions?: FieldListOptions;
 };
 
 export const useFieldListFieldMetadataFromPosition = ({
   objectNameSingular,
-  onlyFieldMetadataIds,
+  fieldListOptions,
 }: UseFieldListFieldMetadataFromPositionProps) => {
   const recordFieldListHoverPosition = useAtomComponentStateValue(
     recordFieldListHoverPositionComponentState,
@@ -29,7 +36,7 @@ export const useFieldListFieldMetadataFromPosition = ({
     boxedRelationFieldMetadataItems,
   } = useFieldListFieldMetadataItems({
     objectNameSingular,
-    onlyFieldMetadataIds,
+    ...fieldListOptions,
   });
 
   const fieldMetadataItems = [
