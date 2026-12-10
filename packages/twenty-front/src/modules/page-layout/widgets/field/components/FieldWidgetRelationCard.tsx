@@ -19,6 +19,7 @@ import { FieldWidgetShowMoreButton } from '@/page-layout/widgets/field/component
 import { FIELD_WIDGET_RELATION_CARD_INITIAL_VISIBLE_ITEMS } from '@/page-layout/widgets/field/constants/FieldWidgetRelationCardInitialVisibleItems';
 import { FIELD_WIDGET_RELATION_CARD_LOAD_MORE_INCREMENT } from '@/page-layout/widgets/field/constants/FieldWidgetRelationCardLoadMoreIncrement';
 import { generateFieldWidgetInstanceId } from '@/page-layout/widgets/field/utils/generateFieldWidgetInstanceId';
+import { getRelationCardFieldSelection } from '@/page-layout/widgets/field/utils/getRelationCardFieldSelection';
 import { isFieldWidget } from '@/page-layout/widgets/field/utils/isFieldWidget';
 import { useCurrentWidget } from '@/page-layout/widgets/hooks/useCurrentWidget';
 import { useTargetRecord } from '@/ui/layout/contexts/useTargetRecord';
@@ -44,15 +45,15 @@ export const FieldWidgetRelationCard = ({
 }: FieldWidgetRelationCardProps) => {
   const widget = useCurrentWidget();
 
-  // Precatur: se o bloco tiver uma visão ligada (viewId), a seta abre só os campos
-  // visíveis dessa visão, na ordem dela. Sem visão, abre todos (comportamento original).
+  // Precatur: com uma visão FIELDS_WIDGET do objeto relacionado em viewId, a
+  // seta abre só os campos visíveis dela (ver getRelationCardFieldSelection)
   const { view: fieldSelectionView } = useViewById(
     isFieldWidget(widget) ? (widget.configuration.viewId ?? null) : null,
   );
-  const onlyFieldMetadataIds = fieldSelectionView?.viewFields
-    .filter((viewField) => viewField.isVisible)
-    .sort((a, b) => a.position - b.position)
-    .map((viewField) => viewField.fieldMetadataId);
+  const onlyFieldMetadataIds = getRelationCardFieldSelection({
+    view: fieldSelectionView,
+    relationObjectMetadataId: fieldDefinition.metadata.relationObjectMetadataId,
+  });
 
   const [expandedItem, setExpandedItem] = useState('');
   const [visibleItemsCount, setVisibleItemsCount] = useState(

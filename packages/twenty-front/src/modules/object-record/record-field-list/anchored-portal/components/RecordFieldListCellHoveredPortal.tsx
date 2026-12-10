@@ -3,7 +3,10 @@ import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/use
 import { type EnrichedObjectMetadataItem } from '@/object-metadata/types/EnrichedObjectMetadataItem';
 import { RecordFieldListCellHoveredPortalContent } from '@/object-record/record-field-list/anchored-portal/components/RecordFieldListCellHoveredPortalContent';
 import { RecordFieldListInputContextProvider } from '@/object-record/record-field-list/anchored-portal/components/RecordFieldListInputContextProvider';
-import { useFieldListFieldMetadataFromPosition } from '@/object-record/record-field-list/hooks/useFieldListFieldMetadataFromPosition';
+import {
+  type FieldListOptions,
+  useFieldListFieldMetadataFromPosition,
+} from '@/object-record/record-field-list/hooks/useFieldListFieldMetadataFromPosition';
 import { RecordFieldListComponentInstanceContext } from '@/object-record/record-field-list/states/contexts/RecordFieldListComponentInstanceContext';
 import { recordFieldListHoverPositionComponentState } from '@/object-record/record-field-list/states/recordFieldListHoverPositionComponentState';
 import { RECORD_INLINE_CELL_MULTILINE_MAX_ROWS } from '@/object-record/record-inline-cell/constants/RecordInlineCellMultilineMaxRows';
@@ -14,14 +17,14 @@ import { isDefined } from 'twenty-shared/utils';
 type RecordFieldListCellHoveredPortalProps = {
   objectMetadataItem: EnrichedObjectMetadataItem;
   recordId: string;
-  // Precatur: cartão de campos escolhidos (ver RecordFieldList)
-  onlyFieldMetadataIds?: string[];
+  // Precatur: as opções da lista (ver useFieldListFieldMetadataFromPosition)
+  fieldListOptions?: FieldListOptions;
 };
 
 export const RecordFieldListCellHoveredPortal = ({
   objectMetadataItem,
   recordId,
-  onlyFieldMetadataIds,
+  fieldListOptions,
 }: RecordFieldListCellHoveredPortalProps) => {
   const instanceId = useAvailableComponentInstanceIdOrThrow(
     RecordFieldListComponentInstanceContext,
@@ -33,8 +36,11 @@ export const RecordFieldListCellHoveredPortal = ({
 
   const { hoveredFieldMetadataItem } = useFieldListFieldMetadataFromPosition({
     objectNameSingular: objectMetadataItem.nameSingular,
-    onlyFieldMetadataIds,
+    fieldListOptions,
   });
+
+  // cartão de campos escolhidos: várias linhas, como a célula de baixo
+  const hasFieldSelection = isDefined(fieldListOptions?.onlyFieldMetadataIds);
 
   if (
     !isDefined(recordFieldListHoverPosition) ||
@@ -49,11 +55,9 @@ export const RecordFieldListCellHoveredPortal = ({
       objectMetadataItem={objectMetadataItem}
       recordId={recordId}
       instanceIdPrefix={instanceId}
-      isMultilineDisplay={onlyFieldMetadataIds !== undefined}
+      isMultilineDisplay={hasFieldSelection}
       displayedMaxRows={
-        onlyFieldMetadataIds !== undefined
-          ? RECORD_INLINE_CELL_MULTILINE_MAX_ROWS
-          : undefined
+        hasFieldSelection ? RECORD_INLINE_CELL_MULTILINE_MAX_ROWS : undefined
       }
     >
       <RecordFieldListInputContextProvider

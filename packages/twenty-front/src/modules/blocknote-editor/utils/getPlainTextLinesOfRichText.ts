@@ -1,7 +1,13 @@
 import type { PartialBlock } from '@blocknote/core';
 import { isUndefinedOrNull } from '~/utils/isUndefinedOrNull';
 
-type InlineContent = { text?: string; link?: string; content?: unknown };
+type InlineNode = {
+  type?: string;
+  text?: string;
+  href?: string;
+  content?: unknown;
+  rows?: { cells?: unknown[] }[];
+};
 
 const getInlineText = (content: unknown): string => {
   if (typeof content === 'string') {
@@ -13,30 +19,44 @@ const getInlineText = (content: unknown): string => {
   if (isUndefinedOrNull(content) || typeof content !== 'object') {
     return '';
   }
-  const inline = content as InlineContent;
-  if (typeof inline.text === 'string') {
-    return inline.text;
+  const node = content as InlineNode;
+  // tabela: uma célula depois da outra, separadas por " | ", linhas por "; "
+  if (node.type === 'tableContent' && Array.isArray(node.rows)) {
+    return node.rows
+      .map((row) =>
+        (Array.isArray(row?.cells) ? row.cells : [])
+          .map((cell) => getInlineText(cell).trim())
+          .join(' | '),
+      )
+      .join('; ');
+  }
+  if (typeof node.text === 'string') {
+    return node.text;
   }
   // link: o texto visível fica em content; sem ele, o endereço
-  if (!isUndefinedOrNull(inline.content)) {
-    return getInlineText(inline.content);
+  const linkText = getInlineText(node.content);
+  if (linkText !== '') {
+    return linkText;
   }
-  return typeof inline.link === 'string' ? inline.link : '';
+  return typeof node.href === 'string' ? node.href : '';
 };
 
-// Uma linha por bloco (parágrafo, item de lista...), incluindo blocos aninhados;
-// linhas vazias são descartadas
+// Precatur: uma linha por bloco (parágrafo, item de lista, tabela...), incluindo
+// blocos aninhados; linhas vazias são descartadas
 export const getPlainTextLinesOfRichText = (
-  blocks: PartialBlock[] | null,
+  blocks: PartialBlock[] | null | undefined,
 ): string[] => {
-  if (blocks === null) {
+  if (!Array.isArray(blocks)) {
     return [];
   }
 
   return blocks.flatMap((block) => {
+    if (isUndefinedOrNull(block)) {
+      return [];
+    }
     const line = getInlineText(block.content).trim();
     const children = getPlainTextLinesOfRichText(
-      (block.children as PartialBlock[] | undefined) ?? null,
+      block.children as PartialBlock[] | undefined,
     );
     return line === '' ? children : [line, ...children];
   });
