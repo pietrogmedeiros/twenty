@@ -55,7 +55,7 @@ const defaultSearchPlaceholder = msg`Search`;
 export const DropdownMenuSearchInput = forwardRef<
   HTMLInputElement,
   InputHTMLAttributes<HTMLInputElement>
->(({ value, onChange, placeholder, type }, forwardedRef) => {
+>(({ value, onChange, onKeyDown, placeholder, type }, forwardedRef) => {
   const { i18n } = useLingui();
   const { inputRef } = useInputFocusWithoutScrollOnMount();
   const ref = forwardedRef ?? inputRef;
@@ -64,7 +64,13 @@ export const DropdownMenuSearchInput = forwardRef<
     <StyledDropdownMenuSearchInputContainer>
       <StyledInput
         autoComplete="off"
-        {...{ onChange, placeholder: translatedPlaceholder, type, value }}
+        {...{
+          onChange,
+          onKeyDown,
+          placeholder: translatedPlaceholder,
+          type,
+          value,
+        }}
         ref={ref}
       />
     </StyledDropdownMenuSearchInputContainer>

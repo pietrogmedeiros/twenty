@@ -11,9 +11,15 @@ import {
   castAsNumberOrNull,
 } from '~/utils/cast-as-number-or-null';
 import { useNumberField } from '@/object-record/record-field/ui/meta-types/hooks/useNumberField';
+import { useNumberFormat } from '@/localization/hooks/useNumberFormat';
+import { computeDraftValueFromFieldValue } from '@/object-record/record-field/ui/utils/computeDraftValueFromFieldValue';
+import { isDefined } from 'twenty-shared/utils';
+import { parsePrecaturNumberText } from '@/precatur-fields/utils/parsePrecaturNumberText';
+import { getSeparatorsForNumberFormat } from '~/utils/format/getSeparatorsForNumberFormat';
 
 export const NumberFieldInput = () => {
-  const { fieldDefinition, draftValue, setDraftValue } = useNumberField();
+  const { fieldDefinition, fieldValue, draftValue, setDraftValue } =
+    useNumberField();
 
   const { onEnter, onEscape, onClickOutside, onTab, onShiftTab } = useContext(
     FieldInputEventContext,
@@ -23,9 +29,32 @@ export const NumberFieldInput = () => {
     RecordFieldComponentInstanceContext,
   );
 
+  const { numberFormat } = useNumberFormat();
+  const { radix } = getSeparatorsForNumberFormat(numberFormat);
+
+  // Precatur: texto digitado ou colado no formato brasileiro vira número
+  // ("12,5" → 12,5; "58.000" → 58000; "R$ 1.234,56" → 1234,56). O texto
+  // igual ao valor gravado fica como está: o rascunho mostra o valor com
+  // ponto decimal ("1.125") e abrir e fechar o campo não pode virar milhar.
+  // Texto que não dá para ler segue a conversão original
+  const persistedDraftValue = computeDraftValueFromFieldValue({
+    fieldDefinition,
+    fieldValue,
+  });
+  const persistedText = isDefined(persistedDraftValue)
+    ? String(persistedDraftValue)
+    : '';
+
+  const normalizeNumberText = (text: string) =>
+    text.trim() === '' || text === persistedText
+      ? text
+      : (parsePrecaturNumberText(text, radix) ?? text);
+
   const getNumberValueToPersist = (
-    newValue: string,
+    rawValue: string,
   ): { success: boolean; value?: any } => {
+    const newValue = normalizeNumberText(rawValue);
+
     if (fieldDefinition?.metadata?.settings?.type === 'percentage') {
       const newValueEscaped = newValue.replaceAll('%', '');
 

@@ -1,9 +1,20 @@
 import { isDefined } from 'twenty-shared/utils';
 import { styled } from '@linaria/react';
-import { useContext, useEffect, useRef, useState } from 'react';
+import {
+  type ClipboardEvent,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 
+import { LightCopyIconButton } from '@/object-record/record-field/ui/components/LightCopyIconButton';
 import { useRegisterInputEvents } from '@/object-record/record-field/ui/meta-types/input/hooks/useRegisterInputEvents';
 import { useNumberFormat } from '@/localization/hooks/useNumberFormat';
+import {
+  formatPrecaturNumberTextForCopy,
+  parsePrecaturNumberText,
+} from '@/precatur-fields/utils/parsePrecaturNumberText';
 import { CURRENCIES } from '@/settings/data-model/constants/Currencies';
 import { CurrencyPickerDropdownButton } from '@/ui/input/components/internal/currency/components/CurrencyPickerDropdownButton';
 import { type Currency } from '@/ui/input/components/internal/types/Currency';
@@ -101,6 +112,29 @@ export const CurrencyInput = ({
     onChange?.(value);
   };
 
+  // Precatur: a máscara trata cada caractere colado como digitado e o ponto
+  // vira vírgula decimal ("1.234,56" ficava 1,234). Número com separador ou
+  // moeda ("R$ 1.234,56", "1,234.56") é lido inteiro e vira o valor do campo,
+  // arredondado às casas do campo; só dígitos seguem para a máscara (entram
+  // na posição do cursor); texto que não é número é recusado
+  const handlePaste = (event: ClipboardEvent<HTMLInputElement>) => {
+    const pastedText = event.clipboardData.getData('text');
+
+    if (/^\d+$/.test(pastedText.trim())) {
+      return;
+    }
+
+    event.preventDefault();
+
+    const parsedValue = parsePrecaturNumberText(pastedText, radix);
+
+    if (parsedValue === null) {
+      return;
+    }
+
+    handleChange(Number(parsedValue).toFixed(decimals ?? 2));
+  };
+
   const handleCurrencyChange = (currency: Currency) => {
     onSelect?.(currency.value);
   };
@@ -142,6 +176,7 @@ export const CurrencyInput = ({
           radix={radix}
           scale={decimals}
           onAccept={(value: string) => handleChange(value)}
+          onPaste={handlePaste}
           inputRef={wrapperRef}
           autoComplete="off"
           placeholder={placeholder}
@@ -150,6 +185,19 @@ export const CurrencyInput = ({
           unmask
         />
       </StyledIMaskInput>
+      {/* Precatur: copiar o valor como aparece na tela, igual aos campos de
+          texto; o clique não tira o foco do campo */}
+      {internalText !== '' && (
+        <div onMouseDown={(event) => event.preventDefault()}>
+          <LightCopyIconButton
+            copyText={formatPrecaturNumberTextForCopy(
+              internalText,
+              thousandsSeparator,
+              radix,
+            )}
+          />
+        </div>
+      )}
     </StyledContainer>
   );
 };
