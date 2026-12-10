@@ -62,7 +62,7 @@ export const PrecaturDocumentReminderManagerSection = () => {
     <Section>
       <H2Title
         title="Cobrança de documentos"
-        description="Enquanto faltar documento exigido para a Due, o responsável comercial é cobrado no bate-papo do negócio uma vez por dia útil, por 5 dias. Depois disso, a pessoa escolhida aqui é avisada uma única vez e a cobrança encerra."
+        description="Começa quando o aceite do negócio é marcado como Sim. Enquanto faltar documento exigido para a Due, o responsável comercial é cobrado no bate-papo do negócio uma vez por dia útil, por 5 dias. Depois disso, a pessoa escolhida aqui é avisada uma única vez e a cobrança encerra."
       />
       <Select
         dropdownId="precatur-document-reminder-manager"

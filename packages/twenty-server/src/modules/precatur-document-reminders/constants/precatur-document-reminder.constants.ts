@@ -1,16 +1,18 @@
-// Cobrança diária de documentos (jurídico, nov/2026): começa quando a Análise
-// Jurídica entra na Pré Análise e, enquanto faltar documento exigido para a
-// Due ou para a Análise definitiva, cobra o responsável comercial no
-// bate-papo do negócio por 5 dias úteis;
-// depois o gestor comercial é avisado uma vez e a cobrança encerra. Continua
-// mesmo se a análise sair da Pré Análise (a Due só vem depois do aceite, e o
-// comercial já junta os documentos enquanto negocia); para quando a análise
-// recebe a decisão final (aprovada, com ressalvas ou reprovada).
+// Cobrança diária de documentos (jurídico, nov/2026; gatilho no aceite desde
+// 10/12): começa quando o aceite do negócio vira "Sim" (na análise mais recente
+// do negócio, ou quando a análise é criada/ligada a um negócio que já tem o
+// aceite) e, enquanto faltar documento exigido para a Due ou para a Análise
+// definitiva, cobra o responsável comercial no bate-papo do negócio por 5 dias
+// úteis; depois o gestor comercial é avisado uma vez e a cobrança encerra.
+// Para quando a análise recebe a decisão final (aprovada, com ressalvas ou
+// reprovada). Se o aceite for desmarcado, a cobrança fica parada (campo vazio)
+// até o aceite voltar.
 // Campos criados por precatur-build/criar-direito-creditorio.mjs
 export const PRECATUR_DOCUMENT_REMINDER = {
   analysisObjectName: 'analiseJuridica',
   stageFieldName: 'status',
-  startStage: 'PRE_ANALISE_AUTOMATICA',
+  dealObjectName: 'negociacao',
+  acceptanceFieldName: 'aceite',
   stopStages: ['APROVADO', 'COM_RESSALVAS', 'REPROVADO'] as readonly string[],
   // Etapas cujas regras definem os documentos cobrados do comercial: o
   // documento pessoal vale para a Due e o processo do precatório para a Análise

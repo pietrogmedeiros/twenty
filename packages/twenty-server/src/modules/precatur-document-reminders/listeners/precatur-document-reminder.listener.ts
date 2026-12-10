@@ -13,12 +13,13 @@ import { PRECATUR_DOCUMENT_REMINDER } from 'src/modules/precatur-document-remind
 import { PrecaturDocumentReminderService } from 'src/modules/precatur-document-reminders/services/precatur-document-reminder.service';
 import { PrecaturMigrationModeService } from 'src/modules/precatur-migration-mode/services/precatur-migration-mode.service';
 
-type AnalysisRecord = Record<string, unknown> & { id: string };
+type PrecaturRecord = Record<string, unknown> & { id: string };
 
-const { analysisObjectName, stageFieldName, startStage } =
+const { analysisObjectName, dealObjectName, acceptanceFieldName } =
   PRECATUR_DOCUMENT_REMINDER;
 
-// Análise criada ou movida para a Pré Análise → começa a cobrança
+// Gatilho da cobrança: aceite do negócio virou "Sim", ou análise criada/ligada
+// a um negócio que já tem o aceite
 @Injectable()
 export class PrecaturDocumentReminderListener {
   private readonly logger = new Logger(PrecaturDocumentReminderListener.name);
@@ -28,60 +29,84 @@ export class PrecaturDocumentReminderListener {
     private readonly precaturDocumentReminderService: PrecaturDocumentReminderService,
   ) {}
 
-  @OnDatabaseBatchEvent(analysisObjectName, DatabaseEventAction.CREATED)
-  async handleCreatedEvent(
-    payload: WorkspaceEventBatch<ObjectRecordCreateEvent<AnalysisRecord>>,
+  @OnDatabaseBatchEvent(dealObjectName, DatabaseEventAction.UPDATED)
+  async handleDealUpdatedEvent(
+    payload: WorkspaceEventBatch<ObjectRecordUpdateEvent<PrecaturRecord>>,
   ) {
     // Modo migração: o script do Bitrix grava registros já na etapa final
     if (await this.precaturMigrationModeService.isActive(payload.workspaceId)) {
       return;
     }
 
-    await this.start(
-      payload.workspaceId,
-      payload.events
-        .map((event) => event.properties.after)
-        .filter((record) => record[stageFieldName] === startStage)
-        .map((record) => record.id),
+    const dealIds = payload.events
+      .filter(
+        (event) =>
+          isDefined(event.properties.diff?.[acceptanceFieldName]) &&
+          event.properties.before?.[acceptanceFieldName] !== true &&
+          event.properties.after?.[acceptanceFieldName] === true,
+      )
+      .map((event) => event.properties.after.id);
+
+    await this.run('deal accepted', () =>
+      this.precaturDocumentReminderService.startForAcceptedDeals(
+        payload.workspaceId,
+        dealIds,
+      ),
+    );
+  }
+
+  @OnDatabaseBatchEvent(analysisObjectName, DatabaseEventAction.CREATED)
+  async handleAnalysisCreatedEvent(
+    payload: WorkspaceEventBatch<ObjectRecordCreateEvent<PrecaturRecord>>,
+  ) {
+    if (await this.precaturMigrationModeService.isActive(payload.workspaceId)) {
+      return;
+    }
+
+    const analysisIds = payload.events
+      .map((event) => event.properties.after)
+      .filter((record) => isDefined(record.negociacaoId))
+      .map((record) => record.id);
+
+    await this.run('analysis created', () =>
+      this.precaturDocumentReminderService.startIfDealAccepted(
+        payload.workspaceId,
+        analysisIds,
+      ),
     );
   }
 
   @OnDatabaseBatchEvent(analysisObjectName, DatabaseEventAction.UPDATED)
-  async handleUpdatedEvent(
-    payload: WorkspaceEventBatch<ObjectRecordUpdateEvent<AnalysisRecord>>,
+  async handleAnalysisUpdatedEvent(
+    payload: WorkspaceEventBatch<ObjectRecordUpdateEvent<PrecaturRecord>>,
   ) {
-    // Modo migração: o script do Bitrix grava registros já na etapa final
     if (await this.precaturMigrationModeService.isActive(payload.workspaceId)) {
       return;
     }
 
-    await this.start(
-      payload.workspaceId,
-      payload.events
-        .filter(
-          (event) =>
-            isDefined(event.properties.diff?.[stageFieldName]) &&
-            event.properties.before?.[stageFieldName] !== startStage &&
-            event.properties.after?.[stageFieldName] === startStage,
-        )
-        .map((event) => event.properties.after.id),
+    const analysisIds = payload.events
+      .filter(
+        (event) =>
+          isDefined(event.properties.diff?.negociacaoId) &&
+          isDefined(event.properties.after?.negociacaoId),
+      )
+      .map((event) => event.properties.after.id);
+
+    await this.run('analysis linked to deal', () =>
+      this.precaturDocumentReminderService.startIfDealAccepted(
+        payload.workspaceId,
+        analysisIds,
+      ),
     );
   }
 
-  private async start(workspaceId: string, analysisIds: string[]) {
-    if (analysisIds.length === 0) {
-      return;
-    }
-
+  private async run(reason: string, callback: () => Promise<void>) {
     try {
-      await this.precaturDocumentReminderService.start(
-        workspaceId,
-        analysisIds,
-      );
+      await callback();
     } catch (error) {
       // Workspace sem os campos da cobrança (script não rodado) cai aqui
       this.logger.debug(
-        `Document reminder not started: ${error instanceof Error ? error.message : String(error)}`,
+        `Document reminder not started (${reason}): ${error instanceof Error ? error.message : String(error)}`,
       );
     }
   }

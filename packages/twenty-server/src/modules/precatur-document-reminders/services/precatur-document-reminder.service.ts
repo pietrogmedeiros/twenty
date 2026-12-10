@@ -28,15 +28,23 @@ type AnalysisRecord = {
   cobrancaDocumentos: string | null;
   cobrancaDocumentosEnviadas: number | null;
   cobrancaDocumentosUltimaEm: string | null;
+  createdAt?: string;
 };
 
 type DealRecord = {
   id: string;
   name: string | null;
   responsavelComercialId: string | null;
+  aceite?: boolean | null;
 };
 
-const { status } = PRECATUR_DOCUMENT_REMINDER;
+const { status, stopStages } = PRECATUR_DOCUMENT_REMINDER;
+
+const isStopStage = (analysis: AnalysisRecord) =>
+  stopStages.includes(analysis.status ?? '');
+
+const hasAcceptance = (deal: DealRecord | null | undefined) =>
+  deal?.[PRECATUR_DOCUMENT_REMINDER.acceptanceFieldName] === true;
 
 // "Hoje" no fuso de Brasília, no formato do campo DATE
 const getTodayInBrazil = (now: Date) =>
@@ -52,21 +60,134 @@ export class PrecaturDocumentReminderService {
     private readonly precaturChatSystemMessageService: PrecaturChatSystemMessageService,
   ) {}
 
-  // Análise entrou na Pré Análise: (re)começa a contagem. Se os documentos já
-  // estiverem na pasta, o cron encerra sem mandar nada.
-  async start(workspaceId: string, analysisIds: string[]) {
+  // Aceite do negócio virou "Sim": (re)começa a contagem na análise mais
+  // recente de cada negócio. Se os documentos já estiverem na pasta, o cron
+  // encerra sem mandar nada.
+  async startForAcceptedDeals(workspaceId: string, dealIds: string[]) {
+    if (dealIds.length === 0) {
+      return;
+    }
+
     await this.inWorkspace(workspaceId, async () => {
       const analysisRepository = await this.getAnalysisRepository(workspaceId);
+      const dealRepository = await this.getDealRepository(workspaceId);
+      const deals = await dealRepository.find({
+        where: { id: In([...new Set(dealIds)]) },
+      });
+      const toStart: AnalysisRecord[] = [];
 
-      await analysisRepository.update(
-        { id: In(analysisIds) },
-        {
-          cobrancaDocumentos: status.active,
-          cobrancaDocumentosEnviadas: 0,
-          cobrancaDocumentosUltimaEm: null,
-        },
-      );
+      for (const deal of deals.filter(hasAcceptance)) {
+        const latest = await this.findLatestAnalysis(
+          analysisRepository,
+          deal.id,
+        );
+
+        if (isDefined(latest) && !isStopStage(latest)) {
+          toStart.push(latest);
+        }
+      }
+
+      await this.activate(analysisRepository, toStart);
     });
+  }
+
+  // Análise criada ou ligada a um negócio: se o negócio já tem o aceite (ele é
+  // livre e pode vir antes do Jurídico), a cobrança começa na hora
+  async startIfDealAccepted(workspaceId: string, analysisIds: string[]) {
+    if (analysisIds.length === 0) {
+      return;
+    }
+
+    await this.inWorkspace(workspaceId, async () => {
+      const analysisRepository = await this.getAnalysisRepository(workspaceId);
+      const analyses = await analysisRepository.find({
+        where: { id: In([...new Set(analysisIds)]) },
+      });
+      const dealById = await this.getDealsById(workspaceId, analyses);
+      const toStart: AnalysisRecord[] = [];
+
+      for (const analysis of analyses) {
+        if (
+          !isDefined(analysis.negociacaoId) ||
+          isStopStage(analysis) ||
+          analysis.cobrancaDocumentos === status.active ||
+          !hasAcceptance(dealById.get(analysis.negociacaoId))
+        ) {
+          continue;
+        }
+
+        const latest = await this.findLatestAnalysis(
+          analysisRepository,
+          analysis.negociacaoId,
+        );
+
+        if (latest?.id === analysis.id) {
+          toStart.push(analysis);
+        }
+      }
+
+      await this.activate(analysisRepository, toStart);
+    });
+  }
+
+  // Liga a cobrança e para a de outras análises do mesmo negócio (negócio que
+  // voltou ao Jurídico ganha análise nova): uma cobrança por negócio
+  private async activate(
+    analysisRepository: Awaited<
+      ReturnType<PrecaturDocumentReminderService['getAnalysisRepository']>
+    >,
+    analyses: AnalysisRecord[],
+  ) {
+    if (analyses.length === 0) {
+      return;
+    }
+
+    const analysisIds = analyses.map((analysis) => analysis.id);
+    const dealIds = [
+      ...new Set(analyses.map((analysis) => analysis.negociacaoId)),
+    ].filter(isDefined);
+
+    if (dealIds.length > 0) {
+      const others = (
+        await analysisRepository.find({
+          where: {
+            negociacaoId: In(dealIds),
+            cobrancaDocumentos: status.active,
+          },
+        })
+      ).filter((analysis) => !analysisIds.includes(analysis.id));
+
+      if (others.length > 0) {
+        await analysisRepository.update(
+          { id: In(others.map((analysis) => analysis.id)) },
+          { cobrancaDocumentos: null },
+        );
+      }
+    }
+
+    await analysisRepository.update(
+      { id: In(analysisIds) },
+      {
+        cobrancaDocumentos: status.active,
+        cobrancaDocumentosEnviadas: 0,
+        cobrancaDocumentosUltimaEm: null,
+      },
+    );
+  }
+
+  private async findLatestAnalysis(
+    analysisRepository: Awaited<
+      ReturnType<PrecaturDocumentReminderService['getAnalysisRepository']>
+    >,
+    dealId: string,
+  ): Promise<AnalysisRecord | null> {
+    const [analysis] = await analysisRepository.find({
+      where: { negociacaoId: dealId },
+      order: { createdAt: 'DESC' },
+      take: 1,
+    });
+
+    return analysis ?? null;
   }
 
   // Workspace sem os campos da cobrança lança erro e o cron só registra e segue
@@ -126,6 +247,20 @@ export class PrecaturDocumentReminderService {
       const manager = await this.getManager(workspaceId);
 
       for (const analysis of analyses) {
+        const deal = isDefined(analysis.negociacaoId)
+          ? dealById.get(analysis.negociacaoId)
+          : undefined;
+
+        // Sem aceite (desmarcado, ou cobrança antiga ligada pela Pré Análise):
+        // a cobrança fica parada, sem mensagem, e volta quando o aceite voltar
+        if (!isStopStage(analysis) && !hasAcceptance(deal)) {
+          await analysisRepository.update(
+            { id: analysis.id },
+            { cobrancaDocumentos: null },
+          );
+          continue;
+        }
+
         const missingByStage = getPrecaturMissingDocumentsByStage({
           ruleItemsByStage,
           record:
@@ -137,9 +272,7 @@ export class PrecaturDocumentReminderService {
         const missing = missingByStage.flatMap((group) => group.missing);
         const sentCount = analysis.cobrancaDocumentosEnviadas ?? 0;
         const action = getPrecaturDocumentReminderAction({
-          isStopped: PRECATUR_DOCUMENT_REMINDER.stopStages.includes(
-            analysis.status ?? '',
-          ),
+          isStopped: isStopStage(analysis),
           missingCount: missing.length,
           sentCount,
           lastSentOn: analysis.cobrancaDocumentosUltimaEm,
@@ -162,9 +295,6 @@ export class PrecaturDocumentReminderService {
           continue;
         }
 
-        const deal = isDefined(analysis.negociacaoId)
-          ? dealById.get(analysis.negociacaoId)
-          : undefined;
         const responsible = isDefined(deal?.responsavelComercialId)
           ? memberById.get(deal.responsavelComercialId)
           : undefined;
@@ -268,15 +398,18 @@ export class PrecaturDocumentReminderService {
       return new Map<string, DealRecord>();
     }
 
-    const dealRepository =
-      await this.globalWorkspaceOrmManager.getRepository<DealRecord>(
-        workspaceId,
-        'negociacao',
-        { shouldBypassPermissionChecks: true },
-      );
+    const dealRepository = await this.getDealRepository(workspaceId);
     const deals = await dealRepository.find({ where: { id: In(dealIds) } });
 
     return new Map(deals.map((deal) => [deal.id, deal]));
+  }
+
+  private getDealRepository(workspaceId: string) {
+    return this.globalWorkspaceOrmManager.getRepository<DealRecord>(
+      workspaceId,
+      PRECATUR_DOCUMENT_REMINDER.dealObjectName,
+      { shouldBypassPermissionChecks: true },
+    );
   }
 
   private async getMembersById(workspaceId: string, deals: DealRecord[]) {
