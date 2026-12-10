@@ -15,8 +15,16 @@ import { PrecaturMigrationModeService } from 'src/modules/precatur-migration-mod
 
 type PrecaturRecord = Record<string, unknown> & { id: string };
 
-const { analysisObjectName, dealObjectName, acceptanceFieldName } =
-  PRECATUR_DOCUMENT_REMINDER;
+const {
+  analysisObjectName,
+  dealObjectName,
+  acceptanceFieldName,
+  stageFieldName,
+  pausedStages,
+} = PRECATUR_DOCUMENT_REMINDER;
+
+const isPausedStage = (stage: unknown) =>
+  typeof stage === 'string' && pausedStages.includes(stage);
 
 // Gatilho da cobrança: aceite do negócio virou "Sim", ou análise criada/ligada
 // a um negócio que já tem o aceite
@@ -84,15 +92,27 @@ export class PrecaturDocumentReminderListener {
       return;
     }
 
+    // Ligada a um negócio, ou saiu de "Perdido no comercial" (negócio
+    // recuperado): religa se o negócio tem o aceite
     const analysisIds = payload.events
-      .filter(
-        (event) =>
-          isDefined(event.properties.diff?.negociacaoId) &&
-          isDefined(event.properties.after?.negociacaoId),
-      )
+      .filter((event) => {
+        const { before, after, diff } = event.properties;
+
+        if (!isDefined(after?.negociacaoId)) {
+          return false;
+        }
+
+        const isLinkedToDeal = isDefined(diff?.negociacaoId);
+        const isRecovered =
+          isDefined(diff?.[stageFieldName]) &&
+          isPausedStage(before?.[stageFieldName]) &&
+          !isPausedStage(after?.[stageFieldName]);
+
+        return isLinkedToDeal || isRecovered;
+      })
       .map((event) => event.properties.after.id);
 
-    await this.run('analysis linked to deal', () =>
+    await this.run('analysis linked to deal or recovered', () =>
       this.precaturDocumentReminderService.startIfDealAccepted(
         payload.workspaceId,
         analysisIds,

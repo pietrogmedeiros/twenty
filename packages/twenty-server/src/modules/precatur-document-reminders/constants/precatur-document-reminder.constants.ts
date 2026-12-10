@@ -14,6 +14,9 @@ export const PRECATUR_DOCUMENT_REMINDER = {
   dealObjectName: 'negociacao',
   acceptanceFieldName: 'aceite',
   stopStages: ['APROVADO', 'COM_RESSALVAS', 'REPROVADO'] as readonly string[],
+  // Negócio perdido no comercial: a análise fica parada nesta etapa e a
+  // cobrança também (sem mensagem); volta quando o negócio é recuperado
+  pausedStages: ['PERDIDO_COMERCIAL'] as readonly string[],
   // Etapas cujas regras definem os documentos cobrados do comercial: o
   // documento pessoal vale para a Due e o processo do precatório para a Análise
   // definitiva. O que o jurídico mesmo produz (espelho fiscal) não é cobrado.

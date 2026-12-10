@@ -293,6 +293,33 @@ describe('PrecaturDocumentReminderService', () => {
     });
   });
 
+  describe('paused stage', () => {
+    it('should not start on an analysis lost in commercial', async () => {
+      const lost = analysis({ id: 'lost', status: 'PERDIDO_COMERCIAL' });
+      const { service } = setup({
+        analyses: [lost],
+        deals: [deal({ id: 'deal-id' })],
+      });
+
+      await service.startForAcceptedDeals(WORKSPACE_ID, ['deal-id']);
+      await service.startIfDealAccepted(WORKSPACE_ID, ['lost']);
+
+      expect(lost.cobrancaDocumentos).toBeNull();
+    });
+
+    it('should start again when the deal is recovered', async () => {
+      const recovered = analysis({ id: 'recovered', status: 'DUE' });
+      const { service } = setup({
+        analyses: [recovered],
+        deals: [deal({ id: 'deal-id' })],
+      });
+
+      await service.startIfDealAccepted(WORKSPACE_ID, ['recovered']);
+
+      expect(recovered).toMatchObject(ACTIVE);
+    });
+  });
+
   describe('processReminders', () => {
     const NOW = new Date('2026-12-11T12:00:00.000Z');
 
@@ -344,6 +371,25 @@ describe('PrecaturDocumentReminderService', () => {
         cobrancaDocumentosEnviadas: 1,
         cobrancaDocumentosUltimaEm: '2026-12-11',
       });
+    });
+
+    it('should pause without a message while the deal is lost in commercial', async () => {
+      const lost = analysis({
+        id: 'lost',
+        status: 'PERDIDO_COMERCIAL',
+        ...ACTIVE,
+        cobrancaDocumentosEnviadas: 2,
+      });
+      const { service, chatService } = setup({
+        analyses: [lost],
+        deals: [deal({ id: 'deal-id' })],
+      });
+
+      await service.processReminders(WORKSPACE_ID, NOW);
+
+      expect(lost.cobrancaDocumentos).toBeNull();
+      expect(lost.cobrancaDocumentosEnviadas).toBe(2);
+      expect(chatService.post).not.toHaveBeenCalled();
     });
 
     it('should close a decided analysis even without acceptance', async () => {

@@ -38,10 +38,13 @@ type DealRecord = {
   aceite?: boolean | null;
 };
 
-const { status, stopStages } = PRECATUR_DOCUMENT_REMINDER;
+const { status, stopStages, pausedStages } = PRECATUR_DOCUMENT_REMINDER;
 
 const isStopStage = (analysis: AnalysisRecord) =>
   stopStages.includes(analysis.status ?? '');
+
+const isPausedStage = (analysis: AnalysisRecord) =>
+  pausedStages.includes(analysis.status ?? '');
 
 const hasAcceptance = (deal: DealRecord | null | undefined) =>
   deal?.[PRECATUR_DOCUMENT_REMINDER.acceptanceFieldName] === true;
@@ -82,7 +85,11 @@ export class PrecaturDocumentReminderService {
           deal.id,
         );
 
-        if (isDefined(latest) && !isStopStage(latest)) {
+        if (
+          isDefined(latest) &&
+          !isStopStage(latest) &&
+          !isPausedStage(latest)
+        ) {
           toStart.push(latest);
         }
       }
@@ -110,6 +117,7 @@ export class PrecaturDocumentReminderService {
         if (
           !isDefined(analysis.negociacaoId) ||
           isStopStage(analysis) ||
+          isPausedStage(analysis) ||
           analysis.cobrancaDocumentos === status.active ||
           !hasAcceptance(dealById.get(analysis.negociacaoId))
         ) {
@@ -251,9 +259,13 @@ export class PrecaturDocumentReminderService {
           ? dealById.get(analysis.negociacaoId)
           : undefined;
 
-        // Sem aceite (desmarcado, ou cobrança antiga ligada pela Pré Análise):
-        // a cobrança fica parada, sem mensagem, e volta quando o aceite voltar
-        if (!isStopStage(analysis) && !hasAcceptance(deal)) {
+        // Sem aceite (desmarcado, ou cobrança antiga ligada pela Pré Análise)
+        // ou negócio perdido no comercial: a cobrança fica parada, sem
+        // mensagem, e volta com o aceite ou com a recuperação do negócio
+        if (
+          !isStopStage(analysis) &&
+          (isPausedStage(analysis) || !hasAcceptance(deal))
+        ) {
           await analysisRepository.update(
             { id: analysis.id },
             { cobrancaDocumentos: null },

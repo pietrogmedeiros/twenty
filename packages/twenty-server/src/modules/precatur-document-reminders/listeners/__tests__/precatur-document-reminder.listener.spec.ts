@@ -109,6 +109,34 @@ describe('PrecaturDocumentReminderListener', () => {
     );
   });
 
+  it('should check the deal acceptance when an analysis leaves the commercial loss', async () => {
+    const { listener, reminderService } = setup();
+
+    await listener.handleAnalysisUpdatedEvent(
+      updateBatch([
+        {
+          before: { status: 'PERDIDO_COMERCIAL' },
+          after: { id: 'recovered', status: 'DUE', negociacaoId: 'deal-id' },
+          diff: { status: { before: 'PERDIDO_COMERCIAL', after: 'DUE' } },
+        },
+        {
+          before: { status: 'DUE' },
+          after: {
+            id: 'lost',
+            status: 'PERDIDO_COMERCIAL',
+            negociacaoId: 'deal-id',
+          },
+          diff: { status: { before: 'DUE', after: 'PERDIDO_COMERCIAL' } },
+        },
+      ]),
+    );
+
+    expect(reminderService.startIfDealAccepted).toHaveBeenCalledWith(
+      WORKSPACE_ID,
+      ['recovered'],
+    );
+  });
+
   it('should do nothing in migration mode', async () => {
     const { listener, reminderService } = setup({ migrationMode: true });
 
