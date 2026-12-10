@@ -48,3 +48,12 @@ export const PRECATUR_PRECATORIO_NUMBER_FIELD_NAME = 'numeroPrecatorio';
 // Valor calculado (não é campo do objeto): quem valida grava aqui se o caso já
 // tem Nº de precatório. Sem ele, o processo é cobrado (lado seguro)
 export const PRECATUR_HAS_PRECATORIO_NUMBER_KEY = '__temNumeroPrecatorio';
+
+// Regra condicional do Pagamento (10/12/2026): "documento:<TIPO>_SE_AO_CEDENTE"
+// exige o documento só no pagamento ao cedente (o recebimento do ente, que
+// também passa pela etapa "Pago" na ordem, fica livre)
+export const PRECATUR_ASSIGNOR_PAYMENT_ONLY_RULE_SUFFIX = '_SE_AO_CEDENTE';
+
+export const PRECATUR_PAYMENT_TYPE_FIELD_NAME = 'tipo';
+
+export const PRECATUR_ASSIGNOR_PAYMENT_TYPE = 'PAGAMENTO_AO_CEDENTE';

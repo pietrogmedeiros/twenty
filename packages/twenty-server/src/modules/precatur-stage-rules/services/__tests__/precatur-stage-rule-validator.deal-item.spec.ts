@@ -140,7 +140,27 @@ describe('PrecaturStageRuleValidatorService — item "negociacao:<campo>"', () =
     });
 
     await expect(moveToDue(service)).resolves.toBeUndefined();
-    expect(repositories.negociacao.find).toHaveBeenCalledTimes(1);
+    expect(repositories.negociacao.find).toHaveBeenCalledWith({
+      where: { id: expect.objectContaining({ value: ['deal-id'] }) },
+    });
+  });
+
+  it('should use the deal set in the same update, not the stored one', async () => {
+    const { service, repositories } = setup({
+      deal: { id: 'other-deal-id', aceite: true },
+    });
+
+    await expect(
+      service.validateStageChange({
+        authContext: AUTH,
+        objectName: 'analiseJuridica',
+        recordIds: ['analysis-id'],
+        data: { status: 'DUE', negociacaoId: 'other-deal-id' },
+      }),
+    ).resolves.toBeUndefined();
+    expect(repositories.negociacao.find).toHaveBeenCalledWith({
+      where: { id: expect.objectContaining({ value: ['other-deal-id'] }) },
+    });
   });
 
   it('should count the item as missing when the analysis has no deal', async () => {

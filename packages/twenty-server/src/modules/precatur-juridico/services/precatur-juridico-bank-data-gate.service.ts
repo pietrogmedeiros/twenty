@@ -12,9 +12,9 @@ import { type WorkspaceAuthContext } from 'src/engine/core-modules/auth/types/wo
 import { GlobalWorkspaceOrmManager } from 'src/engine/twenty-orm/global-workspace-datasource/global-workspace-orm.manager';
 import {
   PRECATUR_JURIDICO_DEAL_BANK_DATA_FIELD_NAME,
-  PRECATUR_JURIDICO_DEAL_CLOSED_STAGE_VALUE,
   PRECATUR_JURIDICO_DEAL_OBJECT_NAME,
 } from 'src/modules/precatur-juridico/constants/precatur-juridico.constants';
+import { PrecaturJuridicoPaymentService } from 'src/modules/precatur-juridico/services/precatur-juridico-payment.service';
 import { type PrecaturJuridicoDeal } from 'src/modules/precatur-juridico/types/precatur-juridico.types';
 
 const normalizeBankData = (value: unknown) =>
@@ -22,15 +22,17 @@ const normalizeBankData = (value: unknown) =>
 
 // Precatur: os dados bancários do cedente saem da negociação para o pagamento
 // ao cedente, que nasce quando o negócio entra em "Fechado"
-// (PrecaturJuridicoPaymentService). A partir do Fechado eles ficam travados na
-// negociação: a correção é feita pelo Financeiro direto no pagamento. Evita
-// trocar a conta do cedente pouco antes do pagamento. Até o Fechado o campo é
-// livre (até 10/12/2026 travava no aceite, o que impedia até o 1º
-// preenchimento).
+// (PrecaturJuridicoPaymentService). Depois que o pagamento existe, a conta já
+// gravada no negócio fica travada (mesmo que o negócio saia do Fechado): a
+// correção é feita pelo Financeiro direto no pagamento. Evita trocar a conta do
+// cedente pouco antes do pagamento. O 1º preenchimento é sempre livre (vai
+// para o pagamento que ainda estiver sem conta). Até 10/12/2026 travava no
+// aceite, o que impedia até o 1º preenchimento.
 @Injectable()
 export class PrecaturJuridicoBankDataGateService {
   constructor(
     private readonly globalWorkspaceOrmManager: GlobalWorkspaceOrmManager,
+    private readonly precaturJuridicoPaymentService: PrecaturJuridicoPaymentService,
   ) {}
 
   async validateBankDataChange({
@@ -78,18 +80,29 @@ export class PrecaturJuridicoBankDataGateService {
         where: { id: In(recordIds) },
       });
 
-      const lockedDeal = deals.find(
+      // Só interessa quem já tem conta gravada e vai trocá-la
+      const changingDeals = deals.filter(
         (deal) =>
-          deal.status === PRECATUR_JURIDICO_DEAL_CLOSED_STAGE_VALUE &&
+          normalizeBankData(deal.dadosBancarios) !== '' &&
           normalizeBankData(deal.dadosBancarios) !== newBankData,
+      );
+      const dealsWithPayment =
+        changingDeals.length > 0
+          ? await this.precaturJuridicoPaymentService.findDealsWithAssignorPayment(
+              workspaceId,
+              changingDeals.map((deal) => deal.id),
+            )
+          : new Set<string>();
+      const lockedDeal = changingDeals.find((deal) =>
+        dealsWithPayment.has(deal.id),
       );
 
       if (isDefined(lockedDeal)) {
         throw new CommonQueryRunnerException(
-          `Deal ${lockedDeal.id} bank data is locked after closing`,
+          `Deal ${lockedDeal.id} bank data is locked: payment to assignor exists`,
           CommonQueryRunnerExceptionCode.INVALID_QUERY_INPUT,
           {
-            userFriendlyMessage: msg`Os dados bancários ficam travados depois do Fechado (já foram para o pagamento ao cedente). Para corrigir, peça ao Financeiro para ajustar direto no pagamento.`,
+            userFriendlyMessage: msg`Os dados bancários ficam travados depois que o pagamento ao cedente é criado (no Fechado). Para corrigir, peça ao Financeiro para ajustar direto no pagamento.`,
           },
         );
       }

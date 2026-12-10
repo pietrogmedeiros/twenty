@@ -58,8 +58,21 @@ export const getPrecaturDocumentRuleCandidates = (
   const precatorioProcessRuleItem = `${PRECATUR_DOCUMENT_FOLDER.ruleItemPrefix}${PRECATUR_DOCUMENT_FOLDER.precatorioProcessIfNumberRuleKey}`;
   const civilCertificateRuleItem = `${PRECATUR_DOCUMENT_FOLDER.ruleItemPrefix}${PRECATUR_DOCUMENT_FOLDER.civilCertificateIfMarriedRuleKey}`;
 
+  // Pagamento: exigir o documento só no pagamento ao cedente (o recebimento
+  // do ente também passa por "Pago" na ordem das etapas). O servidor entende
+  // o sufixo "_SE_AO_CEDENTE" (get-precatur-missing-documents.util.ts)
+  const assignorPaymentCandidates =
+    selectedObject.nameSingular === 'pagamento'
+      ? typeCandidates.map((candidate) => ({
+          id: `${candidate.id}_SE_AO_CEDENTE`,
+          name: `${candidate.name}_SE_AO_CEDENTE`,
+          label: `${candidate.label} (só pagamento ao cedente)`,
+        }))
+      : [];
+
   return [
     ...typeCandidates,
+    ...assignorPaymentCandidates,
     // Análise ligada à Negociação/Precatório, onde fica o Nº do precatório
     ...(hasCivilStatus
       ? [

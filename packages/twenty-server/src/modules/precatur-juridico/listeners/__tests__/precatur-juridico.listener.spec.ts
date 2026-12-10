@@ -214,6 +214,7 @@ describe('PrecaturJuridicoListener — author of the automation', () => {
     };
     const paymentService = {
       openForClosedDeal: jest.fn().mockResolvedValue('payment-id'),
+      fillDealPayments: jest.fn().mockResolvedValue(undefined),
     };
     const listener = new PrecaturJuridicoListener(
       {
@@ -456,5 +457,117 @@ describe('PrecaturJuridicoListener — author of the automation', () => {
     >[0]);
 
     expect(juridicoService.startDueWhenReady).not.toHaveBeenCalled();
+  });
+
+  it('should check the Due when an attachment changes type or place', async () => {
+    const { listener, juridicoService } = setupJuridico();
+    const attachment = {
+      id: 'a1',
+      tipoDocumento: 'OUTRO',
+      targetNegociacaoId: 'deal-id',
+    };
+
+    await listener.handleAttachmentUpdatedEvent({
+      workspaceId: WORKSPACE_ID,
+      events: [
+        {
+          workspaceMemberId: 'closer-id',
+          properties: {
+            before: attachment,
+            after: { ...attachment, tipoDocumento: 'COMPROVANTE_RESIDENCIA' },
+          },
+        },
+        {
+          properties: {
+            before: { ...attachment, id: 'a2', targetNegociacaoId: null },
+            after: {
+              ...attachment,
+              id: 'a2',
+              targetNegociacaoId: null,
+              targetPrecatorioId: 'precatorio-id',
+            },
+          },
+        },
+      ],
+    } as unknown as Parameters<
+      PrecaturJuridicoListener['handleAttachmentUpdatedEvent']
+    >[0]);
+
+    expect(juridicoService.startDueWhenReady).toHaveBeenCalledWith(
+      WORKSPACE_ID,
+      {
+        precatorioIds: ['precatorio-id'],
+        dealIds: ['deal-id'],
+        analysisIds: [],
+      },
+      { actorMemberId: 'closer-id' },
+    );
+  });
+
+  it('should check the Due again when the deal is recovered from Perdido', async () => {
+    const { listener, juridicoService } = setupJuridico();
+
+    await listener.handleDealUpdatedEvent(
+      dealUpdated(
+        { id: 'deal-id', status: 'PERDIDO', aceite: true },
+        { id: 'deal-id', status: 'EM_NEGOCIACAO', aceite: true },
+        { status: { before: 'PERDIDO', after: 'EM_NEGOCIACAO' } },
+      ),
+    );
+
+    expect(juridicoService.startDueWhenReady).toHaveBeenCalledWith(
+      WORKSPACE_ID,
+      { dealIds: ['deal-id'] },
+      { actorMemberId: 'closer-id' },
+    );
+  });
+
+  it('should check the Due when an accepted deal changes a field the rule may require', async () => {
+    const { listener, juridicoService } = setupJuridico();
+
+    await listener.handleDealUpdatedEvent(
+      dealUpdated(
+        { id: 'deal-id', status: 'EM_NEGOCIACAO', aceite: true },
+        { id: 'deal-id', status: 'EM_NEGOCIACAO', aceite: true },
+        { estadoCivil: { before: null, after: 'CASADO' } },
+      ),
+    );
+
+    expect(juridicoService.startDueWhenReady).toHaveBeenCalledWith(
+      WORKSPACE_ID,
+      { dealIds: ['deal-id'] },
+      { actorMemberId: 'closer-id' },
+    );
+  });
+
+  it('should not re-check the Due for changes the automations themselves write', async () => {
+    const { listener, juridicoService } = setupJuridico();
+
+    await listener.handleDealUpdatedEvent(
+      dealUpdated(
+        { id: 'deal-id', status: 'EM_NEGOCIACAO', aceite: true },
+        { id: 'deal-id', status: 'EM_NEGOCIACAO', aceite: true },
+        { decisaoJuridica: {}, advogadoJuridico: {}, followUpStatus: {} },
+      ),
+    );
+
+    expect(juridicoService.startDueWhenReady).not.toHaveBeenCalled();
+  });
+
+  it('should complete the assignor payment when the bank data is filled', async () => {
+    const { listener, paymentService } = setupJuridico();
+
+    await listener.handleDealUpdatedEvent(
+      dealUpdated(
+        { id: 'deal-id', status: 'FECHADO', dadosBancarios: null },
+        { id: 'deal-id', status: 'FECHADO', dadosBancarios: 'Banco 001' },
+        { dadosBancarios: { before: null, after: 'Banco 001' } },
+      ),
+    );
+
+    expect(paymentService.fillDealPayments).toHaveBeenCalledWith(
+      WORKSPACE_ID,
+      'deal-id',
+    );
   });
 });
