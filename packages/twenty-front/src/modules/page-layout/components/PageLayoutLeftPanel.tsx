@@ -1,5 +1,6 @@
 import { SummaryCard } from '@/object-record/record-show/components/SummaryCard';
 import { PageLayoutContent } from '@/page-layout/components/PageLayoutContent';
+import { PageLayoutLeftPanelResizeEdge } from '@/page-layout/components/PageLayoutLeftPanelResizeEdge';
 import { PageLayoutContentProvider } from '@/page-layout/contexts/PageLayoutContentContext';
 import { useCurrentPageLayout } from '@/page-layout/hooks/useCurrentPageLayout';
 import { usePageLayoutTabWithVisibleWidgetsOrThrow } from '@/page-layout/hooks/usePageLayoutTabWithVisibleWidgetsOrThrow';
@@ -8,6 +9,7 @@ import { useLayoutRenderingContext } from '@/ui/layout/contexts/LayoutRenderingC
 import { useTargetRecord } from '@/ui/layout/contexts/useTargetRecord';
 import { ScrollWrapper } from '@/ui/utilities/scroll/components/ScrollWrapper';
 import { styled } from '@linaria/react';
+import { useRef } from 'react';
 import { PageLayoutType } from '~/generated-metadata/graphql';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
@@ -21,6 +23,7 @@ const StyledContainer = styled.div`
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr;
   height: 100%;
+  position: relative;
 `;
 
 type PageLayoutLeftPanelProps = {
@@ -34,6 +37,7 @@ export const PageLayoutLeftPanel = ({
   const targetRecordIdentifier = useTargetRecord();
   const { isInSidePanel } = useLayoutRenderingContext();
   const pinnedTab = usePageLayoutTabWithVisibleWidgetsOrThrow(pinnedLeftTabId);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   if (currentPageLayout?.type !== PageLayoutType.RECORD_PAGE) {
     return null;
@@ -45,7 +49,7 @@ export const PageLayoutLeftPanel = ({
   });
 
   return (
-    <StyledContainer>
+    <StyledContainer ref={panelRef}>
       <SummaryCard
         objectNameSingular={targetRecordIdentifier.targetObjectNameSingular}
         objectRecordId={targetRecordIdentifier.id}
@@ -69,6 +73,8 @@ export const PageLayoutLeftPanel = ({
           <PageLayoutContent />
         </ScrollWrapper>
       </PageLayoutContentProvider>
+
+      <PageLayoutLeftPanelResizeEdge panelRef={panelRef} />
     </StyledContainer>
   );
 };
