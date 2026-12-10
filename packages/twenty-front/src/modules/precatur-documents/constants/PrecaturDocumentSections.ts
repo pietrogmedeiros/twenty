@@ -80,11 +80,13 @@ export const PRECATUR_DOCUMENT_SECTIONS: readonly PrecaturDocumentSection[] = [
   },
   {
     // Depois do Fechado: o Pagamento só vai para "Pago" com o comprovante e o
-    // traslado anexados (regra de etapa do Pagamento, 10/12/2026)
+    // traslado anexados (regra de etapa do Pagamento, 10/12/2026). Dados
+    // bancários: comprovante da conta do cedente que vai receber
     key: 'juridico-cessao-pagamento',
     title: 'Cessão e pagamento',
     area: 'Jurídico',
     documentTypes: [
+      'DADOS_BANCARIOS',
       'COMPROVANTE_PAGAMENTO',
       'TRASLADO',
       'CONTRATO_PARTICULAR_ASSINADO',

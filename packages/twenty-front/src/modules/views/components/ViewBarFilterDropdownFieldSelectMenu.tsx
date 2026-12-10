@@ -22,7 +22,11 @@ import { useCloseDropdown } from '@/ui/layout/dropdown/hooks/useCloseDropdown';
 import { ScrollWrapper } from '@/ui/utilities/scroll/components/ScrollWrapper';
 import { VIEW_BAR_FILTER_BOTTOM_MENU_ITEM_IDS } from '@/views/constants/ViewBarFilterBottomMenuItemIds';
 import { ViewBarFilterDropdownIds } from '@/views/constants/ViewBarFilterDropdownIds';
+import { selectedItemIdComponentState } from '@/ui/layout/selectable-list/states/selectedItemIdComponentState';
+import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
+import { useOpenAnyFieldSearchFilterFromViewBar } from '@/views/hooks/useOpenAnyFieldSearchFilterFromViewBar';
 import { useLingui } from '@lingui/react/macro';
+import { isNonEmptyString } from '@sniptt/guards';
 import { IconX } from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
@@ -74,6 +78,41 @@ export const ViewBarFilterDropdownFieldSelectMenu = () => {
     VIEW_BAR_FILTER_BOTTOM_MENU_ITEM_IDS.ADVANCED_FILTER,
   ];
 
+  // Precatur: Enter sem nenhum item escolhido pelas setas pesquisa o texto
+  // digitado em qualquer campo (antes só funcionava clicando no item). Fica no
+  // onKeyDown da caixa, que roda antes dos atalhos da lista: com item
+  // escolhido, o evento segue intacto para o Enter do item. Seleção antiga de
+  // um item que o texto tirou da lista não conta
+  const selectedItemId = useAtomComponentStateValue(
+    selectedItemIdComponentState,
+    FILTER_FIELD_LIST_ID,
+  );
+
+  const { openAnyFieldSearchFilterFromViewBar } =
+    useOpenAnyFieldSearchFilterFromViewBar();
+
+  const handleSearchInputKeyDown = (
+    event: React.KeyboardEvent<HTMLInputElement>,
+  ) => {
+    if (event.key !== 'Enter' || event.nativeEvent.isComposing) {
+      return;
+    }
+
+    const hasListedSelectedItem =
+      isNonEmptyString(selectedItemId) &&
+      selectableFieldMetadataItemIds.includes(selectedItemId);
+
+    if (
+      hasListedSelectedItem ||
+      !isNonEmptyString(objectFilterDropdownSearchInput.trim())
+    ) {
+      return;
+    }
+
+    event.preventDefault();
+    openAnyFieldSearchFilterFromViewBar();
+  };
+
   const shouldShowSeparator =
     selectableVisibleFieldMetadataItems.length > 0 &&
     selectableHiddenFieldMetadataItems.length > 0;
@@ -108,6 +147,7 @@ export const ViewBarFilterDropdownFieldSelectMenu = () => {
           onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
             setObjectFilterDropdownSearchInput(event.target.value)
           }
+          onKeyDown={handleSearchInputKeyDown}
         />
         <SelectableList
           selectableItemIdArray={selectableFieldMetadataItemIds}
