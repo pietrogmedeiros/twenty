@@ -2,6 +2,7 @@ import { PrecaturChatInboxList } from '@/precatur-chat/components/PrecaturChatIn
 import { PrecaturChatThread } from '@/precatur-chat/components/PrecaturChatThread';
 import { useIsPrecaturChatEnabled } from '@/precatur-chat/hooks/useIsPrecaturChatEnabled';
 import { usePrecaturChatInbox } from '@/precatur-chat/hooks/usePrecaturChatInbox';
+import { usePrecaturTextFieldFocus } from '@/precatur-chat/hooks/usePrecaturTextFieldFocus';
 import { type PrecaturChatInboxThread } from '@/precatur-chat/types/PrecaturChatInboxThread';
 import { PageCardHeader } from '@/ui/layout/page/components/PageCardHeader';
 import { PageCardLayout } from '@/ui/layout/page/components/PageCardLayout';
@@ -151,6 +152,7 @@ const PrecaturChatInbox = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [searchText, setSearchText] = useState('');
   const [showOnlyMine, setShowOnlyMine] = useState(true);
+  const searchFocus = usePrecaturTextFieldFocus();
 
   const selectedThreadKey = searchParams.get(SELECTED_THREAD_SEARCH_PARAM);
   const selectedThread = threads.find(
@@ -179,6 +181,8 @@ const PrecaturChatInbox = () => {
               value={searchText}
               placeholder="Buscar conversa"
               onChange={(event) => setSearchText(event.target.value)}
+              onFocus={searchFocus.handleFocus}
+              onBlur={searchFocus.releaseFocus}
             />
           </StyledSearch>
           <StyledFilters>

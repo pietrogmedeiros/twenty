@@ -87,7 +87,7 @@ export const PrecaturDocumentFileLink = ({
               saveName();
             }
           }}
-          autoFocus
+          autoFocusOnMount
         />
       ) : (
         <StyledLink

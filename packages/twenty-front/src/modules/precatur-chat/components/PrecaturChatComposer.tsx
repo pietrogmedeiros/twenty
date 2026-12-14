@@ -1,10 +1,18 @@
 import { PrecaturChatMentionMenu } from '@/precatur-chat/components/PrecaturChatMentionMenu';
 import { usePrecaturChatMentions } from '@/precatur-chat/hooks/usePrecaturChatMentions';
+import { usePrecaturTextFieldFocus } from '@/precatur-chat/hooks/usePrecaturTextFieldFocus';
 import { type SendPrecaturChatMessageInput } from '@/precatur-chat/hooks/useSendPrecaturChatMessage';
 import { getPrecaturChatMentionedMemberIds } from '@/precatur-chat/utils/getPrecaturChatMentionedMemberIds';
 import { type PartialWorkspaceMember } from '@/settings/roles/types/RoleWithPartialMembers';
+import { FocusComponentType } from '@/ui/utilities/focus/types/FocusComponentType';
 import { styled } from '@linaria/react';
-import { type ChangeEvent, type KeyboardEvent, useRef, useState } from 'react';
+import {
+  type ChangeEvent,
+  type KeyboardEvent,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { isDefined } from 'twenty-shared/utils';
 import { IconPaperclip, IconSend, IconX } from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
@@ -121,6 +129,18 @@ export const PrecaturChatComposer = ({
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const textAreaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const { handleFocus, releaseFocus } = usePrecaturTextFieldFocus({
+    componentType: FocusComponentType.TEXT_AREA,
+    fieldRef: textAreaRef,
+  });
+
+  // Enviando, a caixa fica desabilitada e perde o foco sem disparar blur
+  useEffect(() => {
+    if (isSending) {
+      releaseFocus();
+    }
+  }, [isSending, releaseFocus]);
 
   const {
     mentionOptions,
@@ -264,7 +284,11 @@ export const PrecaturChatComposer = ({
           placeholder="Digite @ para mencionar uma pessoa"
           onChange={handleChange}
           onKeyDown={handleKeyDown}
-          onBlur={closeMentionMenu}
+          onFocus={handleFocus}
+          onBlur={() => {
+            closeMentionMenu();
+            releaseFocus();
+          }}
           disabled={isSending}
         />
         <StyledToolbar>
