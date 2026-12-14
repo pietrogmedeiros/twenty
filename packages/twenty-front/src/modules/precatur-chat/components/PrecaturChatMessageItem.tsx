@@ -1,4 +1,5 @@
 import { type Attachment } from '@/activities/files/types/Attachment';
+import { PrecaturChatEditArea } from '@/precatur-chat/components/PrecaturChatEditArea';
 import { PrecaturChatMessageBody } from '@/precatur-chat/components/PrecaturChatMessageBody';
 import { type PrecaturChatMessage } from '@/precatur-chat/types/PrecaturChatMessage';
 import { formatPrecaturChatTime } from '@/precatur-chat/utils/formatPrecaturChatDay';
@@ -182,22 +183,6 @@ const StyledTextButton = styled.button<{ isPrimary?: boolean }>`
   &:hover:not(:disabled) {
     opacity: 0.85;
   }
-`;
-
-const StyledEditArea = styled.textarea`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.color.blue};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  box-sizing: border-box;
-  color: ${themeCssVariables.font.color.primary};
-  font-family: inherit;
-  font-size: ${themeCssVariables.font.size.md};
-  line-height: ${themeCssVariables.text.lineHeight.lg};
-  min-height: 64px;
-  min-width: 280px;
-  outline: none;
-  padding: ${themeCssVariables.spacing[1]} ${themeCssVariables.spacing[2]};
-  resize: vertical;
 `;
 
 const StyledEditActions = styled.div`
@@ -404,9 +389,8 @@ export const PrecaturChatMessageItem = ({
         )}
         {isEditing ? (
           <>
-            <StyledEditArea
+            <PrecaturChatEditArea
               value={draft}
-              autoFocus
               disabled={isSavingEdit}
               onChange={(event) => setDraft(event.target.value)}
               onKeyDown={handleEditKeyDown}

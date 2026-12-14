@@ -1,3 +1,4 @@
+import { usePrecaturTextFieldFocus } from '@/precatur-chat/hooks/usePrecaturTextFieldFocus';
 import { type PrecaturStageRuleCandidate } from '@/precatur-stage-rules/types/PrecaturStageRuleCandidate';
 import { styled } from '@linaria/react';
 import { useState } from 'react';
@@ -89,6 +90,7 @@ export const PrecaturStageRuleFieldPicker = ({
   onToggle,
 }: PrecaturStageRuleFieldPickerProps) => {
   const [searchText, setSearchText] = useState('');
+  const searchFocus = usePrecaturTextFieldFocus();
 
   const visibleFields = candidateFields.filter((field) =>
     normalize(field.label).includes(normalize(searchText)),
@@ -102,6 +104,8 @@ export const PrecaturStageRuleFieldPicker = ({
           value={searchText}
           placeholder="Buscar campo ou documento"
           onChange={(event) => setSearchText(event.target.value)}
+          onFocus={searchFocus.handleFocus}
+          onBlur={searchFocus.releaseFocus}
         />
       </StyledSearch>
       {visibleFields.length === 0 ? (

@@ -2,6 +2,7 @@ import { PrecaturChatInboxList } from '@/precatur-chat/components/PrecaturChatIn
 import { PrecaturChatThread } from '@/precatur-chat/components/PrecaturChatThread';
 import { useIsPrecaturChatEnabled } from '@/precatur-chat/hooks/useIsPrecaturChatEnabled';
 import { usePrecaturChatInbox } from '@/precatur-chat/hooks/usePrecaturChatInbox';
+import { usePrecaturTextFieldFocus } from '@/precatur-chat/hooks/usePrecaturTextFieldFocus';
 import { type PrecaturChatInboxThread } from '@/precatur-chat/types/PrecaturChatInboxThread';
 import {
   parsePrecaturChatThreadKey,
@@ -158,6 +159,8 @@ const PrecaturChatInbox = () => {
     null,
   );
 
+  const searchFocus = usePrecaturTextFieldFocus();
+
   const selectedThreadKey = searchParams.get(SELECTED_THREAD_SEARCH_PARAM);
   const highlightedMessageId = searchParams.get(
     PRECATUR_CHAT_MESSAGE_SEARCH_PARAM,
@@ -198,6 +201,8 @@ const PrecaturChatInbox = () => {
               value={searchText}
               placeholder="Buscar conversa"
               onChange={(event) => setSearchText(event.target.value)}
+              onFocus={searchFocus.handleFocus}
+              onBlur={searchFocus.releaseFocus}
             />
           </StyledSearch>
           <StyledFilters>

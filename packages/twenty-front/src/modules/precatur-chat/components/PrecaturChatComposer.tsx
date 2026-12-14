@@ -1,8 +1,10 @@
 import { PrecaturChatMentionMenu } from '@/precatur-chat/components/PrecaturChatMentionMenu';
 import { usePrecaturChatMentions } from '@/precatur-chat/hooks/usePrecaturChatMentions';
+import { usePrecaturTextFieldFocus } from '@/precatur-chat/hooks/usePrecaturTextFieldFocus';
 import { type SendPrecaturChatMessageInput } from '@/precatur-chat/hooks/useSendPrecaturChatMessage';
 import { getPrecaturChatMentionedMemberIds } from '@/precatur-chat/utils/getPrecaturChatMentionedMemberIds';
 import { type PartialWorkspaceMember } from '@/settings/roles/types/RoleWithPartialMembers';
+import { FocusComponentType } from '@/ui/utilities/focus/types/FocusComponentType';
 import { styled } from '@linaria/react';
 import {
   type ChangeEvent,
@@ -182,6 +184,17 @@ export const PrecaturChatComposer = ({
     }
   }, [replyTarget]);
 
+  const { handleFocus, releaseFocus } = usePrecaturTextFieldFocus(
+    FocusComponentType.TEXT_AREA,
+  );
+
+  // Enviando, a caixa fica desabilitada e perde o foco sem disparar blur
+  useEffect(() => {
+    if (isSending) {
+      releaseFocus();
+    }
+  }, [isSending, releaseFocus]);
+
   const {
     mentionOptions,
     highlightedMention,
@@ -352,7 +365,11 @@ export const PrecaturChatComposer = ({
           placeholder="Digite @ para mencionar uma pessoa"
           onChange={handleChange}
           onKeyDown={handleKeyDown}
-          onBlur={closeMentionMenu}
+          onFocus={handleFocus}
+          onBlur={() => {
+            closeMentionMenu();
+            releaseFocus();
+          }}
           disabled={isSending}
         />
         <StyledToolbar>
