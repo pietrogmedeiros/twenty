@@ -8,6 +8,8 @@ import {
   CommonQueryRunnerException,
   CommonQueryRunnerExceptionCode,
 } from 'src/engine/api/common/common-query-runners/errors/common-query-runner.exception';
+import { ThrottlerService } from 'src/engine/core-modules/throttler/throttler.service';
+import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
 import { GlobalWorkspaceOrmManager } from 'src/engine/twenty-orm/global-workspace-datasource/global-workspace-orm.manager';
 import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
 import {
@@ -22,8 +24,9 @@ import {
   PRECATUR_DIRECT_MESSAGE_MAX_LENGTH,
   PRECATUR_DIRECT_MESSAGE_OBJECT_NAME,
   PRECATUR_DIRECT_MESSAGES_LIMIT,
-  PRECATUR_DIRECT_NAME_MAX_LENGTH,
   PRECATUR_DIRECT_PREVIEW_MAX_LENGTH,
+  PRECATUR_DIRECT_SEND_LIMIT,
+  PRECATUR_DIRECT_SEND_WINDOW_IN_MS,
 } from 'src/modules/precatur-direct-chat/constants/precatur-direct-chat.constants';
 import {
   type PrecaturDirectConversationDTO,
@@ -41,6 +44,7 @@ type ConversationRecord = {
   name?: string | null;
   createdBy?: unknown;
   updatedBy?: unknown;
+  createdAt?: Date | string;
   membroAId: string | null;
   membroBId: string | null;
   ultimaMensagemEm: Date | string | null;
@@ -104,7 +108,17 @@ export class PrecaturDirectChatService {
 
   constructor(
     private readonly globalWorkspaceOrmManager: GlobalWorkspaceOrmManager,
+    private readonly twentyConfigService: TwentyConfigService,
+    private readonly throttlerService: ThrottlerService,
   ) {}
+
+  private getPair(ownMemberId: string, otherMemberId: string) {
+    return getPrecaturDirectPair(
+      ownMemberId,
+      otherMemberId,
+      this.twentyConfigService.get('APP_SECRET'),
+    );
+  }
 
   async listConversations({
     workspaceId,
@@ -127,6 +141,7 @@ export class PrecaturDirectChatService {
         });
 
         const items: PrecaturDirectConversationDTO[] = [];
+        const listedOtherMemberIds = new Set<string>();
 
         for (const conversation of conversations) {
           // Conversa criada sem nenhuma mensagem enviada não aparece
@@ -139,30 +154,32 @@ export class PrecaturDirectChatService {
             ? conversation.membroBId
             : conversation.membroAId;
 
-          if (!isDefined(otherMemberId)) {
+          // Uma linha por pessoa (a mais recente)
+          if (
+            !isDefined(otherMemberId) ||
+            listedOtherMemberIds.has(otherMemberId)
+          ) {
             continue;
           }
+
+          listedOtherMemberIds.add(otherMemberId);
 
           const ownLastReadAt = toDate(
             isOwnSideA ? conversation.lidoAteA : conversation.lidoAteB,
           );
           const lastMessageAt = toDate(conversation.ultimaMensagemEm);
-          const hasUnread =
-            conversation.ultimaMensagemAutorId !== own &&
-            isDefined(lastMessageAt) &&
-            (!isDefined(ownLastReadAt) || lastMessageAt > ownLastReadAt);
 
-          const unreadCount = hasUnread
-            ? await messageRepository.count({
-                where: {
-                  conversaDiretaId: conversation.id,
-                  autorId: Not(own),
-                  ...(isDefined(ownLastReadAt)
-                    ? { createdAt: MoreThan(ownLastReadAt) }
-                    : {}),
-                },
-              })
-            : 0;
+          // Conta sempre pelas mensagens (o resumo da conversa pode ficar fora
+          // de ordem quando as duas pessoas enviam ao mesmo tempo)
+          const unreadCount = await messageRepository.count({
+            where: {
+              conversaDiretaId: conversation.id,
+              autorId: Not(own),
+              ...(isDefined(ownLastReadAt)
+                ? { createdAt: MoreThan(ownLastReadAt) }
+                : {}),
+            },
+          });
 
           items.push({
             id: conversation.id,
@@ -192,13 +209,14 @@ export class PrecaturDirectChatService {
     workspaceMemberId: string;
     otherMemberId: string;
   }): Promise<PrecaturDirectThreadDTO> {
-    const pair = getPrecaturDirectPair(workspaceMemberId, otherMemberId);
+    const pair = this.getPair(workspaceMemberId, otherMemberId);
 
     try {
       return await this.inSystemContext(workspaceId, async () => {
-        const conversation = await (
-          await this.getConversationRepository(workspaceId)
-        ).findOne({ where: { id: pair.conversationId } });
+        const conversation = await this.findPairConversation(
+          await this.getConversationRepository(workspaceId),
+          pair,
+        );
 
         if (!isDefined(conversation)) {
           return {
@@ -212,7 +230,7 @@ export class PrecaturDirectChatService {
         const messages = await (
           await this.getMessageRepository(workspaceId)
         ).find({
-          where: { conversaDiretaId: pair.conversationId },
+          where: { conversaDiretaId: conversation.id },
           order: { createdAt: 'DESC' },
           take: PRECATUR_DIRECT_MESSAGES_LIMIT,
         });
@@ -276,7 +294,15 @@ export class PrecaturDirectChatService {
       );
     }
 
-    const pair = getPrecaturDirectPair(workspaceMemberId, otherMemberId);
+    // Limite de envio por pessoa (ninguém enche a caixa de outra pessoa)
+    await this.throttlerService.tokenBucketThrottleOrThrow(
+      `precatur-direct-send:${workspaceId}:${workspaceMemberId.toLowerCase()}`,
+      1,
+      PRECATUR_DIRECT_SEND_LIMIT,
+      PRECATUR_DIRECT_SEND_WINDOW_IN_MS,
+    );
+
+    const pair = this.getPair(workspaceMemberId, otherMemberId);
 
     return this.inSystemContext(workspaceId, async () => {
       const memberRepository =
@@ -303,21 +329,25 @@ export class PrecaturDirectChatService {
         await this.getConversationRepository(workspaceId);
       const messageRepository = await this.getMessageRepository(workspaceId);
 
-      await this.ensureConversation(conversationRepository, pair, actor);
+      const conversationId = await this.ensureConversation(
+        conversationRepository,
+        pair,
+        actor,
+      );
 
       const replySnapshot = isDefined(replyToMessageId)
         ? await this.buildReplySnapshot(
             messageRepository,
-            pair,
+            conversationId,
             replyToMessageId,
           )
         : null;
 
-      const now = new Date();
       const [inserted] = (
         await messageRepository.insert({
-          name: buildPreview(text, PRECATUR_DIRECT_NAME_MAX_LENGTH),
-          conversaDiretaId: pair.conversationId,
+          // Nome fixo: o identificador do registro não carrega o texto
+          name: 'Mensagem direta',
+          conversaDiretaId: conversationId,
           autorId: workspaceMemberId.toLowerCase(),
           body: text,
           respondeTrecho: replySnapshot,
@@ -326,17 +356,24 @@ export class PrecaturDirectChatService {
         })
       ).identifiers as { id: string }[];
 
+      // Hora gravada pelo banco: a mesma régua do "lido até" e das não lidas
+      const saved = await messageRepository.findOne({
+        where: { id: inserted.id },
+      });
+      const sentAt = new Date(saved?.createdAt ?? Date.now());
+
       await conversationRepository.update(
-        { id: pair.conversationId },
+        { id: conversationId },
         {
-          ultimaMensagemEm: now.toISOString(),
+          ultimaMensagemEm: sentAt.toISOString(),
           ultimaMensagemTexto: buildPreview(
             text,
             PRECATUR_DIRECT_PREVIEW_MAX_LENGTH,
           ),
           ultimaMensagemAutorId: workspaceMemberId.toLowerCase(),
           // Quem escreve leu a conversa até aqui
-          [pair.ownSide === 'A' ? 'lidoAteA' : 'lidoAteB']: now.toISOString(),
+          [pair.ownSide === 'A' ? 'lidoAteA' : 'lidoAteB']:
+            sentAt.toISOString(),
           updatedBy: actor,
         },
       );
@@ -347,43 +384,74 @@ export class PrecaturDirectChatService {
         authorName: getPrecaturMemberFullName(author) ?? 'Alguém',
         body: text,
         replySnapshot,
-        createdAt: now,
+        createdAt: sentAt,
       };
     });
   }
 
+  // Lido até a última mensagem que a pessoa viu (não até "agora": uma
+  // mensagem que chegou depois da última atualização da tela fica não lida)
   async markAsRead({
     workspaceId,
     workspaceMemberId,
     otherMemberId,
+    upTo,
   }: {
     workspaceId: string;
     workspaceMemberId: string;
     otherMemberId: string;
+    upTo: Date;
   }): Promise<boolean> {
-    const pair = getPrecaturDirectPair(workspaceMemberId, otherMemberId);
+    const pair = this.getPair(workspaceMemberId, otherMemberId);
 
     return this.inSystemContext(workspaceId, async () => {
       const conversationRepository =
         await this.getConversationRepository(workspaceId);
-      const conversation = await conversationRepository.findOne({
-        where: { id: pair.conversationId },
-      });
+      const conversation = await this.findPairConversation(
+        conversationRepository,
+        pair,
+      );
 
       if (!isDefined(conversation)) {
         return false;
       }
 
+      const readFieldName = pair.ownSide === 'A' ? 'lidoAteA' : 'lidoAteB';
+      const currentReadAt = toDate(conversation[readFieldName]);
+      // O banco guarda a hora da mensagem em microssegundos e a tela manda em
+      // milissegundos: arredonda para cima, senão a última mensagem vista
+      // continua "não lida" por uma fração de milissegundo
+      const readUpTo = new Date(upTo.getTime() + 1);
+
+      // Só avança (abrir uma aba antiga não "desmarca" o que já foi lido)
+      if (isDefined(currentReadAt) && currentReadAt >= readUpTo) {
+        return true;
+      }
+
       await conversationRepository.update(
-        { id: pair.conversationId },
-        {
-          [pair.ownSide === 'A' ? 'lidoAteA' : 'lidoAteB']:
-            new Date().toISOString(),
-        },
+        { id: conversation.id },
+        { [readFieldName]: readUpTo.toISOString() },
       );
 
       return true;
     });
+  }
+
+  // A conversa é achada pelas duas pessoas (não só pelo id calculado): se o
+  // segredo do servidor mudar, as conversas antigas continuam valendo
+  private async findPairConversation(
+    conversationRepository: Awaited<
+      ReturnType<PrecaturDirectChatService['getConversationRepository']>
+    >,
+    pair: PrecaturDirectPair,
+  ): Promise<ConversationRecord | null> {
+    const [conversation] = await conversationRepository.find({
+      where: { membroAId: pair.memberAId, membroBId: pair.memberBId },
+      order: { createdAt: 'ASC' },
+      take: 1,
+    });
+
+    return conversation ?? null;
   }
 
   // A conversa do par nasce na primeira mensagem. Id fixo do par: se as duas
@@ -395,13 +463,14 @@ export class PrecaturDirectChatService {
     >,
     pair: PrecaturDirectPair,
     actor: ReturnType<typeof buildPrecaturActor>,
-  ) {
-    const existing = await conversationRepository.findOne({
-      where: { id: pair.conversationId },
-    });
+  ): Promise<string> {
+    const existing = await this.findPairConversation(
+      conversationRepository,
+      pair,
+    );
 
     if (isDefined(existing)) {
-      return;
+      return existing.id;
     }
 
     try {
@@ -414,14 +483,19 @@ export class PrecaturDirectChatService {
         updatedBy: actor,
       });
     } catch (error) {
-      const createdMeanwhile = await conversationRepository.findOne({
-        where: { id: pair.conversationId },
-      });
+      const createdMeanwhile = await this.findPairConversation(
+        conversationRepository,
+        pair,
+      );
 
       if (!isDefined(createdMeanwhile)) {
         throw error;
       }
+
+      return createdMeanwhile.id;
     }
+
+    return pair.conversationId;
   }
 
   // Só se responde a uma mensagem da mesma conversa; o trecho vem do servidor
@@ -429,11 +503,11 @@ export class PrecaturDirectChatService {
     messageRepository: Awaited<
       ReturnType<PrecaturDirectChatService['getMessageRepository']>
     >,
-    pair: PrecaturDirectPair,
+    conversationId: string,
     replyToMessageId: string,
   ) {
     const original = await messageRepository.findOne({
-      where: { id: replyToMessageId, conversaDiretaId: pair.conversationId },
+      where: { id: replyToMessageId, conversaDiretaId: conversationId },
     });
 
     if (!isDefined(original)) {

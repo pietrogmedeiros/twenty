@@ -51,9 +51,13 @@ export const usePrecaturDirectThread = (otherMemberId: string) => {
     [otherMemberId, refetch, sendMutation],
   );
 
-  const markAsRead = useCallback(async () => {
-    await markAsReadMutation({ variables: { otherMemberId } });
-  }, [markAsReadMutation, otherMemberId]);
+  // Lido até a última mensagem que a tela mostrou
+  const markAsRead = useCallback(
+    async (upTo: string) => {
+      await markAsReadMutation({ variables: { otherMemberId, upTo } });
+    },
+    [markAsReadMutation, otherMemberId],
+  );
 
   const thread = data?.precaturDirectThread;
 

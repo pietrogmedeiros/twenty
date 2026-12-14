@@ -1,5 +1,8 @@
 import { type WorkspaceAuthContext } from 'src/engine/core-modules/auth/types/workspace-auth-context.type';
+import { type ThrottlerService } from 'src/engine/core-modules/throttler/throttler.service';
+import { type TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
 import { type GlobalWorkspaceOrmManager } from 'src/engine/twenty-orm/global-workspace-datasource/global-workspace-orm.manager';
+import { refusePrecaturPrivateTargets } from 'src/modules/precatur-private-objects/query-hooks/precatur-private-target.pre-query-hooks';
 import { refusePrecaturDirectChatGenericAccess } from 'src/modules/precatur-direct-chat/query-hooks/precatur-direct-chat.pre-query-hooks';
 import { PrecaturDirectChatService } from 'src/modules/precatur-direct-chat/services/precatur-direct-chat.service';
 import { getPrecaturDirectPair } from 'src/modules/precatur-direct-chat/utils/get-precatur-direct-pair.util';
@@ -8,6 +11,17 @@ const WORKSPACE_ID = 'workspace-id';
 const ANA = 'aaaaaaaa-0000-4000-8000-000000000001';
 const BRUNO = 'bbbbbbbb-0000-4000-8000-000000000002';
 const CARLA = 'cccccccc-0000-4000-8000-000000000003';
+const SECRET = 'segredo-do-servidor';
+
+const twentyConfigService = {
+  get: jest.fn().mockReturnValue(SECRET),
+} as unknown as TwentyConfigService;
+const throttlerService = {
+  tokenBucketThrottleOrThrow: jest.fn().mockResolvedValue(1),
+} as unknown as ThrottlerService;
+
+const pairOf = (own: string, other: string) =>
+  getPrecaturDirectPair(own, other, SECRET);
 
 const buildService = (repositories: Record<string, unknown>) => {
   const getRepository = jest.fn(
@@ -16,10 +30,14 @@ const buildService = (repositories: Record<string, unknown>) => {
   );
 
   return {
-    service: new PrecaturDirectChatService({
-      executeInWorkspaceContext: (callback: () => unknown) => callback(),
-      getRepository,
-    } as unknown as GlobalWorkspaceOrmManager),
+    service: new PrecaturDirectChatService(
+      {
+        executeInWorkspaceContext: (callback: () => unknown) => callback(),
+        getRepository,
+      } as unknown as GlobalWorkspaceOrmManager,
+      twentyConfigService,
+      throttlerService,
+    ),
     getRepository,
   };
 };
@@ -34,13 +52,15 @@ const members = {
 
 describe('getPrecaturDirectPair', () => {
   it('should give the same conversation for both people', () => {
-    const fromAna = getPrecaturDirectPair(ANA, BRUNO);
-    const fromBruno = getPrecaturDirectPair(BRUNO.toUpperCase(), ANA);
+    const fromAna = pairOf(ANA, BRUNO);
+    const fromBruno = pairOf(BRUNO.toUpperCase(), ANA);
 
     expect(fromAna.conversationId).toBe(fromBruno.conversationId);
     expect(fromAna.ownSide).toBe('A');
     expect(fromBruno.ownSide).toBe('B');
-    expect(getPrecaturDirectPair(ANA, CARLA).conversationId).not.toBe(
+    expect(pairOf(ANA, CARLA).conversationId).not.toBe(fromAna.conversationId);
+    // Sem o segredo do servidor, o id é outro (não dá para calcular de fora)
+    expect(getPrecaturDirectPair(ANA, BRUNO, 'outro').conversationId).not.toBe(
       fromAna.conversationId,
     );
   });
@@ -49,12 +69,19 @@ describe('getPrecaturDirectPair', () => {
 describe('PrecaturDirectChatService.send', () => {
   const buildSendRepositories = (existingConversation: unknown = null) => {
     const conversaDireta = {
+      find: jest
+        .fn()
+        .mockResolvedValue(existingConversation ? [existingConversation] : []),
       findOne: jest.fn().mockResolvedValue(existingConversation),
       insert: jest.fn().mockResolvedValue(undefined),
       update: jest.fn().mockResolvedValue(undefined),
     };
     const mensagemDireta = {
-      findOne: jest.fn().mockResolvedValue(null),
+      findOne: jest.fn(async ({ where }: { where: { id: string } }) =>
+        where.id === 'message-1'
+          ? { id: 'message-1', createdAt: '2026-12-14T12:00:00.000Z' }
+          : null,
+      ),
       insert: jest
         .fn()
         .mockResolvedValue({ identifiers: [{ id: 'message-1' }] }),
@@ -84,7 +111,7 @@ describe('PrecaturDirectChatService.send', () => {
       replyToMessageId: null,
     });
 
-    const pair = getPrecaturDirectPair(ANA, BRUNO);
+    const pair = pairOf(ANA, BRUNO);
 
     expect(conversaDireta.insert).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -167,7 +194,7 @@ describe('PrecaturDirectChatService.send', () => {
     expect(mensagemDireta.findOne).toHaveBeenCalledWith({
       where: {
         id: 'message-of-another-conversation',
-        conversaDiretaId: getPrecaturDirectPair(ANA, BRUNO).conversationId,
+        conversaDiretaId: 'existing',
       },
     });
   });
@@ -175,7 +202,7 @@ describe('PrecaturDirectChatService.send', () => {
 
 describe('PrecaturDirectChatService.getThread', () => {
   it('should only read the conversation of the logged person pair', async () => {
-    const conversaDireta = { findOne: jest.fn().mockResolvedValue(null) };
+    const conversaDireta = { find: jest.fn().mockResolvedValue([]) };
     const { service } = buildService({ conversaDireta });
 
     const thread = await service.getThread({
@@ -184,9 +211,12 @@ describe('PrecaturDirectChatService.getThread', () => {
       otherMemberId: BRUNO,
     });
 
-    expect(conversaDireta.findOne).toHaveBeenCalledWith({
-      where: { id: getPrecaturDirectPair(ANA, BRUNO).conversationId },
-    });
+    // Busca pelo par de quem está logado (Ana) com a outra pessoa
+    expect(conversaDireta.find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { membroAId: ANA, membroBId: BRUNO },
+      }),
+    );
     expect(thread).toEqual({
       enabled: true,
       conversationId: null,
@@ -197,12 +227,16 @@ describe('PrecaturDirectChatService.getThread', () => {
 
   it('should answer disabled when the workspace has no direct chat', async () => {
     const { service } = new (class {
-      service = new PrecaturDirectChatService({
-        executeInWorkspaceContext: (callback: () => unknown) => callback(),
-        getRepository: jest
-          .fn()
-          .mockRejectedValue(new Error('Object conversaDireta not found')),
-      } as unknown as GlobalWorkspaceOrmManager);
+      service = new PrecaturDirectChatService(
+        {
+          executeInWorkspaceContext: (callback: () => unknown) => callback(),
+          getRepository: jest
+            .fn()
+            .mockRejectedValue(new Error('Object conversaDireta not found')),
+        } as unknown as GlobalWorkspaceOrmManager,
+        twentyConfigService,
+        throttlerService,
+      );
     })();
 
     await expect(
@@ -237,5 +271,78 @@ describe('refusePrecaturDirectChatGenericAccess', () => {
     expect(() =>
       refusePrecaturDirectChatGenericAccess(context('apiKey')),
     ).not.toThrow();
+  });
+});
+
+describe('refusePrecaturPrivateTargets', () => {
+  const context = (type: string) =>
+    ({
+      type,
+      workspace: { id: WORKSPACE_ID },
+    }) as unknown as WorkspaceAuthContext;
+
+  it('should refuse linking notes, tasks or files to a direct conversation', () => {
+    expect(() =>
+      refusePrecaturPrivateTargets(context('user'), {
+        noteId: 'n1',
+        targetConversaDiretaId: 'c1',
+      }),
+    ).toThrow('cannot be linked to private');
+    expect(() =>
+      refusePrecaturPrivateTargets(context('user'), [
+        { noteId: 'n1', targetNegociacaoId: 'd1' },
+        { noteId: 'n2', targetMensagemDireta: { connect: { where: {} } } },
+      ]),
+    ).toThrow('cannot be linked to private');
+  });
+
+  it('should allow ordinary links and the server', () => {
+    expect(() =>
+      refusePrecaturPrivateTargets(context('user'), {
+        noteId: 'n1',
+        targetNegociacaoId: 'd1',
+      }),
+    ).not.toThrow();
+    expect(() =>
+      refusePrecaturPrivateTargets(context('system'), {
+        targetConversaDiretaId: 'c1',
+      }),
+    ).not.toThrow();
+  });
+});
+
+describe('PrecaturDirectChatService.markAsRead', () => {
+  it('should only move the read mark forward, up to the last seen message', async () => {
+    const conversaDireta = {
+      find: jest.fn().mockResolvedValue([
+        {
+          id: 'c1',
+          lidoAteA: '2026-12-14T12:00:00.000Z',
+          lidoAteB: null,
+        },
+      ]),
+      update: jest.fn().mockResolvedValue(undefined),
+    };
+    const { service } = buildService({ conversaDireta });
+
+    await service.markAsRead({
+      workspaceId: WORKSPACE_ID,
+      workspaceMemberId: ANA,
+      otherMemberId: BRUNO,
+      upTo: new Date('2026-12-14T11:00:00.000Z'),
+    });
+    expect(conversaDireta.update).not.toHaveBeenCalled();
+
+    await service.markAsRead({
+      workspaceId: WORKSPACE_ID,
+      workspaceMemberId: ANA,
+      otherMemberId: BRUNO,
+      upTo: new Date('2026-12-14T13:00:00.000Z'),
+    });
+    expect(conversaDireta.update).toHaveBeenCalledWith(
+      { id: 'c1' },
+      // +1 ms: cobre os microssegundos que o banco guarda na mensagem
+      { lidoAteA: '2026-12-14T13:00:00.001Z' },
+    );
   });
 });

@@ -27,6 +27,8 @@ const OPERATIONS = [
   'destroyMany',
   'restoreOne',
   'restoreMany',
+  'findDuplicates',
+  'mergeMany',
 ] as const;
 
 // Segunda barreira (a primeira é não dar acesso a nenhum perfil): pela API

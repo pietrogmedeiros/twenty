@@ -97,7 +97,7 @@ export const PrecaturDirectThread = ({
   // Abrir a conversa (ou receber mensagem com ela aberta) conta como lido
   useEffect(() => {
     if (isDefined(lastMessageAt)) {
-      markAsRead().catch(() => undefined);
+      markAsRead(lastMessageAt).catch(() => undefined);
     }
   }, [lastMessageAt, markAsRead]);
 

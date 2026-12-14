@@ -17,6 +17,7 @@ import { type CustomEventName } from 'src/engine/workspace-event-emitter/types/c
 import { CustomWorkspaceEventBatch } from 'src/engine/workspace-event-emitter/types/custom-workspace-batch-event.type';
 import { WorkspaceEventBatch } from 'src/engine/workspace-event-emitter/types/workspace-event-batch.type';
 import { computeEventName } from 'src/engine/workspace-event-emitter/utils/compute-event-name';
+import { PRECATUR_PRIVATE_OBJECT_NAMES } from 'src/modules/precatur-private-objects/precatur-private-objects.constant';
 
 type ActionEventMap<T> = {
   [DatabaseEventAction.CREATED]: ObjectRecordCreateEvent<T>;
@@ -55,6 +56,13 @@ export class WorkspaceEventEmitter {
     } = databaseBatchEventInput;
 
     if (!events.length) {
+      return;
+    }
+
+    // Precatur: sino e conversa direta são pessoais. Nenhum ouvinte recebe
+    // as gravações deles (tempo real, webhooks, gatilhos de fluxo, histórico),
+    // senão um fluxo "quando mensagemDireta for criada" leria a conversa.
+    if (PRECATUR_PRIVATE_OBJECT_NAMES.includes(objectMetadataNameSingular)) {
       return;
     }
 

@@ -11,10 +11,13 @@ export type PrecaturDirectPair = {
 };
 
 // O par é guardado em ordem (A < B), em minúsculas, para que a conversa de
-// Ana com Bruno seja a mesma de Bruno com Ana
+// Ana com Bruno seja a mesma de Bruno com Ana. O id depende de um segredo do
+// servidor (APP_SECRET): sem ele, ninguém calcula o id da conversa de outras
+// pessoas para tentar chegar nela por outro caminho.
 export const getPrecaturDirectPair = (
   ownMemberId: string,
   otherMemberId: string,
+  serverSecret: string,
 ): PrecaturDirectPair => {
   const own = ownMemberId.toLowerCase();
   const other = otherMemberId.toLowerCase();
@@ -23,7 +26,7 @@ export const getPrecaturDirectPair = (
   return {
     conversationId: v5(
       `${memberAId}:${memberBId}`,
-      PRECATUR_DIRECT_CONVERSATION_NAMESPACE,
+      v5(serverSecret, PRECATUR_DIRECT_CONVERSATION_NAMESPACE),
     ),
     memberAId,
     memberBId,

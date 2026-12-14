@@ -14,6 +14,7 @@ import { WorkspaceEntity } from 'src/engine/core-modules/workspace/workspace.ent
 import { AuthWorkspace } from 'src/engine/decorators/auth/auth-workspace.decorator';
 import { AuthWorkspaceMemberId } from 'src/engine/decorators/auth/auth-workspace-member-id.decorator';
 import { CustomPermissionGuard } from 'src/engine/guards/custom-permission.guard';
+import { NoImpersonationGuard } from 'src/engine/guards/no-impersonation.guard';
 import { WorkspaceAuthGuard } from 'src/engine/guards/workspace-auth.guard';
 import {
   PrecaturDirectConversationsDTO,
@@ -39,7 +40,9 @@ const requirePerson = (workspaceMemberId: string | undefined): string => {
 // pre-query hooks recusam), não saem em tempo real, na busca, no histórico nem
 // em webhooks. Cada consulta parte do membro logado: só os dois participantes
 // enxergam a conversa (permissão própria: CustomPermissionGuard).
-@UseGuards(WorkspaceAuthGuard, CustomPermissionGuard)
+// Personificar outra pessoa (recurso de administrador) não abre a conversa
+// direta dela
+@UseGuards(WorkspaceAuthGuard, NoImpersonationGuard, CustomPermissionGuard)
 @CoreResolver(() => PrecaturDirectConversationsDTO)
 export class PrecaturDirectChatResolver {
   constructor(
@@ -100,11 +103,14 @@ export class PrecaturDirectChatResolver {
     @AuthWorkspaceMemberId() workspaceMemberId: string | undefined,
     @Args('otherMemberId', { type: () => UUIDScalarType })
     otherMemberId: string,
+    // Hora da última mensagem que a tela mostrou
+    @Args('upTo', { type: () => Date }) upTo: Date,
   ): Promise<boolean> {
     return this.precaturDirectChatService.markAsRead({
       workspaceId: workspace.id,
       workspaceMemberId: requirePerson(workspaceMemberId),
       otherMemberId,
+      upTo: new Date(upTo),
     });
   }
 }
