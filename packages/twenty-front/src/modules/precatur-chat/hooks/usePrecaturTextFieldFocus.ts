@@ -8,6 +8,10 @@ import { useCallback, useEffect, useId } from 'react';
 // tecla: "g" some (é o início de "g + letra" = ir para), a letra seguinte
 // navega (ex.: "pagamento" leva para Notas), "/" abre a busca e "@" abre a IA.
 // Os campos do próprio Twenty (TextArea, SettingsTextInput) fazem o mesmo.
+//
+// ATENÇÃO: não usar `autoFocus` no campo. O React descarta o onFocus do foco
+// dado durante a montagem, e aí os atalhos continuam ligados. Dar o foco num
+// useEffect (ref.current?.focus()), que dispara o onFocus normalmente.
 export const usePrecaturTextFieldFocus = (
   componentType:
     | FocusComponentType.TEXT_AREA
