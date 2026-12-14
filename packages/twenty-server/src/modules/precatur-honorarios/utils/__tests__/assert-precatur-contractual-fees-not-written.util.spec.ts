@@ -5,30 +5,36 @@ const FEES = {
 };
 
 describe('assertPrecaturContractualFeesNotWritten', () => {
-  it('should refuse a person writing the fees, even as empty', () => {
+  it('should let a person write and clear the fees (calculation made outside the calculator)', () => {
     expect(() =>
       assertPrecaturContractualFeesNotWritten({ type: 'user' }, [FEES]),
-    ).toThrow();
+    ).not.toThrow();
     expect(() =>
       assertPrecaturContractualFeesNotWritten({ type: 'user' }, [
+        { name: 'ok' },
+        { honorariosContratuaisValor: null },
+      ]),
+    ).not.toThrow();
+  });
+
+  it('should refuse workflows and AI agents (application) writing the fees, even as empty', () => {
+    expect(() =>
+      assertPrecaturContractualFeesNotWritten({ type: 'application' }, [FEES]),
+    ).toThrow();
+    expect(() =>
+      assertPrecaturContractualFeesNotWritten({ type: 'application' }, [
         { name: 'ok' },
         { honorariosContratuaisValor: null },
       ]),
     ).toThrow();
   });
 
-  it('should let a person write the other fields', () => {
+  it('should let workflows and AI agents write the other fields', () => {
     expect(() =>
-      assertPrecaturContractualFeesNotWritten({ type: 'user' }, [
+      assertPrecaturContractualFeesNotWritten({ type: 'application' }, [
         { honorariosContratuaisPercentual: 30 },
       ]),
     ).not.toThrow();
-  });
-
-  it('should refuse workflows and AI agents (application) writing the fees', () => {
-    expect(() =>
-      assertPrecaturContractualFeesNotWritten({ type: 'application' }, [FEES]),
-    ).toThrow();
   });
 
   it('should let the pre-analysis integration (API key) and the system write the fees', () => {

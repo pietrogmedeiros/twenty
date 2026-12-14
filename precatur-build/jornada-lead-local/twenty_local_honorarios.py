@@ -1,10 +1,11 @@
 """Honorários da Análise jurídica: campo novo "Honorários contratuais (R$)" (honorariosContratuaisValor),
-NÃO editável na tela, preenchido pela pré-análise (memorial da calculadora: % × valor BRUTO atualizado).
+preenchido pela pré-análise (memorial da calculadora: % × valor BRUTO atualizado) ou digitado pelo
+advogado quando a conta foi feita fora da calculadora.
 Não é calculado no CRM: o "Cálculo atualizado" já é o LÍQUIDO (PSS, IR e honorários descontados), então
-% × cálculo atualizado daria um valor errado. Pessoas não gravam o campo (trava no módulo
-precatur-honorarios); a integração da pré-análise grava com chave de API.
+% × cálculo atualizado daria um valor errado. Workflows e agentes de IA não gravam o campo (trava no
+módulo precatur-honorarios); a integração da pré-análise grava com chave de API.
 O antigo "Cálculo de honorários" (calculoHonorarios, vazio em todas as análises) é desativado.
-(O Twenty só deixa marcar "não editável na tela" ao CRIAR o campo; por isso um campo novo.)
+Ambientes onde o campo já foi criado "não editável": rodar twenty_local_honorarios_editavel.py.
 Ambiente: --ambiente local|hml|prd (ver _ambiente.py); fora do local, gravar exige --sim.
 Uso:  python -I twenty_local_honorarios.py plano|aplicar|desfazer
   desfazer = reativa o antigo e APAGA o campo novo com TODOS os valores (inclusive os gravados pela
@@ -23,11 +24,12 @@ from _ambiente import carregar  # noqa: E402
 
 cfg, URL, AMBIENTE, PASTA_BACKUP = carregar()
 
-DESCRICAO = ("Vem da pré-análise (memorial da calculadora): % de honorários contratuais × valor bruto "
-             "atualizado. Não editável; para corrigir, refazer a pré-análise.")
+# mesma descrição do twenty_local_honorarios_editavel.py
+DESCRICAO = ("Vem da calculadora (pré-análise): % de honorários contratuais × valor bruto atualizado. "
+             "Se a conta foi feita fora da calculadora, digite aqui.")
 NOVO = {
     "type": "CURRENCY", "name": "honorariosContratuaisValor", "label": "Honorários contratuais (R$)",
-    "icon": "IconCash", "isUIEditable": False, "isNullable": True, "description": DESCRICAO,
+    "icon": "IconCash", "isUIEditable": True, "isNullable": True, "description": DESCRICAO,
     "settings": {"format": "full", "decimals": 2},
     "defaultValue": {"amountMicros": None, "currencyCode": "'BRL'"},
 }
@@ -76,8 +78,11 @@ def main():
             r = gql("mutation($i: CreateOneFieldMetadataInput!){ createOneField(input:$i){ id name isUIEditable } }",
                     {"i": {"field": {**NOVO, "objectMetadataId": obj_id}}})
             print("criado:", r["createOneField"])
-        elif novo["description"] != DESCRICAO:
-            print("descrição atualizada:", atualizar(novo["id"], {"description": DESCRICAO}))
+        elif not novo["isUIEditable"] or novo["description"] != DESCRICAO:
+            # campo criado antes de 13/12 ("não editável"): quem muda flag e descrição JUNTOS, com backup,
+            # é o twenty_local_honorarios_editavel.py; trocar só a descrição aqui deixaria "digite aqui"
+            # num campo travado
+            print("campo já existe com a configuração antiga: rodar twenty_local_honorarios_editavel.py")
         if antigo and antigo["isActive"]:
             atualizar(antigo["id"], ANTIGO_ORIGINAL)
             print("desativado:", atualizar(antigo["id"], {"isActive": False}))

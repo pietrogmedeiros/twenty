@@ -8,6 +8,9 @@ export const FLAT_FIELD_METADATA_EDITABLE_PROPERTIES = {
     'isActive',
     'isLabelSyncedWithName',
     'isUnique',
+    // Precatur: deixa marcar/desmarcar "editável na tela" depois de criado o
+    // campo (antes só valia na criação, e a mudança era ignorada sem erro).
+    'isUIEditable',
     'label',
     'name',
     'options',
