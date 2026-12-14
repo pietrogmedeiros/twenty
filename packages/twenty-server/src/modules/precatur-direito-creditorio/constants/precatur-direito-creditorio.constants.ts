@@ -11,4 +11,11 @@ export const PRECATUR_DIREITO_CREDITORIO = {
   precatorioUpdatedValueFieldName: 'valorAtualizado',
   dealResponsibleFieldName: 'responsavelComercial',
   analysisResponsibleFieldName: 'advogadoResponsavel',
+  // "Precatório / RPV" do negócio acompanha o workflow: a análise entrou em
+  // "Direito creditório" → Direito creditório; virou precatório → Precatório
+  // (só se ainda estava Direito creditório ou vazio). Campo criado pelo
+  // script do Resumo; workspace sem ele não é mexido.
+  dealRequisitionTypeFieldName: 'tipoRequisicao',
+  dealRequisitionTypeCreditRight: 'DIREITO_CREDITORIO',
+  dealRequisitionTypePrecatorio: 'PRECATORIO',
 } as const;

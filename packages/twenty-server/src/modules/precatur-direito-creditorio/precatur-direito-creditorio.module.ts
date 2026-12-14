@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 
+import { WorkspaceManyOrAllFlatEntityMapsCacheModule } from 'src/engine/metadata-modules/flat-entity/services/workspace-many-or-all-flat-entity-maps-cache.module';
 import { PrecaturChatModule } from 'src/modules/precatur-chat/precatur-chat.module';
 import { PrecaturDireitoCreditorioListener } from 'src/modules/precatur-direito-creditorio/listeners/precatur-direito-creditorio.listener';
 import { PrecaturDireitoCreditorioUpdateManyPreQueryHook } from 'src/modules/precatur-direito-creditorio/query-hooks/precatur-direito-creditorio.update-many.pre-query-hook';
@@ -16,6 +17,7 @@ import { PrecaturStageRulesModule } from 'src/modules/precatur-stage-rules/preca
     PrecaturMigrationModeModule,
     PrecaturChatModule,
     PrecaturStageRulesModule,
+    WorkspaceManyOrAllFlatEntityMapsCacheModule,
   ],
   providers: [
     PrecaturDireitoCreditorioService,

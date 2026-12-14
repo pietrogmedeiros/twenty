@@ -61,6 +61,13 @@ export class PrecaturDireitoCreditorioListener {
           analysisId,
         ),
       );
+      // À parte: se falhar, o card de direito creditório já foi aberto
+      await this.run(() =>
+        this.precaturDireitoCreditorioService.syncDealRequisitionType(
+          payload.workspaceId,
+          { kind: 'analysisEnteredCreditRight', analysisId },
+        ),
+      );
     }
   }
 
@@ -85,6 +92,12 @@ export class PrecaturDireitoCreditorioListener {
         this.precaturDireitoCreditorioService.completeAsPrecatorio(
           payload.workspaceId,
           direitoId,
+        ),
+      );
+      await this.run(() =>
+        this.precaturDireitoCreditorioService.syncDealRequisitionType(
+          payload.workspaceId,
+          { kind: 'direitoBecamePrecatorio', direitoId },
         ),
       );
     }

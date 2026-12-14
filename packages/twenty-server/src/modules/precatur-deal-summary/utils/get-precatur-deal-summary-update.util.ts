@@ -53,6 +53,20 @@ const toDealValue = (
         markdown: richText.markdown ?? null,
       };
     }
+    case 'multiSelect': {
+      // Etiquetas sem repetição e em ordem fixa; nenhuma = vazio
+      const tags = Array.isArray(analysisValue)
+        ? [
+            ...new Set(
+              analysisValue.filter(
+                (tag): tag is string => typeof tag === 'string' && tag !== '',
+              ),
+            ),
+          ].sort()
+        : [];
+
+      return tags.length > 0 ? tags : null;
+    }
     case 'number':
       return toFiniteNumberOrNull(analysisValue);
     case 'text':
