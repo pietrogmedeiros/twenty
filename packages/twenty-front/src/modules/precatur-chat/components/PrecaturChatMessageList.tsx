@@ -10,7 +10,9 @@ import {
 } from '@/precatur-chat/utils/formatPrecaturChatDay';
 import { getPrecaturChatMemberName } from '@/precatur-chat/utils/getPrecaturChatMemberName';
 import { getPrecaturChatMentionedMemberIds } from '@/precatur-chat/utils/getPrecaturChatMentionedMemberIds';
+import { buildPrecaturChatMessageUrl } from '@/precatur-chat/utils/buildPrecaturChatMessageUrl';
 import { type PartialWorkspaceMember } from '@/settings/roles/types/RoleWithPartialMembers';
+import { useCopyToClipboard } from '~/hooks/useCopyToClipboard';
 import { styled } from '@linaria/react';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isDefined } from 'twenty-shared/utils';
@@ -19,6 +21,9 @@ import { themeCssVariables } from 'twenty-ui/theme-constants';
 
 // Agrupa mensagens seguidas do mesmo autor (só a primeira mostra nome/avatar)
 const AUTHOR_GROUP_WINDOW_IN_MS = 5 * 60 * 1000;
+
+// Mensagem aberta por link (ou citação clicada) fica destacada por um tempo
+const HIGHLIGHT_DURATION_IN_MS = 4000;
 
 // Relógio da tela: o botão Editar some sozinho quando passam os 15 min
 const EDIT_WINDOW_CLOCK_INTERVAL_IN_MS = 30 * 1000;
@@ -68,6 +73,12 @@ type PrecaturChatMessageListProps = {
   workspaceMembersById: Map<string, PartialWorkspaceMember>;
   currentWorkspaceMemberId: string | undefined;
   targetRecordLabel: string;
+  // Mensagem aberta pelo link ("Copiar link" ou aviso do sino)
+  initialHighlightedMessageId?: string | null;
+  // Ainda buscando as mensagens: o link espera chegarem antes de desistir
+  isLoading?: boolean;
+  onReply?: (message: PrecaturChatMessage) => void;
+  onForward?: (message: PrecaturChatMessage) => void;
 };
 
 export const PrecaturChatMessageList = ({
@@ -77,12 +88,52 @@ export const PrecaturChatMessageList = ({
   workspaceMembersById,
   currentWorkspaceMemberId,
   targetRecordLabel,
+  initialHighlightedMessageId,
+  isLoading = false,
+  onReply,
+  onForward,
 }: PrecaturChatMessageListProps) => {
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastMessageId = messages.at(-1)?.id;
   const [now, setNow] = useState(() => Date.now());
   const [savingMessageId, setSavingMessageId] = useState<string | null>(null);
   const { editPrecaturChatMessage } = useEditPrecaturChatMessage();
+  const { copyToClipboard } = useCopyToClipboard();
+
+  // Rolar até uma mensagem (link ou citação) e destacá-la
+  const [jumpTarget, setJumpTarget] = useState<{
+    messageId: string;
+    isFromLink: boolean;
+  } | null>(
+    isDefined(initialHighlightedMessageId)
+      ? { messageId: initialHighlightedMessageId, isFromLink: true }
+      : null,
+  );
+  const [highlightedMessageId, setHighlightedMessageId] = useState<
+    string | null
+  >(null);
+  // Depois de pular para uma mensagem, a lista fica parada nela até chegar
+  // mensagem nova (anexos carregando não puxam de volta para o fim)
+  const [pinnedAtLastMessageId, setPinnedAtLastMessageId] = useState<
+    string | null
+  >(null);
+
+  useEffect(() => {
+    if (!isDefined(highlightedMessageId)) {
+      return;
+    }
+
+    const timeout = setTimeout(
+      () => setHighlightedMessageId(null),
+      HIGHLIGHT_DURATION_IN_MS,
+    );
+
+    return () => clearTimeout(timeout);
+  }, [highlightedMessageId]);
+
+  const jumpToMessage = (messageId: string) => {
+    setJumpTarget({ messageId, isFromLink: false });
+  };
 
   useEffect(() => {
     const interval = setInterval(
@@ -104,9 +155,13 @@ export const PrecaturChatMessageList = ({
         messageId: message.id,
         body,
         hasAttachments: (message.attachmentIds ?? []).length > 0,
-        mentionedWorkspaceMemberIds: getPrecaturChatMentionedMemberIds(body, [
-          ...workspaceMembersById.values(),
-        ]),
+        // Como no envio: o autor não menciona a si mesmo
+        mentionedWorkspaceMemberIds: getPrecaturChatMentionedMemberIds(
+          body,
+          [...workspaceMembersById.values()].filter(
+            (member) => member.id !== message.createdBy?.workspaceMemberId,
+          ),
+        ),
       });
     } finally {
       setSavingMessageId(null);
@@ -115,13 +170,77 @@ export const PrecaturChatMessageList = ({
 
   // Sempre abre/rola para a mensagem mais nova, como em qualquer chat. Anexos
   // e "visualizado por" chegam depois e aumentam a altura: rola de novo.
+  // Exceção: link para uma mensagem (ou citação clicada) rola até ela.
   useLayoutEffect(() => {
     const scrollElement = scrollRef.current;
 
-    if (isDefined(scrollElement)) {
-      scrollElement.scrollTop = scrollElement.scrollHeight;
+    if (!isDefined(scrollElement)) {
+      return;
     }
-  }, [lastMessageId, attachmentsById, readStates]);
+
+    if (isDefined(jumpTarget)) {
+      // Procura pelo atributo, sem montar seletor com o texto do link (um
+      // link colado com aspas quebraria a página)
+      const target = Array.from(
+        scrollElement.querySelectorAll<HTMLElement>(
+          '[data-precatur-chat-message-id]',
+        ),
+      ).find(
+        (element) =>
+          element.dataset.precaturChatMessageId === jumpTarget.messageId,
+      );
+
+      if (isDefined(target)) {
+        // Rola só a lista (scrollIntoView rolaria a página do card junto)
+        const containerRect = scrollElement.getBoundingClientRect();
+        const targetRect = target.getBoundingClientRect();
+
+        scrollElement.scrollTop +=
+          targetRect.top -
+          containerRect.top -
+          (scrollElement.clientHeight - targetRect.height) / 2;
+        setHighlightedMessageId(jumpTarget.messageId);
+        setPinnedAtLastMessageId(lastMessageId ?? null);
+        setJumpTarget(null);
+
+        return;
+      }
+
+      // Citação de mensagem antiga (fora das carregadas): fica onde está
+      if (!jumpTarget.isFromLink) {
+        setJumpTarget(null);
+
+        return;
+      }
+
+      // Link: espera as mensagens chegarem; se não estiver entre elas, abre
+      // no fim, como sempre
+      if (isLoading || messages.length === 0) {
+        return;
+      }
+
+      setJumpTarget(null);
+    }
+
+    if (isDefined(pinnedAtLastMessageId)) {
+      if (pinnedAtLastMessageId === lastMessageId) {
+        return;
+      }
+
+      // Chegou mensagem nova: volta a acompanhar o fim da conversa
+      setPinnedAtLastMessageId(null);
+    }
+
+    scrollElement.scrollTop = scrollElement.scrollHeight;
+  }, [
+    lastMessageId,
+    attachmentsById,
+    readStates,
+    jumpTarget,
+    isLoading,
+    messages.length,
+    pinnedAtLastMessageId,
+  ]);
 
   if (messages.length === 0) {
     return (
@@ -192,8 +311,11 @@ export const PrecaturChatMessageList = ({
 
         const isOwn =
           isDefined(authorId) && authorId === currentWorkspaceMemberId;
+        // Encaminhada leva o texto da original: não se edita
         const canEdit =
           isOwn &&
+          !isDefined(message.encaminhadaDe) &&
+          !isDefined(message.encaminhadaDeMensagemId) &&
           now - createdAt.getTime() <= PRECATUR_CHAT_MESSAGE_EDIT_WINDOW_IN_MS;
 
         return (
@@ -215,6 +337,22 @@ export const PrecaturChatMessageList = ({
               canEdit={canEdit}
               isSavingEdit={savingMessageId === message.id}
               onSaveEdit={(body) => saveMessageEdit(message, body)}
+              isHighlighted={highlightedMessageId === message.id}
+              onReply={isDefined(onReply) ? () => onReply(message) : undefined}
+              onForward={
+                isDefined(onForward) ? () => onForward(message) : undefined
+              }
+              onCopyText={() =>
+                void copyToClipboard(message.body ?? '', 'Texto copiado')
+              }
+              onCopyLink={() => {
+                const url = buildPrecaturChatMessageUrl(message);
+
+                if (isDefined(url)) {
+                  void copyToClipboard(url, 'Link da mensagem copiado');
+                }
+              }}
+              onJumpToMessage={jumpToMessage}
             />
             {message.id === lastOwnMessage?.id && seenByNames.length > 0 && (
               <StyledSeenBy>

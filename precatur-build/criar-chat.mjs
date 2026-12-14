@@ -6,8 +6,12 @@
 // Idempotente: pode rodar de novo sem duplicar objetos, campos, permissões ou abas.
 //
 // O que faz:
-//   1. Cria os objetos custom `mensagemChat` (mensagens) e `leituraChat` (quem leu até quando)
-//   2. Libera leitura/escrita nesses dois objetos para todas as roles que não editam tudo
+//   1. Cria os objetos custom `mensagemChat` (mensagens), `leituraChat` (quem leu até quando)
+//      e `notificacao` (o sino: menção, resposta, tarefa e card atribuído)
+//   2. Libera leitura/escrita no chat para todas as roles que não editam tudo; no sino
+//      (`notificacao`) NEGA tudo: a tela lê pela consulta própria precaturNotifications,
+//      que só devolve as da pessoa logada, e sem leitura no objeto o tempo real, a busca
+//      e as relações do Twenty não mostram notificação de ninguém
 //      (as roles por setor só editam o próprio objeto; sem isso ninguém consegue mandar mensagem)
 //      e soma as flags UPLOAD_FILE/DOWNLOAD_FILE (sem elas não dá para anexar arquivo)
 //   2b. Tira "Mensagens de chat"/"Leituras de chat" do menu lateral
@@ -46,6 +50,14 @@ const OBJECTS = [
       ['mentionedWorkspaceMemberIds', 'Mencionados', 'RAW_JSON'],
       ['attachmentIds', 'Anexos', 'RAW_JSON'],
       ['editedAt', 'Editada em', 'DATE_TIME'],
+      // Texto de antes de cada edição (só o servidor grava; "editada" mostra)
+      ['versoesAnteriores', 'Versões anteriores', 'RAW_JSON'],
+      // Responder / encaminhar: o navegador manda só o id da original; o
+      // trecho citado e a origem são montados pelo servidor
+      ['respondeMensagemId', 'Responde à mensagem', 'UUID'],
+      ['respondeTrecho', 'Trecho respondido', 'RAW_JSON'],
+      ['encaminhadaDeMensagemId', 'Encaminhada da mensagem', 'UUID'],
+      ['encaminhadaDe', 'Encaminhada de', 'RAW_JSON'],
     ],
   },
   {
@@ -62,6 +74,31 @@ const OBJECTS = [
       ['targetObjectNameSingular', 'Objeto do registro', 'TEXT'],
       ['targetRecordId', 'ID do registro', 'UUID'],
       ['lastReadAt', 'Lido até', 'DATE_TIME'],
+    ],
+  },
+  {
+    // O sino. Só o servidor cria; cada pessoa só lê e marca como lidas as
+    // próprias (travas em precatur-notifications/query-hooks)
+    object: {
+      nameSingular: 'notificacao',
+      namePlural: 'notificacoes',
+      labelSingular: 'Notificação',
+      labelPlural: 'Notificações',
+      icon: 'IconBell',
+      description: 'Notificações do sino de cada pessoa (Precatur).',
+    },
+    fields: [
+      ['destinatarioId', 'Destinatário', 'UUID'],
+      ['tipo', 'Tipo', 'TEXT'],
+      ['texto', 'Texto', 'TEXT'],
+      // "link" é nome reservado no Twenty
+      ['caminho', 'Link', 'TEXT'],
+      ['objeto', 'Objeto do registro', 'TEXT'],
+      ['registroId', 'ID do registro', 'UUID'],
+      ['autorNome', 'Quem gerou', 'TEXT'],
+      ['lidaEm', 'Lida em', 'DATE_TIME'],
+      // Evita repetir o mesmo aviso (ex.: prazo da mesma tarefa)
+      ['chave', 'Chave', 'TEXT'],
     ],
   },
 ];
@@ -161,6 +198,26 @@ for (const spec of OBJECTS) {
 const chatObjectIds = OBJECTS.map(
   (spec) => objects.find((o) => o.nameSingular === spec.object.nameSingular)?.id,
 ).filter(Boolean);
+const NOTIFICATION_OBJECT_NAME = 'notificacao';
+const notificationObjectId = objects.find(
+  (o) => o.nameSingular === NOTIFICATION_OBJECT_NAME,
+)?.id;
+const grantedObjectIds = chatObjectIds.filter((id) => id !== notificationObjectId);
+
+// O sino fora da busca geral (Ctrl+K): sem leitura no objeto, a busca daria erro
+if (notificationObjectId) {
+  try {
+    await gql(
+      `mutation($input: UpdateOneObjectInput!) {
+        updateOneObject(input: $input) { id isSearchable }
+      }`,
+      { input: { id: notificationObjectId, update: { isSearchable: false } } },
+    );
+    log.criados.push('notificacao fora da busca (isSearchable=false)');
+  } catch (error) {
+    log.falhos.push(`notificacao fora da busca: ${error.message}`);
+  }
+}
 
 try {
   const { getRoles } = await gql(`query {
@@ -198,13 +255,27 @@ try {
         {
           input: {
             roleId: role.id,
-            objectPermissions: [...kept, ...chatObjectIds.map((objectMetadataId) => ({
-              objectMetadataId,
-              canReadObjectRecords: true,
-              canUpdateObjectRecords: true,
-              canSoftDeleteObjectRecords: true,
-              canDestroyObjectRecords: false,
-            }))],
+            objectPermissions: [
+              ...kept,
+              ...grantedObjectIds.map((objectMetadataId) => ({
+                objectMetadataId,
+                canReadObjectRecords: true,
+                canUpdateObjectRecords: true,
+                canSoftDeleteObjectRecords: true,
+                canDestroyObjectRecords: false,
+              })),
+              ...(notificationObjectId
+                ? [
+                    {
+                      objectMetadataId: notificationObjectId,
+                      canReadObjectRecords: false,
+                      canUpdateObjectRecords: false,
+                      canSoftDeleteObjectRecords: false,
+                      canDestroyObjectRecords: false,
+                    },
+                  ]
+                : []),
+            ],
           },
         },
       );
@@ -269,7 +340,7 @@ try {
   log.falhos.push(`esconder objetos do menu: ${error.message}`);
 }
 
-// ─── 3. Aba "Chat" na página de registro ───────────────────────────────────
+// ─── 3. Aba "Chat" na página de registro (só o chat; o sino fica no menu) ──
 for (const objectName of TARGET_OBJECTS) {
   const target = objects.find((o) => o.nameSingular === objectName);
   if (!target) {

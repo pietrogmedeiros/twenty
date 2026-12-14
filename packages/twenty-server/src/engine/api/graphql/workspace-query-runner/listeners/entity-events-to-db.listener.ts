@@ -78,7 +78,12 @@ export class EntityEventsToDbListener {
       return;
     }
 
-    const isAuditLogBatchEvent = batchEvent.objectMetadata?.isAuditLogged;
+    // Precatur: notificação do sino é pessoal; na timeline (que todos leem)
+    // o texto dela apareceria para qualquer um, e cada aviso viraria mais
+    // uma linha de histórico
+    const isAuditLogBatchEvent =
+      batchEvent.objectMetadata?.isAuditLogged &&
+      batchEvent.objectMetadata.nameSingular !== 'notificacao';
 
     const batchEventForWebhook = {
       ...batchEvent,

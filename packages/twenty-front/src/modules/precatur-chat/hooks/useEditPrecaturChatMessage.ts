@@ -1,6 +1,6 @@
 import { useUpdateOneRecord } from '@/object-record/hooks/useUpdateOneRecord';
 import { PRECATUR_CHAT_MESSAGE_OBJECT_NAME } from '@/precatur-chat/constants/PrecaturChatMessageObjectName';
-import { PRECATUR_CHAT_MESSAGE_RECORD_GQL_FIELDS } from '@/precatur-chat/constants/PrecaturChatMessageRecordGqlFields';
+import { usePrecaturChatMessageRecordGqlFields } from '@/precatur-chat/hooks/usePrecaturChatMessageRecordGqlFields';
 import { type PrecaturChatMessage } from '@/precatur-chat/types/PrecaturChatMessage';
 import { useState } from 'react';
 
@@ -16,6 +16,7 @@ export type EditPrecaturChatMessageInput = {
 // Troca só o texto: as menções são recalculadas pelo texto novo (quem entrou
 // passa a ser marcado, quem saiu deixa de ser) e a edição não manda e-mail
 export const useEditPrecaturChatMessage = () => {
+  const { recordGqlFields } = usePrecaturChatMessageRecordGqlFields();
   const { updateOneRecord } = useUpdateOneRecord();
   const [isSavingEdit, setIsSavingEdit] = useState(false);
 
@@ -25,21 +26,24 @@ export const useEditPrecaturChatMessage = () => {
     hasAttachments,
     mentionedWorkspaceMemberIds,
   }: EditPrecaturChatMessageInput) => {
-    const preview = body.trim() || (hasAttachments ? 'Anexo' : '');
+    const trimmedBody = body.trim();
+    const preview = trimmedBody || (hasAttachments ? 'Anexo' : '');
 
     setIsSavingEdit(true);
 
     try {
+      // O servidor carimba a hora real da edição; esta só aparece até a
+      // resposta chegar
       await updateOneRecord<PrecaturChatMessage>({
         objectNameSingular: PRECATUR_CHAT_MESSAGE_OBJECT_NAME,
         idToUpdate: messageId,
         updateOneRecordInput: {
           name: preview.slice(0, MESSAGE_NAME_MAX_LENGTH),
-          body,
+          body: trimmedBody,
           mentionedWorkspaceMemberIds,
           editedAt: new Date().toISOString(),
         },
-        recordGqlFields: PRECATUR_CHAT_MESSAGE_RECORD_GQL_FIELDS,
+        recordGqlFields,
       });
 
       return true;

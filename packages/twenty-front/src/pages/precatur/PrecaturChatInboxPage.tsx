@@ -4,6 +4,12 @@ import { useIsPrecaturChatEnabled } from '@/precatur-chat/hooks/useIsPrecaturCha
 import { usePrecaturChatInbox } from '@/precatur-chat/hooks/usePrecaturChatInbox';
 import { usePrecaturTextFieldFocus } from '@/precatur-chat/hooks/usePrecaturTextFieldFocus';
 import { type PrecaturChatInboxThread } from '@/precatur-chat/types/PrecaturChatInboxThread';
+import {
+  parsePrecaturChatThreadKey,
+  PRECATUR_CHAT_MESSAGE_SEARCH_PARAM,
+  PRECATUR_CHAT_THREAD_SEARCH_PARAM,
+} from '@/precatur-chat/utils/buildPrecaturChatMessageUrl';
+import { normalizePrecaturChatSearchText } from '@/precatur-chat/utils/normalizePrecaturChatSearchText';
 import { PageCardHeader } from '@/ui/layout/page/components/PageCardHeader';
 import { PageCardLayout } from '@/ui/layout/page/components/PageCardLayout';
 import { PageTitle } from '@/ui/utilities/page-title/components/PageTitle';
@@ -19,7 +25,7 @@ import {
 } from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
-const SELECTED_THREAD_SEARCH_PARAM = 'conversa';
+const SELECTED_THREAD_SEARCH_PARAM = PRECATUR_CHAT_THREAD_SEARCH_PARAM;
 
 const StyledBody = styled.div`
   display: flex;
@@ -139,11 +145,7 @@ const StyledPlaceholder = styled.div`
   text-align: center;
 `;
 
-const normalize = (value: string) =>
-  value
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .toLowerCase();
+const normalize = normalizePrecaturChatSearchText;
 
 const PrecaturChatInbox = () => {
   const { threads } = usePrecaturChatInbox({
@@ -152,12 +154,30 @@ const PrecaturChatInbox = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [searchText, setSearchText] = useState('');
   const [showOnlyMine, setShowOnlyMine] = useState(true);
+  // Nome do registro de uma conversa aberta por link (vem das mensagens)
+  const [linkedThreadLabel, setLinkedThreadLabel] = useState<string | null>(
+    null,
+  );
+
   const searchFocus = usePrecaturTextFieldFocus();
 
   const selectedThreadKey = searchParams.get(SELECTED_THREAD_SEARCH_PARAM);
-  const selectedThread = threads.find(
-    (thread) => thread.key === selectedThreadKey,
+  const highlightedMessageId = searchParams.get(
+    PRECATUR_CHAT_MESSAGE_SEARCH_PARAM,
   );
+  // Link de mensagem (sino, "Copiar link") para uma conversa que não está
+  // entre as recentes: abre do mesmo jeito, pela chave do link
+  const linkedTarget = parsePrecaturChatThreadKey(selectedThreadKey);
+  const selectedThread =
+    threads.find((thread) => thread.key === selectedThreadKey) ??
+    (isDefined(linkedTarget) && isDefined(selectedThreadKey)
+      ? {
+          ...linkedTarget,
+          key: selectedThreadKey,
+          // O nome vem das mensagens quando a conversa carrega
+          targetRecordLabel: '',
+        }
+      : undefined);
 
   const visibleThreads = threads.filter(
     (thread) =>
@@ -215,7 +235,9 @@ const PrecaturChatInbox = () => {
           <>
             <StyledConversationHeader>
               <StyledConversationTitle>
-                {selectedThread.targetRecordLabel}
+                {selectedThread.targetRecordLabel ||
+                  linkedThreadLabel ||
+                  'Conversa'}
               </StyledConversationTitle>
               <StyledRecordLink
                 to={getAppPath(AppPath.RecordShowPage, {
@@ -228,10 +250,12 @@ const PrecaturChatInbox = () => {
               </StyledRecordLink>
             </StyledConversationHeader>
             <PrecaturChatThread
-              key={selectedThread.key}
+              key={`${selectedThread.key}:${highlightedMessageId ?? ''}`}
               targetObjectNameSingular={selectedThread.targetObjectNameSingular}
               targetRecordId={selectedThread.targetRecordId}
               targetRecordLabel={selectedThread.targetRecordLabel}
+              highlightedMessageId={highlightedMessageId}
+              onTargetRecordLabelResolved={setLinkedThreadLabel}
             />
           </>
         ) : (

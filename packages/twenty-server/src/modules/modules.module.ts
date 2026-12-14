@@ -9,6 +9,7 @@ import { PrecaturDocumentReminderModule } from 'src/modules/precatur-document-re
 import { PrecaturDocumentsModule } from 'src/modules/precatur-documents/precatur-documents.module';
 import { PrecaturFollowUpModule } from 'src/modules/precatur-follow-up/precatur-follow-up.module';
 import { PrecaturPaymentAlertsModule } from 'src/modules/precatur-payment-alerts/precatur-payment-alerts.module';
+import { PrecaturNotificationModule } from 'src/modules/precatur-notifications/precatur-notification.module';
 import { PrecaturStageEntryModule } from 'src/modules/precatur-stage-entry/precatur-stage-entry.module';
 import { OnboardingInviteSuggestionsModule } from 'src/modules/onboarding-invite-suggestions/onboarding-invite-suggestions.module';
 import { WorkflowModule } from 'src/modules/workflow/workflow.module';
@@ -26,6 +27,7 @@ import { WorkspaceMemberModule } from 'src/modules/workspace-member/workspace-me
     PrecaturDocumentsModule,
     PrecaturFollowUpModule,
     PrecaturPaymentAlertsModule,
+    PrecaturNotificationModule,
     PrecaturStageEntryModule,
     WorkflowModule,
     WorkspaceMemberModule,

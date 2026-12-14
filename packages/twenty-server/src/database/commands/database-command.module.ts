@@ -38,6 +38,7 @@ import { WorkspaceModule } from 'src/engine/core-modules/workspace/workspace.mod
 import { PrecaturPaymentAlertsModule } from 'src/modules/precatur-payment-alerts/precatur-payment-alerts.module';
 import { PrecaturDocumentReminderModule } from 'src/modules/precatur-document-reminders/precatur-document-reminder.module';
 import { PrecaturFollowUpModule } from 'src/modules/precatur-follow-up/precatur-follow-up.module';
+import { PrecaturNotificationModule } from 'src/modules/precatur-notifications/precatur-notification.module';
 import { FieldMetadataModule } from 'src/engine/metadata-modules/field-metadata/field-metadata.module';
 import { ObjectMetadataModule } from 'src/engine/metadata-modules/object-metadata/object-metadata.module';
 import { RoleEntity } from 'src/engine/metadata-modules/role/role.entity';
@@ -74,6 +75,7 @@ import { WorkflowCoreConsistencyModule } from 'src/modules/workflow/workflow-cor
     PrecaturFollowUpModule,
     PrecaturPaymentAlertsModule,
     PrecaturDocumentReminderModule,
+    PrecaturNotificationModule,
     WorkflowRunQueueModule,
     // Data seeding dependencies
     TypeORMModule,

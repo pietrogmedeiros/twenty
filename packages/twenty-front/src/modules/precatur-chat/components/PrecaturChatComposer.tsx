@@ -14,7 +14,12 @@ import {
   useState,
 } from 'react';
 import { isDefined } from 'twenty-shared/utils';
-import { IconPaperclip, IconSend, IconX } from 'twenty-ui/icon';
+import {
+  IconArrowBackUp,
+  IconPaperclip,
+  IconSend,
+  IconX,
+} from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
 const StyledContainer = styled.div`
@@ -110,6 +115,44 @@ const StyledHint = styled.span`
   font-size: ${themeCssVariables.font.size.xs};
 `;
 
+// "Respondendo a ..." em cima da caixa de texto
+const StyledReplyBar = styled.div`
+  align-items: center;
+  background: ${themeCssVariables.background.transparent.lighter};
+  border-left: 3px solid ${themeCssVariables.color.blue};
+  border-radius: ${themeCssVariables.border.radius.sm};
+  display: flex;
+  gap: ${themeCssVariables.spacing[2]};
+  padding: ${themeCssVariables.spacing[1]} ${themeCssVariables.spacing[2]};
+`;
+
+const StyledReplyContent = styled.div`
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+`;
+
+const StyledReplyAuthor = styled.span`
+  color: ${themeCssVariables.color.blue};
+  font-size: ${themeCssVariables.font.size.xs};
+  font-weight: ${themeCssVariables.font.weight.medium};
+`;
+
+const StyledReplyText = styled.span`
+  color: ${themeCssVariables.font.color.secondary};
+  font-size: ${themeCssVariables.font.size.sm};
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+`;
+
+export type PrecaturChatComposerReplyTarget = {
+  messageId: string;
+  authorName: string;
+  text: string;
+};
+
 type PrecaturChatComposerProps = {
   workspaceMembers: PartialWorkspaceMember[];
   isSending: boolean;
@@ -118,17 +161,28 @@ type PrecaturChatComposerProps = {
       files: File[];
     },
   ) => Promise<boolean>;
+  replyTarget?: PrecaturChatComposerReplyTarget | null;
+  onCancelReply?: () => void;
 };
 
 export const PrecaturChatComposer = ({
   workspaceMembers,
   isSending,
   onSend,
+  replyTarget,
+  onCancelReply,
 }: PrecaturChatComposerProps) => {
   const [text, setText] = useState('');
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const textAreaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Clicar em "Responder" leva o cursor para a caixa de texto
+  useEffect(() => {
+    if (isDefined(replyTarget)) {
+      textAreaRef.current?.focus();
+    }
+  }, [replyTarget]);
 
   const { handleFocus, releaseFocus } = usePrecaturTextFieldFocus({
     componentType: FocusComponentType.TEXT_AREA,
@@ -201,12 +255,14 @@ export const PrecaturChatComposer = ({
         workspaceMembers,
       ),
       files: pendingFiles,
+      replyToMessageId: replyTarget?.messageId,
     });
 
     if (wasSent) {
       setText('');
       setPendingFiles([]);
       closeMentionMenu();
+      onCancelReply?.();
       requestAnimationFrame(resizeTextArea);
     }
   };
@@ -234,6 +290,13 @@ export const PrecaturChatComposer = ({
       }
     }
 
+    if (event.key === 'Escape' && isDefined(replyTarget)) {
+      event.preventDefault();
+      event.stopPropagation();
+      onCancelReply?.();
+      return;
+    }
+
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       void handleSend();
@@ -256,6 +319,25 @@ export const PrecaturChatComposer = ({
             highlightedIndex={highlightedIndex}
             onSelect={handleSelectMention}
           />
+        )}
+        {isDefined(replyTarget) && (
+          <StyledReplyBar>
+            <IconArrowBackUp size={14} />
+            <StyledReplyContent>
+              <StyledReplyAuthor>
+                Respondendo a {replyTarget.authorName}
+              </StyledReplyAuthor>
+              <StyledReplyText>{replyTarget.text}</StyledReplyText>
+            </StyledReplyContent>
+            <StyledIconButton
+              type="button"
+              title="Cancelar resposta"
+              aria-label="Cancelar resposta"
+              onClick={onCancelReply}
+            >
+              <IconX size={14} />
+            </StyledIconButton>
+          </StyledReplyBar>
         )}
         {pendingFiles.length > 0 && (
           <StyledPendingFiles>

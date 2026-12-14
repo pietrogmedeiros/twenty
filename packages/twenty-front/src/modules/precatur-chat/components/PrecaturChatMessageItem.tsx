@@ -3,18 +3,117 @@ import { PrecaturChatEditArea } from '@/precatur-chat/components/PrecaturChatEdi
 import { PrecaturChatMessageBody } from '@/precatur-chat/components/PrecaturChatMessageBody';
 import { type PrecaturChatMessage } from '@/precatur-chat/types/PrecaturChatMessage';
 import { formatPrecaturChatTime } from '@/precatur-chat/utils/formatPrecaturChatDay';
+import { PrecaturChatForwardIcon } from '@/precatur-chat/components/PrecaturChatForwardIcon';
 import { styled } from '@linaria/react';
 import { type KeyboardEvent, useState } from 'react';
 import { isDefined, getSafeUrl } from 'twenty-shared/utils';
 import { Avatar } from 'twenty-ui/data-display';
-import { IconPaperclip, IconPencil } from 'twenty-ui/icon';
+import {
+  IconArrowBackUp,
+  IconChevronDown,
+  IconChevronUp,
+  IconCopy,
+  IconLink,
+  IconPaperclip,
+  IconPencil,
+} from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
+
+// As ações (responder, encaminhar, copiar) aparecem ao passar o mouse
+const MESSAGE_ACTIONS_CLASS_NAME = 'precatur-chat-message-actions';
 
 const StyledRow = styled.div<{ isOwn: boolean }>`
   align-items: flex-end;
   display: flex;
   flex-direction: ${({ isOwn }) => (isOwn ? 'row-reverse' : 'row')};
   gap: ${themeCssVariables.spacing[2]};
+  position: relative;
+
+  &:hover
+    .${MESSAGE_ACTIONS_CLASS_NAME},
+    &:focus-within
+    .${MESSAGE_ACTIONS_CLASS_NAME} {
+    opacity: 1;
+    pointer-events: auto;
+  }
+`;
+
+// Fica por cima do balão, no canto: escondida não ocupa largura
+const StyledActions = styled.div`
+  align-items: center;
+  background: ${themeCssVariables.background.primary};
+  border: 1px solid ${themeCssVariables.border.color.medium};
+  border-radius: ${themeCssVariables.border.radius.sm};
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  padding: 2px;
+  pointer-events: none;
+  position: absolute;
+  right: ${themeCssVariables.spacing[2]};
+  top: -14px;
+  transition: opacity 0.1s ease-in-out;
+  z-index: 1;
+`;
+
+const StyledActionButton = styled.button`
+  align-items: center;
+  background: none;
+  border: none;
+  border-radius: ${themeCssVariables.border.radius.sm};
+  color: ${themeCssVariables.font.color.tertiary};
+  cursor: pointer;
+  display: flex;
+  height: 24px;
+  justify-content: center;
+  padding: 0;
+  width: 24px;
+
+  &:hover {
+    background: ${themeCssVariables.background.transparent.light};
+    color: ${themeCssVariables.font.color.primary};
+  }
+`;
+
+// Trecho da mensagem respondida, em cima da resposta
+const StyledQuote = styled.button`
+  background: ${themeCssVariables.background.transparent.lighter};
+  border: none;
+  border-left: 3px solid ${themeCssVariables.color.blue};
+  border-radius: ${themeCssVariables.border.radius.sm};
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  font-family: inherit;
+  gap: 2px;
+  padding: ${themeCssVariables.spacing[1]} ${themeCssVariables.spacing[2]};
+  text-align: left;
+`;
+
+const StyledQuoteAuthor = styled.span`
+  color: ${themeCssVariables.color.blue};
+  font-size: ${themeCssVariables.font.size.xs};
+  font-weight: ${themeCssVariables.font.weight.medium};
+`;
+
+const StyledQuoteText = styled.span`
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: ${themeCssVariables.font.color.secondary};
+  display: -webkit-box;
+  font-size: ${themeCssVariables.font.size.sm};
+  overflow: hidden;
+  white-space: pre-wrap;
+  word-break: break-word;
+`;
+
+const StyledForwarded = styled.div`
+  align-items: center;
+  color: ${themeCssVariables.font.color.tertiary};
+  display: flex;
+  font-size: ${themeCssVariables.font.size.xs};
+  font-style: italic;
+  gap: ${themeCssVariables.spacing[1]};
 `;
 
 const StyledAvatarSlot = styled.div`
@@ -22,7 +121,7 @@ const StyledAvatarSlot = styled.div`
   width: 24px;
 `;
 
-const StyledBubble = styled.div<{ isOwn: boolean }>`
+const StyledBubble = styled.div<{ isOwn: boolean; isHighlighted: boolean }>`
   background: ${({ isOwn }) =>
     isOwn
       ? themeCssVariables.accent.quaternary
@@ -33,12 +132,15 @@ const StyledBubble = styled.div<{ isOwn: boolean }>`
         ? themeCssVariables.accent.tertiary
         : themeCssVariables.border.color.medium};
   border-radius: ${themeCssVariables.border.radius.md};
+  box-shadow: ${({ isHighlighted }) =>
+    isHighlighted ? `0 0 0 2px ${themeCssVariables.color.blue}` : 'none'};
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: ${themeCssVariables.spacing[1]};
   max-width: min(560px, 80%);
   padding: ${themeCssVariables.spacing[2]} ${themeCssVariables.spacing[3]};
+  position: relative;
 `;
 
 const StyledAuthor = styled.div`
@@ -120,6 +222,35 @@ const StyledPendingAttachment = styled.div`
   font-size: ${themeCssVariables.font.size.sm};
 `;
 
+// Texto antes de cada edição: aparece ao clicar em "editada"
+const StyledPreviousVersions = styled.div`
+  border-top: 1px solid ${themeCssVariables.border.color.light};
+  display: flex;
+  flex-direction: column;
+  gap: ${themeCssVariables.spacing[2]};
+  padding-top: ${themeCssVariables.spacing[2]};
+`;
+
+const StyledPreviousVersion = styled.div`
+  color: ${themeCssVariables.font.color.secondary};
+  font-size: ${themeCssVariables.font.size.sm};
+  white-space: pre-wrap;
+  word-break: break-word;
+`;
+
+const StyledPreviousVersionLabel = styled.div`
+  color: ${themeCssVariables.font.color.light};
+  font-size: ${themeCssVariables.font.size.xs};
+`;
+
+const formatPreviousVersionTime = (writtenAt: string) =>
+  new Date(writtenAt).toLocaleString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+
 type PrecaturChatMessageItemProps = {
   message: PrecaturChatMessage;
   isOwn: boolean;
@@ -130,6 +261,12 @@ type PrecaturChatMessageItemProps = {
   canEdit: boolean;
   isSavingEdit: boolean;
   onSaveEdit: (body: string) => Promise<boolean>;
+  isHighlighted?: boolean;
+  onReply?: () => void;
+  onForward?: () => void;
+  onCopyText?: () => void;
+  onCopyLink?: () => void;
+  onJumpToMessage?: (messageId: string) => void;
 };
 
 export const PrecaturChatMessageItem = ({
@@ -142,16 +279,27 @@ export const PrecaturChatMessageItem = ({
   canEdit,
   isSavingEdit,
   onSaveEdit,
+  isHighlighted = false,
+  onReply,
+  onForward,
+  onCopyText,
+  onCopyLink,
+  onJumpToMessage,
 }: PrecaturChatMessageItemProps) => {
   const authorName = message.createdBy?.name ?? '';
   const attachmentIds = message.attachmentIds ?? [];
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [hasEditError, setHasEditError] = useState(false);
+  const [showsPreviousVersions, setShowsPreviousVersions] = useState(false);
+  const previousVersions = message.versoesAnteriores ?? [];
+  const replySnapshot = message.respondeTrecho;
+  const forwardOrigin = message.encaminhadaDe;
+  const hasBody = isDefined(message.body) && message.body.trim().length > 0;
 
   const canSaveEdit =
     !isSavingEdit &&
-    draft !== (message.body ?? '') &&
+    draft.trim() !== (message.body ?? '').trim() &&
     (draft.trim().length > 0 || attachmentIds.length > 0);
 
   const startEditing = () => {
@@ -192,8 +340,15 @@ export const PrecaturChatMessageItem = ({
     }
   };
 
+  const hasActions =
+    !isEditing &&
+    (isDefined(onReply) ||
+      isDefined(onForward) ||
+      (hasBody && isDefined(onCopyText)) ||
+      isDefined(onCopyLink));
+
   return (
-    <StyledRow isOwn={isOwn}>
+    <StyledRow isOwn={isOwn} data-precatur-chat-message-id={message.id}>
       <StyledAvatarSlot>
         {!isOwn && showAuthor && (
           <Avatar
@@ -205,8 +360,33 @@ export const PrecaturChatMessageItem = ({
           />
         )}
       </StyledAvatarSlot>
-      <StyledBubble isOwn={isOwn}>
+      <StyledBubble isOwn={isOwn} isHighlighted={isHighlighted}>
         {!isOwn && showAuthor && <StyledAuthor>{authorName}</StyledAuthor>}
+        {isDefined(forwardOrigin) && (
+          <StyledForwarded>
+            <PrecaturChatForwardIcon size={12} />
+            Encaminhada de {forwardOrigin.autorNome}
+            {isDefined(forwardOrigin.registroLabel)
+              ? ` · ${forwardOrigin.registroLabel}`
+              : ''}
+          </StyledForwarded>
+        )}
+        {isDefined(replySnapshot) && (
+          <StyledQuote
+            type="button"
+            title="Ir para a mensagem respondida"
+            onClick={() => onJumpToMessage?.(replySnapshot.mensagemId)}
+          >
+            <StyledQuoteAuthor>{replySnapshot.autorNome}</StyledQuoteAuthor>
+            <StyledQuoteText>
+              {replySnapshot.texto.length > 0
+                ? replySnapshot.texto
+                : replySnapshot.temAnexo
+                  ? '[Anexo]'
+                  : ''}
+            </StyledQuoteText>
+          </StyledQuote>
+        )}
         {isEditing ? (
           <>
             <PrecaturChatEditArea
@@ -217,8 +397,8 @@ export const PrecaturChatMessageItem = ({
             />
             {hasEditError && (
               <StyledEditError>
-                Não foi possível salvar. A edição só vale até 15 minutos depois
-                do envio.
+                Não foi possível salvar. Confira a conexão; a edição só vale até
+                15 minutos depois do envio.
               </StyledEditError>
             )}
             <StyledEditActions>
@@ -280,9 +460,82 @@ export const PrecaturChatMessageItem = ({
               Editar
             </StyledTextButton>
           )}
-          {isDefined(message.editedAt) && <span>editada</span>}
+          {isDefined(message.editedAt) &&
+            (previousVersions.length > 0 ? (
+              <StyledTextButton
+                type="button"
+                title="Ver o texto antes da edição"
+                onClick={() => setShowsPreviousVersions((shows) => !shows)}
+              >
+                editada
+                {showsPreviousVersions ? (
+                  <IconChevronUp size={12} />
+                ) : (
+                  <IconChevronDown size={12} />
+                )}
+              </StyledTextButton>
+            ) : (
+              <span>editada</span>
+            ))}
           {formatPrecaturChatTime(new Date(message.createdAt))}
         </StyledFooter>
+        {showsPreviousVersions && previousVersions.length > 0 && (
+          <StyledPreviousVersions>
+            {previousVersions.map((version, index) => (
+              <StyledPreviousVersion key={`${version.writtenAt}-${index}`}>
+                <StyledPreviousVersionLabel>
+                  {index === 0 ? 'Original' : `Edição ${index}`} ·{' '}
+                  {formatPreviousVersionTime(version.writtenAt)}
+                </StyledPreviousVersionLabel>
+                {version.body ?? ''}
+              </StyledPreviousVersion>
+            ))}
+          </StyledPreviousVersions>
+        )}
+        {hasActions && (
+          <StyledActions className={MESSAGE_ACTIONS_CLASS_NAME}>
+            {isDefined(onReply) && (
+              <StyledActionButton
+                type="button"
+                title="Responder"
+                aria-label="Responder"
+                onClick={onReply}
+              >
+                <IconArrowBackUp size={16} />
+              </StyledActionButton>
+            )}
+            {isDefined(onForward) && (
+              <StyledActionButton
+                type="button"
+                title="Encaminhar"
+                aria-label="Encaminhar"
+                onClick={onForward}
+              >
+                <PrecaturChatForwardIcon size={16} />
+              </StyledActionButton>
+            )}
+            {hasBody && isDefined(onCopyText) && (
+              <StyledActionButton
+                type="button"
+                title="Copiar texto"
+                aria-label="Copiar texto"
+                onClick={onCopyText}
+              >
+                <IconCopy size={16} />
+              </StyledActionButton>
+            )}
+            {isDefined(onCopyLink) && (
+              <StyledActionButton
+                type="button"
+                title="Copiar link da mensagem"
+                aria-label="Copiar link da mensagem"
+                onClick={onCopyLink}
+              >
+                <IconLink size={16} />
+              </StyledActionButton>
+            )}
+          </StyledActions>
+        )}
       </StyledBubble>
     </StyledRow>
   );
