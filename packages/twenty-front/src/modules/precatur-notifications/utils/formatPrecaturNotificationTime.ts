@@ -22,7 +22,11 @@ export const formatPrecaturNotificationTime = (
     return `há ${Math.floor(elapsed / HOUR_IN_MS)} h`;
   }
 
-  if (elapsed < 2 * DAY_IN_MS) {
+  const yesterday = new Date(now);
+
+  yesterday.setDate(yesterday.getDate() - 1);
+
+  if (date.toDateString() === yesterday.toDateString()) {
     return 'ontem';
   }
 

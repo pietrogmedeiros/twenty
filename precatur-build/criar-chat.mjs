@@ -8,7 +8,10 @@
 // O que faz:
 //   1. Cria os objetos custom `mensagemChat` (mensagens), `leituraChat` (quem leu até quando)
 //      e `notificacao` (o sino: menção, resposta, tarefa e card atribuído)
-//   2. Libera leitura/escrita nesses dois objetos para todas as roles que não editam tudo
+//   2. Libera leitura/escrita no chat para todas as roles que não editam tudo; no sino
+//      (`notificacao`) NEGA tudo: a tela lê pela consulta própria precaturNotifications,
+//      que só devolve as da pessoa logada, e sem leitura no objeto o tempo real, a busca
+//      e as relações do Twenty não mostram notificação de ninguém
 //      (as roles por setor só editam o próprio objeto; sem isso ninguém consegue mandar mensagem)
 //      e soma as flags UPLOAD_FILE/DOWNLOAD_FILE (sem elas não dá para anexar arquivo)
 //   2b. Tira "Mensagens de chat"/"Leituras de chat" do menu lateral
@@ -195,6 +198,26 @@ for (const spec of OBJECTS) {
 const chatObjectIds = OBJECTS.map(
   (spec) => objects.find((o) => o.nameSingular === spec.object.nameSingular)?.id,
 ).filter(Boolean);
+const NOTIFICATION_OBJECT_NAME = 'notificacao';
+const notificationObjectId = objects.find(
+  (o) => o.nameSingular === NOTIFICATION_OBJECT_NAME,
+)?.id;
+const grantedObjectIds = chatObjectIds.filter((id) => id !== notificationObjectId);
+
+// O sino fora da busca geral (Ctrl+K): sem leitura no objeto, a busca daria erro
+if (notificationObjectId) {
+  try {
+    await gql(
+      `mutation($input: UpdateOneObjectInput!) {
+        updateOneObject(input: $input) { id isSearchable }
+      }`,
+      { input: { id: notificationObjectId, update: { isSearchable: false } } },
+    );
+    log.criados.push('notificacao fora da busca (isSearchable=false)');
+  } catch (error) {
+    log.falhos.push(`notificacao fora da busca: ${error.message}`);
+  }
+}
 
 try {
   const { getRoles } = await gql(`query {
@@ -232,13 +255,27 @@ try {
         {
           input: {
             roleId: role.id,
-            objectPermissions: [...kept, ...chatObjectIds.map((objectMetadataId) => ({
-              objectMetadataId,
-              canReadObjectRecords: true,
-              canUpdateObjectRecords: true,
-              canSoftDeleteObjectRecords: true,
-              canDestroyObjectRecords: false,
-            }))],
+            objectPermissions: [
+              ...kept,
+              ...grantedObjectIds.map((objectMetadataId) => ({
+                objectMetadataId,
+                canReadObjectRecords: true,
+                canUpdateObjectRecords: true,
+                canSoftDeleteObjectRecords: true,
+                canDestroyObjectRecords: false,
+              })),
+              ...(notificationObjectId
+                ? [
+                    {
+                      objectMetadataId: notificationObjectId,
+                      canReadObjectRecords: false,
+                      canUpdateObjectRecords: false,
+                      canSoftDeleteObjectRecords: false,
+                      canDestroyObjectRecords: false,
+                    },
+                  ]
+                : []),
+            ],
           },
         },
       );

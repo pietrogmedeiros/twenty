@@ -170,6 +170,7 @@ export class PrecaturChatMessageEditGuardService {
         record.attachmentIds = original.attachmentIds ?? [];
         record.mentionedWorkspaceMemberIds = [];
         delete record[PRECATUR_CHAT_REPLY_TO_FIELD_NAME];
+        delete record[PRECATUR_CHAT_REPLY_SNAPSHOT_FIELD_NAME];
 
         if (fieldNames.has(PRECATUR_CHAT_FORWARDED_FROM_FIELD_NAME)) {
           record[PRECATUR_CHAT_FORWARDED_FROM_FIELD_NAME] =

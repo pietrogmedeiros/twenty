@@ -19,6 +19,10 @@ import {
 
 type FilterPayload = { filter?: Record<string, unknown> };
 
+// Só o servidor (sistema) e as integrações (chave de API) mexem livremente
+const isUnrestricted = (authContext: WorkspaceAuthContext) =>
+  authContext.type === 'system' || authContext.type === 'apiKey';
+
 // Pela tela só se marca como lida; "atualizado por/em" o próprio Twenty
 // acrescenta em toda alteração
 const PRECATUR_NOTIFICATION_USER_EDITABLE_FIELD_NAMES = [
@@ -61,7 +65,7 @@ export class PrecaturNotificationAccessGuardService {
   }
 
   refuseCreate(authContext: WorkspaceAuthContext): void {
-    if (authContext.type !== 'user') {
+    if (isUnrestricted(authContext)) {
       return;
     }
 
@@ -79,7 +83,7 @@ export class PrecaturNotificationAccessGuardService {
     authContext: WorkspaceAuthContext,
     data: Record<string, unknown> | undefined,
   ): void {
-    if (authContext.type !== 'user' || !isDefined(data)) {
+    if (isUnrestricted(authContext) || !isDefined(data)) {
       return;
     }
 
@@ -145,11 +149,11 @@ export class PrecaturNotificationAccessGuardService {
   }
 
   // Pessoa logada → id do membro; chave de API/sistema → indefinido (livre).
-  // Login sem membro (não deveria acontecer) não vê nada.
+  // Qualquer outro tipo de acesso (ex.: fluxo de trabalho) não mexe no sino.
   private getPersonMemberId(
     authContext: WorkspaceAuthContext,
   ): string | undefined {
-    if (authContext.type !== 'user') {
+    if (isUnrestricted(authContext)) {
       return undefined;
     }
 

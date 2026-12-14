@@ -42,10 +42,10 @@ export class PrecaturNotificationTaskDueCronJob {
       }
 
       try {
-        await this.precaturNotificationService.notifyTaskDue(
-          workspace.id,
-          new Date(),
-        );
+        const now = new Date();
+
+        await this.precaturNotificationService.notifyTaskDue(workspace.id, now);
+        await this.precaturNotificationService.deleteOld(workspace.id, now);
       } catch (error) {
         this.logger.debug(
           `Skipping task due notifications for workspace ${workspace.id}: ${error instanceof Error ? error.message : String(error)}`,

@@ -39,6 +39,8 @@ type PrecaturChatThreadProps = PrecaturChatTarget & {
   targetRecordLabel: string;
   // Mensagem aberta pelo link ("Copiar link" ou aviso do sino)
   highlightedMessageId?: string | null;
+  // Conversa aberta por link sem o nome do registro: avisa o nome achado
+  onTargetRecordLabelResolved?: (label: string) => void;
 };
 
 const buildReplyTarget = (
@@ -63,6 +65,7 @@ export const PrecaturChatThread = ({
   targetRecordId,
   targetRecordLabel,
   highlightedMessageId,
+  onTargetRecordLabelResolved,
 }: PrecaturChatThreadProps) => {
   const target = { targetObjectNameSingular, targetRecordId };
 
@@ -91,7 +94,8 @@ export const PrecaturChatThread = ({
     [currentWorkspaceMember?.id, currentWorkspaceMembers],
   );
 
-  const { messages } = usePrecaturChatMessages(target);
+  const { messages, loading: isLoadingMessages } =
+    usePrecaturChatMessages(target);
   const { readStates, markAsRead } = usePrecaturChatReadStates(target);
   const { canReply, canForward } = usePrecaturChatMessageRecordGqlFields();
 
@@ -111,12 +115,21 @@ export const PrecaturChatThread = ({
     }
   }, [lastMessageCreatedAt, markAsRead]);
 
-  // Conversa aberta por link sem o nome do registro: usa o das mensagens
+  // Conversa aberta por link sem o nome do registro: usa o da mensagem mais
+  // nova (o registro pode ter sido renomeado)
+  const labelFromMessages = messages.findLast((message) =>
+    isDefined(message.targetRecordLabel),
+  )?.targetRecordLabel;
   const effectiveTargetRecordLabel =
-    targetRecordLabel ||
-    messages.find((message) => isDefined(message.targetRecordLabel))
-      ?.targetRecordLabel ||
-    'Registro';
+    targetRecordLabel || labelFromMessages || 'Registro';
+
+  useEffect(() => {
+    if (!isDefined(targetRecordLabel) || targetRecordLabel === '') {
+      if (isDefined(labelFromMessages)) {
+        onTargetRecordLabelResolved?.(labelFromMessages);
+      }
+    }
+  }, [labelFromMessages, onTargetRecordLabelResolved, targetRecordLabel]);
 
   const { sendPrecaturChatMessage } = useSendPrecaturChatMessage({
     ...target,
@@ -184,6 +197,7 @@ export const PrecaturChatThread = ({
         currentWorkspaceMemberId={currentWorkspaceMember?.id}
         targetRecordLabel={effectiveTargetRecordLabel}
         initialHighlightedMessageId={highlightedMessageId}
+        isLoading={isLoadingMessages}
         onReply={
           canReply
             ? (message) => setReplyTarget(buildReplyTarget(message))

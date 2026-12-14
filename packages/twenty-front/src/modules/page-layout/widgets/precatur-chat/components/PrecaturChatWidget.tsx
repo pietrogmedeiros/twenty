@@ -13,6 +13,7 @@ import { type PrecaturChatTarget } from '@/precatur-chat/types/PrecaturChatTarge
 import { type PrecaturChatThreadTarget } from '@/precatur-chat/utils/getPrecaturChatThreadTarget';
 import { useTargetRecord } from '@/ui/layout/contexts/useTargetRecord';
 import { useAtomFamilyStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilyStateValue';
+import { getPrecaturChatThreadKey } from '@/precatur-chat/utils/getPrecaturChatThreadKey';
 import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
 import { isDefined } from 'twenty-shared/utils';
@@ -195,6 +196,8 @@ const PrecaturChatWidgetThreadView = ({
         </StyledAnchorNotice>
       )}
       <PrecaturChatThread
+        // Trocar de registro na mesma página zera resposta/encaminhar em andamento
+        key={getPrecaturChatThreadKey(threadTarget)}
         targetObjectNameSingular={threadTarget.targetObjectNameSingular}
         targetRecordId={threadTarget.targetRecordId}
         targetRecordLabel={threadLabel}

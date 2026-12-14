@@ -72,6 +72,7 @@ export class PrecaturNotificationListener {
     await this.run(payload.workspaceId, () =>
       this.buildTaskNotifications(
         payload.workspaceId,
+        false,
         payload.events.map((event) => ({
           task: event.properties.after,
           actorWorkspaceMemberId: event.workspaceMemberId,
@@ -87,6 +88,7 @@ export class PrecaturNotificationListener {
     await this.run(payload.workspaceId, () =>
       this.buildTaskNotifications(
         payload.workspaceId,
+        true,
         payload.events
           // O "diff" do evento não traz campos de ligação (responsável):
           // compara o antes e o depois
@@ -187,28 +189,30 @@ export class PrecaturNotificationListener {
 
   private async buildTaskNotifications(
     workspaceId: string,
+    isReassignment: boolean,
     items: {
       task: TaskRecord;
       actorWorkspaceMemberId: string | undefined;
     }[],
   ): Promise<PrecaturNotificationInput[]> {
+    const getMemberName = this.memberNameLookup(workspaceId);
     const notifications: PrecaturNotificationInput[] = [];
 
     for (const { task, actorWorkspaceMemberId } of items) {
-      if (!isDefined(task?.assigneeId)) {
+      // Filtros baratos antes de buscar o nome de quem fez a ação
+      if (
+        !isDefined(task?.assigneeId) ||
+        task.assigneeId === actorWorkspaceMemberId
+      ) {
         continue;
       }
 
-      // Tarefa criada pelo rodízio (chave de API) leva o nome da integração
-      const actorName =
-        (await this.precaturNotificationService.getMemberName(
-          workspaceId,
-          actorWorkspaceMemberId,
-        )) ?? undefined;
       const notification = buildPrecaturTaskAssignedNotification({
         task,
         actorWorkspaceMemberId,
-        actorName,
+        // Tarefa criada pelo rodízio (chave de API) fica sem nome
+        actorName: await getMemberName(actorWorkspaceMemberId),
+        isReassignment,
       });
 
       if (isDefined(notification)) {
@@ -230,10 +234,15 @@ export class PrecaturNotificationListener {
   ): Promise<PrecaturNotificationInput[]> {
     const { title } =
       PRECATUR_NOTIFICATION_RECORD_OWNER_FIELDS[objectNameSingular];
+    const getMemberName = this.memberNameLookup(workspaceId);
     const notifications: PrecaturNotificationInput[] = [];
 
     for (const { record, ownerId, actorWorkspaceMemberId } of items) {
-      if (!isDefined(record) || !isDefined(ownerId)) {
+      if (
+        !isDefined(record) ||
+        !isDefined(ownerId) ||
+        ownerId === actorWorkspaceMemberId
+      ) {
         continue;
       }
 
@@ -243,10 +252,7 @@ export class PrecaturNotificationListener {
         record,
         ownerId,
         actorWorkspaceMemberId,
-        actorName: await this.precaturNotificationService.getMemberName(
-          workspaceId,
-          actorWorkspaceMemberId,
-        ),
+        actorName: await getMemberName(actorWorkspaceMemberId),
       });
 
       if (isDefined(notification)) {
@@ -255,6 +261,29 @@ export class PrecaturNotificationListener {
     }
 
     return notifications;
+  }
+
+  // Um lote (ex.: troca em massa) busca o nome de cada pessoa uma vez só
+  private memberNameLookup(workspaceId: string) {
+    const cache = new Map<string, Promise<string | undefined>>();
+
+    return (workspaceMemberId: string | undefined) => {
+      if (!isDefined(workspaceMemberId)) {
+        return Promise.resolve(undefined);
+      }
+
+      if (!cache.has(workspaceMemberId)) {
+        cache.set(
+          workspaceMemberId,
+          this.precaturNotificationService.getMemberName(
+            workspaceId,
+            workspaceMemberId,
+          ),
+        );
+      }
+
+      return cache.get(workspaceMemberId) as Promise<string | undefined>;
+    };
   }
 
   // Aviso nunca derruba a gravação que o disparou

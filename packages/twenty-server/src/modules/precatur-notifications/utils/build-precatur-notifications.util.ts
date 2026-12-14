@@ -2,6 +2,7 @@ import { isDefined } from 'twenty-shared/utils';
 
 import {
   PRECATUR_NOTIFICATION_PREVIEW_MAX_LENGTH,
+  PRECATUR_NOTIFICATION_TASK_CREATED_DUE_GRACE_IN_MS,
   PRECATUR_NOTIFICATION_TASK_DONE_STATUS,
   PRECATUR_NOTIFICATION_TASK_WINDOW_IN_MS,
   PRECATUR_NOTIFICATION_TIME_ZONE,
@@ -42,6 +43,7 @@ export type PrecaturNotificationTask = {
   status?: string | null;
   dueAt?: string | Date | null;
   assigneeId?: string | null;
+  createdAt?: string | Date | null;
 };
 
 export const buildPrecaturPreview = (text: string | null | undefined) => {
@@ -136,10 +138,12 @@ export const buildPrecaturTaskAssignedNotification = ({
   task,
   actorWorkspaceMemberId,
   actorName,
+  isReassignment = false,
 }: {
   task: PrecaturNotificationTask;
   actorWorkspaceMemberId: string | null | undefined;
   actorName: string | null | undefined;
+  isReassignment?: boolean;
 }): PrecaturNotificationInput | null => {
   if (
     !isDefined(task.assigneeId) ||
@@ -157,14 +161,17 @@ export const buildPrecaturTaskAssignedNotification = ({
     destinatarioId: task.assigneeId,
     tipo: PRECATUR_NOTIFICATION_TYPE.TASK_ASSIGNED,
     titulo: isDefined(actorName)
-      ? `${actorName} criou uma tarefa para você`
-      : 'Nova tarefa para você',
+      ? `${actorName} ${isReassignment ? 'passou' : 'criou'} uma tarefa para você`
+      : isReassignment
+        ? 'Tarefa passada para você'
+        : 'Nova tarefa para você',
     texto: `${task.title?.trim() || 'Tarefa sem título'}${dueText}`,
     link: buildPrecaturRecordLink('task', task.id),
     objeto: 'task',
     registroId: task.id,
     autorNome: actorName ?? null,
-    chave: `tarefa:${task.id}:${task.assigneeId}`,
+    // Passar de volta (A→B→A) avisa de novo
+    chave: null,
   };
 };
 
@@ -185,6 +192,15 @@ export const buildPrecaturTaskDueNotification = (
 
   const dueAt = new Date(task.dueAt);
   const difference = dueAt.getTime() - now.getTime();
+
+  // Criada já vencendo: o aviso de tarefa nova basta
+  if (
+    isDefined(task.createdAt) &&
+    dueAt.getTime() - new Date(task.createdAt).getTime() <
+      PRECATUR_NOTIFICATION_TASK_CREATED_DUE_GRACE_IN_MS
+  ) {
+    return null;
+  }
 
   if (Math.abs(difference) > PRECATUR_NOTIFICATION_TASK_WINDOW_IN_MS) {
     return null;

@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 
 import { isDefined } from 'twenty-shared/utils';
-import { Between, In, IsNull, Not } from 'typeorm';
+import { Between, In, IsNull, LessThan, Not } from 'typeorm';
 
 import { GlobalWorkspaceOrmManager } from 'src/engine/twenty-orm/global-workspace-datasource/global-workspace-orm.manager';
 import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
@@ -12,9 +12,15 @@ import {
 } from 'src/modules/precatur-actor/utils/build-precatur-actor.util';
 import {
   PRECATUR_NOTIFICATION_OBJECT_NAME,
+  PRECATUR_NOTIFICATION_READ_RETENTION_IN_MS,
+  PRECATUR_NOTIFICATION_RETENTION_IN_MS,
   PRECATUR_NOTIFICATION_TASK_WINDOW_IN_MS,
   PRECATUR_NOTIFICATION_TITLE_MAX_LENGTH,
 } from 'src/modules/precatur-notifications/constants/precatur-notification.constants';
+import {
+  type PrecaturNotificationDTO,
+  type PrecaturNotificationsDTO,
+} from 'src/modules/precatur-notifications/dtos/precatur-notifications.dto';
 import {
   buildPrecaturTaskDueNotification,
   type PrecaturNotificationInput,
@@ -23,9 +29,24 @@ import {
 
 type NotificationRecord = {
   id: string;
+  name?: string | null;
   destinatarioId?: string | null;
+  tipo?: string | null;
+  texto?: string | null;
+  caminho?: string | null;
+  autorNome?: string | null;
+  lidaEm?: Date | string | null;
   chave?: string | null;
+  createdAt?: Date | string;
+  updatedBy?: unknown;
 };
+
+// Workspace sem o objeto `notificacao` (o sino não foi instalado ali) é o
+// caso normal de "não grava"; outro erro precisa aparecer no log
+const isMissingNotificationObjectError = (error: unknown) =>
+  error instanceof Error &&
+  /notificacao/i.test(error.message) &&
+  /not found|does not exist|não/i.test(error.message);
 
 // Precatur: grava os avisos do sino. Só o servidor cria notificação (as
 // pessoas só leem e marcam como lidas as próprias). Workspace sem o objeto
@@ -115,11 +136,124 @@ export class PrecaturNotificationService {
         return toCreate.length;
       });
     } catch (error) {
-      this.logger.debug(
-        `Notificações não gravadas no workspace ${workspaceId}: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      this.logFailure('Notificações não gravadas', workspaceId, error);
 
       return 0;
+    }
+  }
+
+  // O sino de quem está logado: as mais recentes e o total de não lidas
+  async listForMember({
+    workspaceId,
+    workspaceMemberId,
+    limit,
+  }: {
+    workspaceId: string;
+    workspaceMemberId: string;
+    limit: number;
+  }): Promise<PrecaturNotificationsDTO> {
+    try {
+      return await this.inSystemContext(workspaceId, async () => {
+        const repository = await this.getRepository(workspaceId);
+        const [records, unreadCount] = await Promise.all([
+          repository.find({
+            where: { destinatarioId: workspaceMemberId },
+            order: { createdAt: 'DESC' },
+            take: limit,
+          }),
+          repository.count({
+            where: { destinatarioId: workspaceMemberId, lidaEm: IsNull() },
+          }),
+        ]);
+
+        return {
+          enabled: true,
+          unreadCount,
+          items: records.map(toNotificationDTO),
+        };
+      });
+    } catch (error) {
+      this.logFailure('Sino indisponível', workspaceId, error);
+
+      return { enabled: false, unreadCount: 0, items: [] };
+    }
+  }
+
+  // Marca como lidas as da pessoa (todas, ou só os ids pedidos)
+  async markAsReadForMember({
+    workspaceId,
+    workspaceMemberId,
+    ids,
+  }: {
+    workspaceId: string;
+    workspaceMemberId: string;
+    ids: string[] | null;
+  }): Promise<number> {
+    if (isDefined(ids) && ids.length === 0) {
+      return 0;
+    }
+
+    return this.inSystemContext(workspaceId, async () => {
+      const repository = await this.getRepository(workspaceId);
+      const where = {
+        destinatarioId: workspaceMemberId,
+        lidaEm: IsNull(),
+        ...(isDefined(ids) ? { id: In(ids) } : {}),
+      };
+      const unread = await repository.count({ where });
+
+      if (unread === 0) {
+        return 0;
+      }
+
+      await repository.update(where, {
+        lidaEm: new Date().toISOString(),
+        updatedBy: buildPrecaturActor(null),
+      });
+
+      return unread;
+    });
+  }
+
+  // Limpeza: lidas há mais de 90 dias e qualquer uma com mais de 180
+  async deleteOld(workspaceId: string, now: Date): Promise<void> {
+    try {
+      await this.inSystemContext(workspaceId, async () => {
+        const repository = await this.getRepository(workspaceId);
+
+        await repository.delete({
+          lidaEm: LessThan(
+            new Date(
+              now.getTime() - PRECATUR_NOTIFICATION_READ_RETENTION_IN_MS,
+            ),
+          ),
+        });
+        await repository.delete({
+          createdAt: LessThan(
+            new Date(now.getTime() - PRECATUR_NOTIFICATION_RETENTION_IN_MS),
+          ),
+        });
+      });
+    } catch (error) {
+      this.logFailure('Limpeza do sino falhou', workspaceId, error);
+    }
+  }
+
+  private getRepository(workspaceId: string) {
+    return this.globalWorkspaceOrmManager.getRepository<NotificationRecord>(
+      workspaceId,
+      PRECATUR_NOTIFICATION_OBJECT_NAME,
+      { shouldBypassPermissionChecks: true },
+    );
+  }
+
+  private logFailure(context: string, workspaceId: string, error: unknown) {
+    const message = `${context} no workspace ${workspaceId}: ${error instanceof Error ? error.message : String(error)}`;
+
+    if (isMissingNotificationObjectError(error)) {
+      this.logger.debug(message);
+    } else {
+      this.logger.warn(message);
     }
   }
 
@@ -188,3 +322,19 @@ export class PrecaturNotificationService {
     );
   }
 }
+
+const toIsoOrNull = (value: Date | string | null | undefined) =>
+  isDefined(value) ? new Date(value) : null;
+
+const toNotificationDTO = (
+  record: NotificationRecord,
+): PrecaturNotificationDTO => ({
+  id: record.id,
+  titulo: record.name ?? null,
+  tipo: record.tipo ?? null,
+  texto: record.texto ?? null,
+  caminho: record.caminho ?? null,
+  autorNome: record.autorNome ?? null,
+  lidaEm: toIsoOrNull(record.lidaEm),
+  createdAt: toIsoOrNull(record.createdAt) ?? new Date(0),
+});

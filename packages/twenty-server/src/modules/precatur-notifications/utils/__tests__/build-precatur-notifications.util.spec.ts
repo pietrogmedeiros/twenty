@@ -108,6 +108,17 @@ describe('buildPrecaturTaskAssignedNotification', () => {
     });
   });
 
+  it('should say "passou" when the task is reassigned', () => {
+    expect(
+      buildPrecaturTaskAssignedNotification({
+        task,
+        actorWorkspaceMemberId: AUTHOR,
+        actorName: 'Carlos Lima',
+        isReassignment: true,
+      })?.titulo,
+    ).toBe('Carlos Lima passou uma tarefa para você');
+  });
+
   it('should skip tasks given to oneself and finished tasks', () => {
     expect(
       buildPrecaturTaskAssignedNotification({
@@ -154,6 +165,19 @@ describe('buildPrecaturTaskDueNotification', () => {
       tipo: 'TAREFA_ATRASADA',
       titulo: 'Tarefa atrasada',
     });
+  });
+
+  it('should not warn about a task created already due', () => {
+    expect(
+      buildPrecaturTaskDueNotification(
+        {
+          ...task,
+          createdAt: '2026-12-15T11:00:00.000Z',
+          dueAt: '2026-12-15T11:00:00.000Z',
+        },
+        now,
+      ),
+    ).toBeNull();
   });
 
   it('should ignore old overdue tasks, far due dates and finished tasks', () => {

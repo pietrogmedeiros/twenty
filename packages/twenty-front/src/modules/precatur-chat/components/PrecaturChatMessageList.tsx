@@ -75,6 +75,8 @@ type PrecaturChatMessageListProps = {
   targetRecordLabel: string;
   // Mensagem aberta pelo link ("Copiar link" ou aviso do sino)
   initialHighlightedMessageId?: string | null;
+  // Ainda buscando as mensagens: o link espera chegarem antes de desistir
+  isLoading?: boolean;
   onReply?: (message: PrecaturChatMessage) => void;
   onForward?: (message: PrecaturChatMessage) => void;
 };
@@ -87,6 +89,7 @@ export const PrecaturChatMessageList = ({
   currentWorkspaceMemberId,
   targetRecordLabel,
   initialHighlightedMessageId,
+  isLoading = false,
   onReply,
   onForward,
 }: PrecaturChatMessageListProps) => {
@@ -98,12 +101,17 @@ export const PrecaturChatMessageList = ({
   const { copyToClipboard } = useCopyToClipboard();
 
   // Rolar até uma mensagem (link ou citação) e destacá-la
-  const [jumpTargetId, setJumpTargetId] = useState<string | null>(
-    initialHighlightedMessageId ?? null,
+  const [jumpTarget, setJumpTarget] = useState<{
+    messageId: string;
+    isFromLink: boolean;
+  } | null>(
+    isDefined(initialHighlightedMessageId)
+      ? { messageId: initialHighlightedMessageId, isFromLink: true }
+      : null,
   );
   const [highlightedMessageId, setHighlightedMessageId] = useState<
     string | null
-  >(initialHighlightedMessageId ?? null);
+  >(null);
   // Depois de pular para uma mensagem, a lista fica parada nela até chegar
   // mensagem nova (anexos carregando não puxam de volta para o fim)
   const [pinnedAtLastMessageId, setPinnedAtLastMessageId] = useState<
@@ -124,8 +132,7 @@ export const PrecaturChatMessageList = ({
   }, [highlightedMessageId]);
 
   const jumpToMessage = (messageId: string) => {
-    setJumpTargetId(messageId);
-    setHighlightedMessageId(messageId);
+    setJumpTarget({ messageId, isFromLink: false });
   };
 
   useEffect(() => {
@@ -171,25 +178,48 @@ export const PrecaturChatMessageList = ({
       return;
     }
 
-    if (isDefined(jumpTargetId)) {
-      const target = scrollElement.querySelector(
-        `[data-precatur-chat-message-id="${jumpTargetId}"]`,
+    if (isDefined(jumpTarget)) {
+      // Procura pelo atributo, sem montar seletor com o texto do link (um
+      // link colado com aspas quebraria a página)
+      const target = Array.from(
+        scrollElement.querySelectorAll<HTMLElement>(
+          '[data-precatur-chat-message-id]',
+        ),
+      ).find(
+        (element) =>
+          element.dataset.precaturChatMessageId === jumpTarget.messageId,
       );
 
       if (isDefined(target)) {
-        target.scrollIntoView?.({ block: 'center' });
+        // Rola só a lista (scrollIntoView rolaria a página do card junto)
+        const containerRect = scrollElement.getBoundingClientRect();
+        const targetRect = target.getBoundingClientRect();
+
+        scrollElement.scrollTop +=
+          targetRect.top -
+          containerRect.top -
+          (scrollElement.clientHeight - targetRect.height) / 2;
+        setHighlightedMessageId(jumpTarget.messageId);
         setPinnedAtLastMessageId(lastMessageId ?? null);
-        setJumpTargetId(null);
+        setJumpTarget(null);
 
         return;
       }
 
-      // Mensagem fora das carregadas: abre no fim, como sempre
-      if (messages.length > 0) {
-        setJumpTargetId(null);
-      } else {
+      // Citação de mensagem antiga (fora das carregadas): fica onde está
+      if (!jumpTarget.isFromLink) {
+        setJumpTarget(null);
+
         return;
       }
+
+      // Link: espera as mensagens chegarem; se não estiver entre elas, abre
+      // no fim, como sempre
+      if (isLoading || messages.length === 0) {
+        return;
+      }
+
+      setJumpTarget(null);
     }
 
     if (isDefined(pinnedAtLastMessageId)) {
@@ -206,7 +236,8 @@ export const PrecaturChatMessageList = ({
     lastMessageId,
     attachmentsById,
     readStates,
-    jumpTargetId,
+    jumpTarget,
+    isLoading,
     messages.length,
     pinnedAtLastMessageId,
   ]);
@@ -284,6 +315,7 @@ export const PrecaturChatMessageList = ({
         const canEdit =
           isOwn &&
           !isDefined(message.encaminhadaDe) &&
+          !isDefined(message.encaminhadaDeMensagemId) &&
           now - createdAt.getTime() <= PRECATUR_CHAT_MESSAGE_EDIT_WINDOW_IN_MS;
 
         return (

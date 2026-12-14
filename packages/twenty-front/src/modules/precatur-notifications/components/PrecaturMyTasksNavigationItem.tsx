@@ -5,7 +5,7 @@ import { useFindManyRecords } from '@/object-record/hooks/useFindManyRecords';
 import { type ObjectRecord } from '@/object-record/types/ObjectRecord';
 import { PRECATUR_MY_TASKS_COUNT_LIMIT } from '@/precatur-notifications/constants/PrecaturMyTasksCountLimit';
 import { PRECATUR_TASK_OPEN_STATUSES } from '@/precatur-notifications/constants/PrecaturTaskOpenStatuses';
-import { useIsPrecaturNotificationsEnabled } from '@/precatur-notifications/hooks/useIsPrecaturNotificationsEnabled';
+import { useIsPrecaturChatEnabled } from '@/precatur-chat/hooks/useIsPrecaturChatEnabled';
 import { buildPrecaturMyTasksPath } from '@/precatur-notifications/utils/buildPrecaturMyTasksPath';
 import { NavigationDrawerItem } from '@/ui/navigation/navigation-drawer/components/NavigationDrawerItem';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
@@ -17,8 +17,9 @@ import { isDefined } from 'twenty-shared/utils';
 import { IconCheckbox } from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
-// O contador anda sozinho com o relógio (tarefa que venceu agora conta)
-const CLOCK_INTERVAL_IN_MS = 5 * 60 * 1000;
+// O contador anda sozinho: confere de novo a cada 2 min (tarefa que venceu
+// agora, tarefa passada para mim ou fechada por outra pessoa)
+const CLOCK_INTERVAL_IN_MS = 2 * 60 * 1000;
 
 const StyledCountBadge = styled.span<{ hasOverdue: boolean }>`
   background: ${({ hasOverdue }) =>
@@ -47,7 +48,8 @@ const getEndOfToday = (now: number) => {
 // vencem hoje ou já venceram (vermelho quando tem atrasada). Tarefa não
 // acende o chat, só o sino e este contador.
 export const PrecaturMyTasksNavigationItem = () => {
-  const isEnabled = useIsPrecaturNotificationsEnabled();
+  // Só nos workspaces da Precatur (onde o chat foi instalado)
+  const isEnabled = useIsPrecaturChatEnabled();
   const currentWorkspaceMember = useAtomStateValue(currentWorkspaceMemberState);
 
   if (!isEnabled || !isDefined(currentWorkspaceMember?.id)) {
@@ -68,15 +70,6 @@ const PrecaturMyTasksNavigationItemContent = ({
 }) => {
   const location = useLocation();
   const [now, setNow] = useState(() => Date.now());
-
-  useEffect(() => {
-    const interval = setInterval(
-      () => setNow(Date.now()),
-      CLOCK_INTERVAL_IN_MS,
-    );
-
-    return () => clearInterval(interval);
-  }, []);
 
   const endOfToday = getEndOfToday(now);
 
@@ -108,6 +101,15 @@ const PrecaturMyTasksNavigationItemContent = ({
     },
   });
 
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setNow(Date.now());
+      void refetch();
+    }, CLOCK_INTERVAL_IN_MS);
+
+    return () => clearInterval(interval);
+  }, [refetch]);
+
   const count = records.length;
   const hasOverdue = records.some(
     (task) => isDefined(task.dueAt) && new Date(task.dueAt).getTime() < now,
@@ -119,10 +121,8 @@ const PrecaturMyTasksNavigationItemContent = ({
       label="Minhas tarefas"
       to={path}
       Icon={IconCheckbox}
-      active={
-        location.pathname.startsWith('/objects/tasks') &&
-        location.search.includes(workspaceMemberId)
-      }
+      // O Twenty limpa o filtro da URL depois de aplicar: vale a página
+      active={location.pathname.startsWith('/objects/tasks')}
       alwaysShowRightOptions={count > 0}
       rightOptions={
         count > 0 ? (

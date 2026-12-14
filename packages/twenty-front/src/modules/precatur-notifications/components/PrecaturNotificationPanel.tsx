@@ -190,7 +190,7 @@ export const PrecaturNotificationPanel = ({
                 </StyledIcon>
                 <StyledContent>
                   <StyledTitle isUnread={isUnread}>
-                    {notification.name ?? 'Notificação'}
+                    {notification.titulo ?? 'Notificação'}
                   </StyledTitle>
                   {isDefined(notification.texto) &&
                     notification.texto.length > 0 && (

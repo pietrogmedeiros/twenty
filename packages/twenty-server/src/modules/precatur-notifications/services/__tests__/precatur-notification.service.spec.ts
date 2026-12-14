@@ -67,6 +67,84 @@ describe('PrecaturNotificationService.create', () => {
   });
 });
 
+describe('PrecaturNotificationService: sino da pessoa', () => {
+  const buildWithRepository = (repository: Record<string, jest.Mock>) =>
+    new PrecaturNotificationService({
+      executeInWorkspaceContext: (callback: () => unknown) => callback(),
+      getRepository: jest.fn().mockResolvedValue(repository),
+    } as unknown as GlobalWorkspaceOrmManager);
+
+  it('should list only the logged person notifications with the unread total', async () => {
+    const find = jest.fn().mockResolvedValue([
+      {
+        id: 'n1',
+        name: 'Ana mencionou você',
+        tipo: 'MENCAO',
+        caminho: '/chats',
+        lidaEm: null,
+        createdAt: '2026-12-14T10:00:00.000Z',
+      },
+    ]);
+    const count = jest.fn().mockResolvedValue(7);
+    const service = buildWithRepository({ find, count });
+
+    const result = await service.listForMember({
+      workspaceId: WORKSPACE_ID,
+      workspaceMemberId: 'member-ana',
+      limit: 50,
+    });
+
+    expect(find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { destinatarioId: 'member-ana' },
+        take: 50,
+      }),
+    );
+    expect(result).toMatchObject({
+      enabled: true,
+      unreadCount: 7,
+      items: [{ id: 'n1', titulo: 'Ana mencionou você', caminho: '/chats' }],
+    });
+  });
+
+  it('should answer disabled when the workspace has no bell', async () => {
+    const service = new PrecaturNotificationService({
+      executeInWorkspaceContext: (callback: () => unknown) => callback(),
+      getRepository: jest
+        .fn()
+        .mockRejectedValue(new Error('Object notificacao not found')),
+    } as unknown as GlobalWorkspaceOrmManager);
+
+    await expect(
+      service.listForMember({
+        workspaceId: WORKSPACE_ID,
+        workspaceMemberId: 'member-ana',
+        limit: 50,
+      }),
+    ).resolves.toEqual({ enabled: false, unreadCount: 0, items: [] });
+  });
+
+  it('should mark as read only the unread notifications of the person', async () => {
+    const count = jest.fn().mockResolvedValue(2);
+    const update = jest.fn().mockResolvedValue(undefined);
+    const service = buildWithRepository({ count, update });
+
+    const marked = await service.markAsReadForMember({
+      workspaceId: WORKSPACE_ID,
+      workspaceMemberId: 'member-ana',
+      ids: ['n1', 'n2'],
+    });
+
+    expect(marked).toBe(2);
+    expect(update.mock.calls[0][0]).toMatchObject({
+      destinatarioId: 'member-ana',
+    });
+    expect(update.mock.calls[0][1]).toEqual(
+      expect.objectContaining({ lidaEm: expect.any(String) }),
+    );
+  });
+});
+
 describe('PrecaturNotificationListener', () => {
   const buildListener = (isMigrationActive: boolean) => {
     const notificationService = {
@@ -112,7 +190,7 @@ describe('PrecaturNotificationListener', () => {
       expect.objectContaining({
         destinatarioId: 'member-ana',
         tipo: 'TAREFA_ATRIBUIDA',
-        titulo: 'Carlos Lima criou uma tarefa para você',
+        titulo: 'Carlos Lima passou uma tarefa para você',
       }),
     ]);
   });

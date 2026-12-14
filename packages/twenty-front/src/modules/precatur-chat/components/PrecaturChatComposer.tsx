@@ -315,12 +315,14 @@ export const PrecaturChatComposer = ({
               </StyledReplyAuthor>
               <StyledReplyText>{replyTarget.text}</StyledReplyText>
             </StyledReplyContent>
-            <IconX
-              size={14}
-              cursor="pointer"
+            <StyledIconButton
+              type="button"
+              title="Cancelar resposta"
               aria-label="Cancelar resposta"
               onClick={onCancelReply}
-            />
+            >
+              <IconX size={14} />
+            </StyledIconButton>
           </StyledReplyBar>
         )}
         {pendingFiles.length > 0 && (

@@ -153,6 +153,10 @@ const PrecaturChatInbox = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [searchText, setSearchText] = useState('');
   const [showOnlyMine, setShowOnlyMine] = useState(true);
+  // Nome do registro de uma conversa aberta por link (vem das mensagens)
+  const [linkedThreadLabel, setLinkedThreadLabel] = useState<string | null>(
+    null,
+  );
 
   const selectedThreadKey = searchParams.get(SELECTED_THREAD_SEARCH_PARAM);
   const highlightedMessageId = searchParams.get(
@@ -226,7 +230,9 @@ const PrecaturChatInbox = () => {
           <>
             <StyledConversationHeader>
               <StyledConversationTitle>
-                {selectedThread.targetRecordLabel || 'Conversa'}
+                {selectedThread.targetRecordLabel ||
+                  linkedThreadLabel ||
+                  'Conversa'}
               </StyledConversationTitle>
               <StyledRecordLink
                 to={getAppPath(AppPath.RecordShowPage, {
@@ -244,6 +250,7 @@ const PrecaturChatInbox = () => {
               targetRecordId={selectedThread.targetRecordId}
               targetRecordLabel={selectedThread.targetRecordLabel}
               highlightedMessageId={highlightedMessageId}
+              onTargetRecordLabelResolved={setLinkedThreadLabel}
             />
           </>
         ) : (

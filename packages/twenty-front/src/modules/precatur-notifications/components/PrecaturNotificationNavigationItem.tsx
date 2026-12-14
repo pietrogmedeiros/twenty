@@ -1,5 +1,4 @@
 import { PrecaturNotificationPanel } from '@/precatur-notifications/components/PrecaturNotificationPanel';
-import { useIsPrecaturNotificationsEnabled } from '@/precatur-notifications/hooks/useIsPrecaturNotificationsEnabled';
 import { usePrecaturNotifications } from '@/precatur-notifications/hooks/usePrecaturNotifications';
 import { type PrecaturNotification } from '@/precatur-notifications/types/PrecaturNotification';
 import { Dropdown } from '@/ui/layout/dropdown/components/Dropdown';
@@ -27,27 +26,22 @@ const StyledUnreadBadge = styled.span`
   text-align: center;
 `;
 
-// O sino (como no Bitrix): menção, resposta, tarefa e card atribuído
+// O sino (como no Bitrix): menção, resposta, tarefa e card atribuído. Fica
+// escondido onde o sino não foi instalado (a consulta responde enabled=false).
 export const PrecaturNotificationNavigationItem = () => {
-  const isEnabled = useIsPrecaturNotificationsEnabled();
+  const { isEnabled, notifications, unreadCount, markAsRead } =
+    usePrecaturNotifications();
+  const navigate = useNavigate();
+  const { closeDropdown } = useCloseDropdown();
 
   if (!isEnabled) {
     return null;
   }
 
-  return <PrecaturNotificationNavigationItemContent />;
-};
-
-const PrecaturNotificationNavigationItemContent = () => {
-  const { notifications, unreadCount, markAsRead, markAllAsRead } =
-    usePrecaturNotifications({ queryId: 'precatur-notifications-bell' });
-  const navigate = useNavigate();
-  const { closeDropdown } = useCloseDropdown();
-
   const handleOpen = (notification: PrecaturNotification) => {
     if (!isDefined(notification.lidaEm)) {
       // Falha ao marcar só deixa o aviso aceso; não impede abrir
-      markAsRead(notification.id).catch(() => undefined);
+      markAsRead([notification.id]).catch(() => undefined);
     }
 
     closeDropdown(PRECATUR_NOTIFICATIONS_DROPDOWN_ID);
@@ -85,7 +79,7 @@ const PrecaturNotificationNavigationItemContent = () => {
             unreadCount={unreadCount}
             onOpen={handleOpen}
             onMarkAllAsRead={() => {
-              markAllAsRead().catch(() => undefined);
+              markAsRead(null).catch(() => undefined);
             }}
           />
         </DropdownContent>

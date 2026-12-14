@@ -37,9 +37,9 @@ const StyledRow = styled.div<{ isOwn: boolean }>`
   }
 `;
 
+// Fica por cima do balão, no canto: escondida não ocupa largura
 const StyledActions = styled.div`
   align-items: center;
-  align-self: center;
   background: ${themeCssVariables.background.primary};
   border: 1px solid ${themeCssVariables.border.color.medium};
   border-radius: ${themeCssVariables.border.radius.sm};
@@ -48,7 +48,11 @@ const StyledActions = styled.div`
   opacity: 0;
   padding: 2px;
   pointer-events: none;
+  position: absolute;
+  right: ${themeCssVariables.spacing[2]};
+  top: -14px;
   transition: opacity 0.1s ease-in-out;
+  z-index: 1;
 `;
 
 const StyledActionButton = styled.button`
@@ -135,6 +139,7 @@ const StyledBubble = styled.div<{ isOwn: boolean; isHighlighted: boolean }>`
   gap: ${themeCssVariables.spacing[1]};
   max-width: min(560px, 80%);
   padding: ${themeCssVariables.spacing[2]} ${themeCssVariables.spacing[3]};
+  position: relative;
 `;
 
 const StyledAuthor = styled.div`
@@ -503,51 +508,51 @@ export const PrecaturChatMessageItem = ({
             ))}
           </StyledPreviousVersions>
         )}
+        {hasActions && (
+          <StyledActions className={MESSAGE_ACTIONS_CLASS_NAME}>
+            {isDefined(onReply) && (
+              <StyledActionButton
+                type="button"
+                title="Responder"
+                aria-label="Responder"
+                onClick={onReply}
+              >
+                <IconArrowBackUp size={16} />
+              </StyledActionButton>
+            )}
+            {isDefined(onForward) && (
+              <StyledActionButton
+                type="button"
+                title="Encaminhar"
+                aria-label="Encaminhar"
+                onClick={onForward}
+              >
+                <PrecaturChatForwardIcon size={16} />
+              </StyledActionButton>
+            )}
+            {hasBody && isDefined(onCopyText) && (
+              <StyledActionButton
+                type="button"
+                title="Copiar texto"
+                aria-label="Copiar texto"
+                onClick={onCopyText}
+              >
+                <IconCopy size={16} />
+              </StyledActionButton>
+            )}
+            {isDefined(onCopyLink) && (
+              <StyledActionButton
+                type="button"
+                title="Copiar link da mensagem"
+                aria-label="Copiar link da mensagem"
+                onClick={onCopyLink}
+              >
+                <IconLink size={16} />
+              </StyledActionButton>
+            )}
+          </StyledActions>
+        )}
       </StyledBubble>
-      {hasActions && (
-        <StyledActions className={MESSAGE_ACTIONS_CLASS_NAME}>
-          {isDefined(onReply) && (
-            <StyledActionButton
-              type="button"
-              title="Responder"
-              aria-label="Responder"
-              onClick={onReply}
-            >
-              <IconArrowBackUp size={16} />
-            </StyledActionButton>
-          )}
-          {isDefined(onForward) && (
-            <StyledActionButton
-              type="button"
-              title="Encaminhar"
-              aria-label="Encaminhar"
-              onClick={onForward}
-            >
-              <PrecaturChatForwardIcon size={16} />
-            </StyledActionButton>
-          )}
-          {hasBody && isDefined(onCopyText) && (
-            <StyledActionButton
-              type="button"
-              title="Copiar texto"
-              aria-label="Copiar texto"
-              onClick={onCopyText}
-            >
-              <IconCopy size={16} />
-            </StyledActionButton>
-          )}
-          {isDefined(onCopyLink) && (
-            <StyledActionButton
-              type="button"
-              title="Copiar link da mensagem"
-              aria-label="Copiar link da mensagem"
-              onClick={onCopyLink}
-            >
-              <IconLink size={16} />
-            </StyledActionButton>
-          )}
-        </StyledActions>
-      )}
     </StyledRow>
   );
 };

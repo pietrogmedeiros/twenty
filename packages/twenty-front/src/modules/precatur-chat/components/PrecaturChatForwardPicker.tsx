@@ -7,7 +7,7 @@ import { normalizePrecaturChatSearchText } from '@/precatur-chat/utils/normalize
 import { useSnackBar } from '@/ui/feedback/snack-bar-manager/hooks/useSnackBar';
 import { PrecaturChatForwardIcon } from '@/precatur-chat/components/PrecaturChatForwardIcon';
 import { styled } from '@linaria/react';
-import { type KeyboardEvent, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { IconSearch, IconX, useIcons } from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
@@ -182,16 +182,23 @@ export const PrecaturChatForwardPicker = ({
     }
   };
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
-    }
-  };
+  // Escape fecha de qualquer lugar (não só com o foco dentro da janela)
+  useEffect(() => {
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown, true);
+
+    return () => document.removeEventListener('keydown', handleKeyDown, true);
+  }, [onClose]);
 
   return (
-    <StyledOverlay onClick={onClose} onKeyDown={handleKeyDown}>
+    <StyledOverlay onClick={onClose}>
       <StyledPanel
         role="dialog"
         aria-label="Encaminhar mensagem"

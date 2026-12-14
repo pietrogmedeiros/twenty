@@ -53,6 +53,20 @@ describe('PrecaturNotificationAccessGuardService', () => {
     expect(payload.filter).toEqual({ tipo: { eq: 'MENCAO' } });
   });
 
+  it('should not leave other kinds of access (e.g. workflows) free', () => {
+    const applicationContext = {
+      type: 'application',
+      workspace: { id: 'workspace-id' },
+    } as unknown as WorkspaceAuthContext;
+
+    expect(() => buildGuard(null).refuseCreate(applicationContext)).toThrow(
+      'created by the server only',
+    );
+    expect(() =>
+      buildGuard(null).restrictToRecipient(applicationContext, {}),
+    ).toThrow('require a workspace member');
+  });
+
   it('should refuse a person creating a notification', () => {
     expect(() => buildGuard(null).refuseCreate(userContext)).toThrow(
       'created by the server only',

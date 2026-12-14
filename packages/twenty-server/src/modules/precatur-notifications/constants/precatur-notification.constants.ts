@@ -39,6 +39,19 @@ export const PRECATUR_NOTIFICATION_TASK_CRON_PATTERN = '*/15 * * * *';
 export const PRECATUR_NOTIFICATION_TASK_WINDOW_IN_MS = 24 * 60 * 60 * 1000;
 export const PRECATUR_NOTIFICATION_TASK_DONE_STATUS = 'DONE';
 
+// Tarefa criada já vencendo (ex.: "Ligar para o cliente" do follow-up, prazo
+// = agora): o aviso de tarefa nova basta, sem "vence em breve"/"atrasada"
+export const PRECATUR_NOTIFICATION_TASK_CREATED_DUE_GRACE_IN_MS =
+  60 * 60 * 1000;
+
+// O sino mostra as mais recentes; o contador conta todas as não lidas
+export const PRECATUR_NOTIFICATION_LIST_LIMIT = 50;
+
+// Limpeza na rotina: lidas somem depois de 90 dias, qualquer uma depois de 180
+export const PRECATUR_NOTIFICATION_READ_RETENTION_IN_MS =
+  90 * 24 * 60 * 60 * 1000;
+export const PRECATUR_NOTIFICATION_RETENTION_IN_MS = 180 * 24 * 60 * 60 * 1000;
+
 export const PRECATUR_NOTIFICATION_TITLE_MAX_LENGTH = 200;
 export const PRECATUR_NOTIFICATION_PREVIEW_MAX_LENGTH = 160;
 
