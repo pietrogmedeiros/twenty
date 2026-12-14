@@ -7,13 +7,16 @@ import {
 import { type WorkspaceAuthContext } from 'src/engine/core-modules/auth/types/workspace-auth-context.type';
 import { PRECATUR_HONORARIOS_FIELDS } from 'src/modules/precatur-honorarios/constants/precatur-honorarios.constants';
 
-// Quem grava "Honorários contratuais (R$)" é a integração da pré-análise
-// (chave de API) ou o próprio sistema. Pessoas (tela ou API com login) não, e
-// "application" também não: workflows automáticos e agentes de IA rodam assim,
-// e qualquer um que monte um workflow conseguiria sobrescrever o valor.
+// Quem grava "Honorários contratuais (R$)": a integração da pré-análise (chave
+// de API), o próprio sistema e pessoas (tela ou API com login), que digitam o
+// valor quando a conta foi feita fora da calculadora. O que a pessoa pode
+// editar continua decidido pelas permissões da função dela. "application" não
+// grava: workflows automáticos e agentes de IA rodam assim, e qualquer um que
+// monte um workflow conseguiria sobrescrever o valor de todas as análises.
 const AUTH_TYPES_ALLOWED_TO_WRITE: WorkspaceAuthContext['type'][] = [
   'apiKey',
   'system',
+  'user',
 ];
 
 export const assertPrecaturContractualFeesNotWritten = (
@@ -32,10 +35,10 @@ export const assertPrecaturContractualFeesNotWritten = (
       )
     ) {
       throw new CommonQueryRunnerException(
-        `Field ${PRECATUR_HONORARIOS_FIELDS.fees} is filled by the pre-analysis`,
+        `Field ${PRECATUR_HONORARIOS_FIELDS.fees} cannot be written by workflows or AI agents`,
         CommonQueryRunnerExceptionCode.INVALID_QUERY_INPUT,
         {
-          userFriendlyMessage: msg`Os honorários contratuais (R$) vêm da pré-análise (memorial da calculadora). Para corrigir o valor, refaça a pré-análise.`,
+          userFriendlyMessage: msg`Os honorários contratuais (R$) não podem ser gravados por fluxos automáticos ou agentes. Preencha na análise ou envie pela calculadora.`,
         },
       );
     }

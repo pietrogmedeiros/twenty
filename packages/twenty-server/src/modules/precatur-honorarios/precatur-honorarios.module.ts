@@ -7,8 +7,9 @@ import { PrecaturHonorariosUpdateOnePreQueryHook } from 'src/modules/precatur-ho
 import { PrecaturMigrationModeModule } from 'src/modules/precatur-migration-mode/precatur-migration-mode.module';
 
 // Precatur: "Honorários contratuais (R$)" da Análise jurídica é preenchido
-// pela pré-análise (chave de API); pessoas, workflows e agentes não gravam o
-// valor. Registrado no WorkspaceQueryHookModule (vale no servidor e no worker).
+// pela pré-análise (chave de API) ou digitado por pessoas; workflows e agentes
+// não gravam o valor. Registrado no WorkspaceQueryHookModule (vale no servidor
+// e no worker).
 @Module({
   imports: [PrecaturMigrationModeModule],
   providers: [
