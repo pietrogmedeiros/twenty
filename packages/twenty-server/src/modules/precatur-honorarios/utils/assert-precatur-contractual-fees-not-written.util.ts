@@ -11,8 +11,11 @@ import { PRECATUR_HONORARIOS_FIELDS } from 'src/modules/precatur-honorarios/cons
 // de API), o próprio sistema e pessoas (tela ou API com login), que digitam o
 // valor quando a conta foi feita fora da calculadora. O que a pessoa pode
 // editar continua decidido pelas permissões da função dela. "application" não
-// grava: workflows automáticos e agentes de IA rodam assim, e qualquer um que
-// monte um workflow conseguiria sobrescrever o valor de todas as análises.
+// grava: workflows automáticos (gatilho de registro, agenda, webhook) e agentes
+// de IA rodam assim, e um workflow desses sobrescreveria o valor de todas as
+// análises. Atenção: workflow rodado à mão (e o "Testar" do editor), o chat de
+// IA da barra lateral e o MCP com login agem como a pessoa (tipo "user") e
+// gravam, dentro das permissões dela; o hook não tem como distingui-los.
 const AUTH_TYPES_ALLOWED_TO_WRITE: WorkspaceAuthContext['type'][] = [
   'apiKey',
   'system',

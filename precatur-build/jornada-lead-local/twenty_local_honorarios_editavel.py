@@ -2,10 +2,12 @@
 
 Antes o campo só vinha da calculadora (pré-análise). Mas há contas feitas fora dela (planilha, perito),
 e aí ninguém conseguia preencher o valor. Agora o advogado digita; a calculadora continua gravando
-pela chave de API. Workflows e agentes de IA seguem barrados pelo módulo precatur-honorarios.
+pela chave de API. Workflows automáticos e agentes de IA seguem barrados pelo módulo
+precatur-honorarios (workflow rodado à mão e o chat de IA agem como a pessoa e gravam).
 
 ORDEM: rodar SÓ DEPOIS do deploy do código que libera pessoas no módulo precatur-honorarios.
-Antes disso a tela deixaria editar, mas o servidor recusaria ao salvar.
+Sem ele o servidor ignora "editável na tela": o script para com FALHOU sem mudar nada.
+Para reverter o código, rodar o `desfazer` ANTES (o código antigo também ignora a volta).
 
 O que muda no campo honorariosContratuaisValor: isUIEditable false -> true e a descrição.
 Nada muda nos valores gravados.
@@ -88,6 +90,11 @@ def main():
             print("nada a fazer: já está editável com a descrição nova")
             return
         caminho = backup_original()
+        if caminho and json.load(open(caminho, encoding="utf-8"))["id"] != c["id"]:
+            # campo apagado e recriado depois do backup: o backup antigo não serve para o desfazer
+            os.replace(caminho, caminho[:-len(".json")] + ".outro_campo.usado.json")
+            print("backup de outro campo (recriado) posto de lado:", os.path.basename(caminho))
+            caminho = None
         if caminho:
             print("backup do estado original já existe (mantido):", caminho)
         else:
@@ -96,10 +103,14 @@ def main():
             with open(caminho, "w", encoding="utf-8") as f:
                 json.dump(c, f, ensure_ascii=False, indent=2)
             print("backup:", caminho)
-        r = atualizar(c["id"], {"isUIEditable": True, "description": DESCRICAO})
-        print("aplicado:", r)
+        # primeiro só o "editável na tela": sem o código desta branch o servidor o ignora (e aplicaria a
+        # descrição "digite aqui" num campo travado); a descrição só muda depois de confirmado
+        r = atualizar(c["id"], {"isUIEditable": True})
         if not r["isUIEditable"]:
-            sys.exit("FALHOU: o servidor ignorou 'editável na tela' (falta o código desta branch no ar?)")
+            sys.exit("FALHOU: o servidor ignorou 'editável na tela' (falta o código desta branch no ar?); "
+                     "nada mudou")
+        r = atualizar(c["id"], {"description": DESCRICAO})
+        print("aplicado:", r)
     elif modo == "desfazer":
         caminho = backup_original()
         if not caminho:
@@ -108,10 +119,12 @@ def main():
         if antes["id"] != c["id"]:
             sys.exit(f"o backup {os.path.basename(caminho)} é de outro campo (id {antes['id']}): recusado")
         print("backup:", caminho)
-        r = atualizar(c["id"], {"isUIEditable": antes["isUIEditable"], "description": antes["description"]})
-        print("desfeito:", r)
+        r = atualizar(c["id"], {"isUIEditable": antes["isUIEditable"]})
         if r["isUIEditable"] != antes["isUIEditable"]:
-            sys.exit("FALHOU: o servidor ignorou 'editável na tela'; backup mantido")
+            sys.exit("FALHOU: o servidor ignorou 'editável na tela' (código desta branch já revertido?); "
+                     "nada mudou, backup mantido")
+        r = atualizar(c["id"], {"description": antes["description"]})
+        print("desfeito:", r)
         os.replace(caminho, caminho[:-len(".json")] + ".usado.json")
     else:
         sys.exit("modo desconhecido: use plano, aplicar ou desfazer")

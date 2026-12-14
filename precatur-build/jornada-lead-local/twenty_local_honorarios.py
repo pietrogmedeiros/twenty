@@ -78,8 +78,11 @@ def main():
             r = gql("mutation($i: CreateOneFieldMetadataInput!){ createOneField(input:$i){ id name isUIEditable } }",
                     {"i": {"field": {**NOVO, "objectMetadataId": obj_id}}})
             print("criado:", r["createOneField"])
-        elif novo["description"] != DESCRICAO:
-            print("descrição atualizada:", atualizar(novo["id"], {"description": DESCRICAO}))
+        elif not novo["isUIEditable"] or novo["description"] != DESCRICAO:
+            # campo criado antes de 13/12 ("não editável"): quem muda flag e descrição JUNTOS, com backup,
+            # é o twenty_local_honorarios_editavel.py; trocar só a descrição aqui deixaria "digite aqui"
+            # num campo travado
+            print("campo já existe com a configuração antiga: rodar twenty_local_honorarios_editavel.py")
         if antigo and antigo["isActive"]:
             atualizar(antigo["id"], ANTIGO_ORIGINAL)
             print("desativado:", atualizar(antigo["id"], {"isActive": False}))
