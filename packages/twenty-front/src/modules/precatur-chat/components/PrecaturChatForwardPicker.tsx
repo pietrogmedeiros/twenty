@@ -146,13 +146,11 @@ export const PrecaturChatForwardPicker = ({
   const { enqueueSuccessSnackBar, enqueueErrorSnackBar } = useSnackBar();
   const [searchText, setSearchText] = useState('');
   const [isForwarding, setIsForwarding] = useState(false);
-  const searchFocus = usePrecaturTextFieldFocus();
   const searchInputRef = useRef<HTMLInputElement>(null);
-
-  // Foco depois de montar (não autoFocus): só assim o onFocus desliga os atalhos
-  useEffect(() => {
-    searchInputRef.current?.focus();
-  }, []);
+  const searchFocus = usePrecaturTextFieldFocus({
+    fieldRef: searchInputRef,
+    focusOnMount: true,
+  });
 
   const visibleThreads = threads.filter(
     (thread) =>
