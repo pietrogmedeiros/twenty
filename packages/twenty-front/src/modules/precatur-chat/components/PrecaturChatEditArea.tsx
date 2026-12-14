@@ -1,12 +1,7 @@
 import { usePrecaturTextFieldFocus } from '@/precatur-chat/hooks/usePrecaturTextFieldFocus';
 import { FocusComponentType } from '@/ui/utilities/focus/types/FocusComponentType';
 import { styled } from '@linaria/react';
-import {
-  type ChangeEvent,
-  type KeyboardEvent,
-  useEffect,
-  useRef,
-} from 'react';
+import { type ChangeEvent, type KeyboardEvent, useRef } from 'react';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
 const StyledEditArea = styled.textarea`
@@ -41,14 +36,11 @@ export const PrecaturChatEditArea = ({
   onKeyDown,
 }: PrecaturChatEditAreaProps) => {
   const textAreaRef = useRef<HTMLTextAreaElement>(null);
-  const { handleFocus, releaseFocus } = usePrecaturTextFieldFocus(
-    FocusComponentType.TEXT_AREA,
-  );
-
-  // Foco depois de montar (não autoFocus): só assim o onFocus desliga os atalhos
-  useEffect(() => {
-    textAreaRef.current?.focus();
-  }, []);
+  const { handleFocus, releaseFocus } = usePrecaturTextFieldFocus({
+    componentType: FocusComponentType.TEXT_AREA,
+    fieldRef: textAreaRef,
+    focusOnMount: true,
+  });
 
   return (
     <StyledEditArea

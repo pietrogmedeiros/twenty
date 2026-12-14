@@ -130,9 +130,10 @@ export const PrecaturChatComposer = ({
   const textAreaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const { handleFocus, releaseFocus } = usePrecaturTextFieldFocus(
-    FocusComponentType.TEXT_AREA,
-  );
+  const { handleFocus, releaseFocus } = usePrecaturTextFieldFocus({
+    componentType: FocusComponentType.TEXT_AREA,
+    fieldRef: textAreaRef,
+  });
 
   // Enviando, a caixa fica desabilitada e perde o foco sem disparar blur
   useEffect(() => {
