@@ -8,7 +8,7 @@ import { normalizePrecaturChatSearchText } from '@/precatur-chat/utils/normalize
 import { useSnackBar } from '@/ui/feedback/snack-bar-manager/hooks/useSnackBar';
 import { PrecaturChatForwardIcon } from '@/precatur-chat/components/PrecaturChatForwardIcon';
 import { styled } from '@linaria/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { IconSearch, IconX, useIcons } from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
@@ -147,6 +147,12 @@ export const PrecaturChatForwardPicker = ({
   const [searchText, setSearchText] = useState('');
   const [isForwarding, setIsForwarding] = useState(false);
   const searchFocus = usePrecaturTextFieldFocus();
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // Foco depois de montar (não autoFocus): só assim o onFocus desliga os atalhos
+  useEffect(() => {
+    searchInputRef.current?.focus();
+  }, []);
 
   const visibleThreads = threads.filter(
     (thread) =>
@@ -222,7 +228,7 @@ export const PrecaturChatForwardPicker = ({
         <StyledSearch>
           <IconSearch size={16} />
           <StyledSearchInput
-            autoFocus
+            ref={searchInputRef}
             value={searchText}
             placeholder="Buscar conversa"
             onChange={(event) => setSearchText(event.target.value)}
