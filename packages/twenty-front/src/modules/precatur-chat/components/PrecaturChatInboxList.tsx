@@ -99,6 +99,26 @@ const StyledUnread = styled.span`
   text-align: center;
 `;
 
+// "@": tem mensagem não lida que menciona a pessoa
+const StyledMentionBadge = styled.span`
+  background: ${themeCssVariables.color.red};
+  border-radius: ${themeCssVariables.border.radius.pill};
+  color: ${themeCssVariables.font.color.inverted};
+  flex-shrink: 0;
+  font-size: ${themeCssVariables.font.size.xs};
+  font-weight: ${themeCssVariables.font.weight.semiBold};
+  line-height: 18px;
+  min-width: 18px;
+  text-align: center;
+`;
+
+const StyledBadges = styled.span`
+  align-items: center;
+  display: flex;
+  flex-shrink: 0;
+  gap: 2px;
+`;
+
 const StyledEmpty = styled.div`
   color: ${themeCssVariables.font.color.tertiary};
   font-size: ${themeCssVariables.font.size.sm};
@@ -166,7 +186,14 @@ export const PrecaturChatInboxList = ({
                   {body}
                 </StyledPreview>
                 {thread.unreadCount > 0 && (
-                  <StyledUnread>{thread.unreadCount}</StyledUnread>
+                  <StyledBadges>
+                    {thread.hasUnreadMention && (
+                      <StyledMentionBadge title="Você foi mencionado">
+                        @
+                      </StyledMentionBadge>
+                    )}
+                    <StyledUnread>{thread.unreadCount}</StyledUnread>
+                  </StyledBadges>
                 )}
               </StyledBottomLine>
             </StyledContent>

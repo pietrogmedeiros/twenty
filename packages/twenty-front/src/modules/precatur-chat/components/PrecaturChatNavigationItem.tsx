@@ -32,9 +32,12 @@ export const PrecaturChatNavigationItem = () => {
 
 const PrecaturChatNavigationItemContent = () => {
   const location = useLocation();
-  const { totalUnreadCount: recordUnreadCount } = usePrecaturChatInbox({
-    queryId: 'precatur-chat-navigation-unread',
-  });
+  const { totalUnreadCount: recordUnreadCount, threads } = usePrecaturChatInbox(
+    {
+      queryId: 'precatur-chat-navigation-unread',
+    },
+  );
+  const hasUnreadMention = threads.some((thread) => thread.hasUnreadMention);
   // Conversa direta conta no Bate-papos (como no Bitrix), não no sino
   const { totalUnreadCount: directUnreadCount } =
     usePrecaturDirectConversations();
@@ -49,7 +52,10 @@ const PrecaturChatNavigationItemContent = () => {
       alwaysShowRightOptions={totalUnreadCount > 0}
       rightOptions={
         totalUnreadCount > 0 ? (
-          <StyledUnreadBadge>
+          <StyledUnreadBadge
+            title={hasUnreadMention ? 'Você foi mencionado' : undefined}
+          >
+            {hasUnreadMention ? '@ ' : ''}
             {totalUnreadCount > 99 ? '99+' : totalUnreadCount}
           </StyledUnreadBadge>
         ) : undefined
