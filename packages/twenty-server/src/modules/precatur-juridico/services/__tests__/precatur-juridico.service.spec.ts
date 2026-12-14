@@ -365,6 +365,143 @@ describe('PrecaturJuridicoService', () => {
       );
     });
 
+    it('should move a deal still in Jurídico to the Pré-análise finalizada stage and say so in the notice', async () => {
+      const { service, repositories, chatMessageService } = setup({});
+      repositories.negociacao.findOne.mockResolvedValue({
+        ...DEAL,
+        responsavelComercialId: 'closer-id',
+      });
+      // A advogada finaliza; o closer é quem recebe o aviso
+      repositories.workspaceMember.findOne.mockImplementation(
+        ({ where }: { where: { id: string } }) =>
+          Promise.resolve(
+            where.id === 'lawyer-member-id'
+              ? {
+                  id: 'lawyer-member-id',
+                  name: { firstName: 'Vitória', lastName: 'Advogada' },
+                }
+              : {
+                  id: 'closer-id',
+                  name: { firstName: 'Ana', lastName: 'Closer' },
+                },
+          ),
+      );
+
+      await service.syncDecisionToDeal(
+        WORKSPACE_ID,
+        DEAL.id,
+        'PRE_ANALISE_FINALIZADA',
+        'analysis-id',
+        'PRE_ANALISE_AUTOMATICA',
+        { actorMemberId: 'lawyer-member-id' },
+      );
+
+      expect(repositories.negociacao.update).toHaveBeenCalledWith(
+        { id: DEAL.id },
+        {
+          status: 'PRE_ANALISE_FINALIZADA',
+          updatedBy: expect.objectContaining({
+            workspaceMemberId: 'lawyer-member-id',
+          }),
+        },
+      );
+      expect(chatMessageService.post).toHaveBeenCalledTimes(1);
+      expect(chatMessageService.post).toHaveBeenCalledWith(
+        expect.objectContaining({
+          text: expect.stringContaining(
+            'O negócio foi movido para Pré-análise finalizada e está liberado para a proposta.',
+          ),
+        }),
+      );
+    });
+
+    it.each(['PROPOSTA_ENVIADA', 'EM_NEGOCIACAO', 'STAND_BY', 'PERDIDO'])(
+      'should leave a deal in %s where it is when the pre-analysis is finished',
+      async (dealStatus) => {
+        const { service, repositories, chatMessageService } = setup({});
+        repositories.negociacao.findOne.mockResolvedValue({
+          ...DEAL,
+          status: dealStatus,
+        });
+
+        await service.syncDecisionToDeal(
+          WORKSPACE_ID,
+          DEAL.id,
+          'PRE_ANALISE_FINALIZADA',
+          'analysis-id',
+        );
+
+        expect(repositories.negociacao.update).toHaveBeenCalledTimes(1);
+        expect(repositories.negociacao.update).toHaveBeenCalledWith(
+          { id: DEAL.id },
+          {
+            decisaoJuridica: 'PRE_ANALISE_FINALIZADA',
+            updatedBy: SYSTEM_ACTOR,
+          },
+        );
+        expect(chatMessageService.post).toHaveBeenCalledWith(
+          expect.objectContaining({
+            text: expect.stringContaining(
+              '. O negócio está liberado para a proposta.',
+            ),
+          }),
+        );
+      },
+    );
+
+    it('should still save the decision and warn the closer when the workspace lacks the new stage', async () => {
+      const { service, repositories, chatMessageService } = setup({});
+      repositories.negociacao.update.mockImplementation(
+        (_where: unknown, data: Record<string, unknown>) =>
+          data.status === 'PRE_ANALISE_FINALIZADA'
+            ? Promise.reject(new Error('invalid input value for enum'))
+            : Promise.resolve(undefined),
+      );
+
+      await service.syncDecisionToDeal(
+        WORKSPACE_ID,
+        DEAL.id,
+        'PRE_ANALISE_FINALIZADA',
+        'analysis-id',
+      );
+
+      expect(repositories.negociacao.update).toHaveBeenCalledWith(
+        { id: DEAL.id },
+        { decisaoJuridica: 'PRE_ANALISE_FINALIZADA', updatedBy: SYSTEM_ACTOR },
+      );
+      expect(chatMessageService.post).toHaveBeenCalledWith(
+        expect.objectContaining({
+          text: expect.stringContaining(
+            '. O negócio está liberado para a proposta.',
+          ),
+        }),
+      );
+    });
+
+    it.each([
+      'DUE',
+      'ANALISE_DEFINITIVA',
+      'APROVADO',
+      'PRE_ANALISE_AUTOMATICA',
+    ])(
+      'should not move the deal stage when the analysis goes to %s',
+      async (analysisStatus) => {
+        const { service, repositories } = setup({});
+
+        await service.syncDecisionToDeal(
+          WORKSPACE_ID,
+          DEAL.id,
+          analysisStatus,
+          'analysis-id',
+        );
+
+        expect(repositories.negociacao.update).not.toHaveBeenCalledWith(
+          { id: DEAL.id },
+          expect.objectContaining({ status: 'PRE_ANALISE_FINALIZADA' }),
+        );
+      },
+    );
+
     it('should say the credit right became a precatório in the single pre-analysis notice', async () => {
       const { service, repositories, chatMessageService } = setup({});
       repositories.negociacao.findOne.mockResolvedValue({
