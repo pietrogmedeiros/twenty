@@ -26,7 +26,9 @@ import {
   PRECATUR_JURIDICO_ANALYSIS_STATUS,
   PRECATUR_JURIDICO_DEAL_LOSS_REASON_REJECTED,
   PRECATUR_JURIDICO_DEAL_OBJECT_NAME,
+  PRECATUR_JURIDICO_DEAL_PRE_ANALYSIS_DONE_STAGE_VALUE,
   PRECATUR_JURIDICO_DEAL_REJECTED_STAGE_VALUE,
+  PRECATUR_JURIDICO_DEAL_STAGE_VALUE,
   PRECATUR_JURIDICO_DECISION,
 } from 'src/modules/precatur-juridico/constants/precatur-juridico.constants';
 import {
@@ -245,12 +247,20 @@ export class PrecaturJuridicoService {
         decision === PRECATUR_JURIDICO_DECISION.PRE_ANALYSIS_DONE &&
         isDefined(analysisId)
       ) {
+        const movedToPreAnalysisDoneStage =
+          await this.moveDealToPreAnalysisDoneStage(
+            dealRepository,
+            dealId,
+            actor,
+          );
+
         await this.notifyPreAnalysisDone(
           workspaceId,
           dealId,
           analysisId,
           previousAnalysisStatus ===
             PRECATUR_JURIDICO_ANALYSIS_STATUS.CREDIT_RIGHT,
+          movedToPreAnalysisDoneStage,
         );
       }
 
@@ -264,6 +274,43 @@ export class PrecaturJuridicoService {
         await this.notifyCloser(workspaceId, dealId, finalDecisionText);
       }
     });
+  }
+
+  // Pré-análise finalizada (13/12/2026): o negócio que ainda está em
+  // "Jurídico" vai para a etapa "Pré-análise finalizada", como era no Bitrix.
+  // Negócio em outra etapa (já na proposta, em Stand by, Perdido...) fica
+  // onde está. Gravado à parte, como o motivo da perda: workspace sem a
+  // opção não pode deixar de gravar a decisão nem de avisar o closer.
+  private async moveDealToPreAnalysisDoneStage(
+    dealRepository: Awaited<
+      ReturnType<PrecaturJuridicoService['getDealRepository']>
+    >,
+    dealId: string,
+    actor: PrecaturActor,
+  ): Promise<boolean> {
+    const deal = await dealRepository.findOne({ where: { id: dealId } });
+
+    if (deal?.status !== PRECATUR_JURIDICO_DEAL_STAGE_VALUE) {
+      return false;
+    }
+
+    try {
+      await dealRepository.update(
+        { id: dealId },
+        {
+          status: PRECATUR_JURIDICO_DEAL_PRE_ANALYSIS_DONE_STAGE_VALUE,
+          updatedBy: actor,
+        },
+      );
+
+      return true;
+    } catch (error) {
+      this.logger.warn(
+        `Negociação ${dealId} não movida para Pré-análise finalizada: ${error instanceof Error ? error.message : String(error)}`,
+      );
+
+      return false;
+    }
   }
 
   // Gravado à parte: workspace ainda sem os campos de perda não pode deixar
@@ -606,6 +653,8 @@ export class PrecaturJuridicoService {
     dealId: string,
     analysisId: string,
     cameFromCreditRight: boolean,
+    // O negócio acabou de ir para a etapa "Pré-análise finalizada"
+    movedToPreAnalysisDoneStage = false,
   ) {
     const dealRepository = await this.getDealRepository(workspaceId);
     const analysisRepository = await this.getAnalysisRepository(workspaceId);
@@ -642,7 +691,7 @@ export class PrecaturJuridicoService {
       targetRecordId: deal.id,
       targetRecordLabel: deal.name ?? 'Negociação',
       mentionedMembers: members,
-      text: `${isDefined(creditRight) ? 'o direito creditório virou precatório e a pré-análise foi retomada e finalizada' : 'a pré-análise foi finalizada'}${isDefined(updatedValue) ? `: valor atualizado de ${updatedValue}` : ''}${isDefined(discount) ? `${isDefined(updatedValue) ? ' e' : ':'} deságio de ${Number(discount).toLocaleString('pt-BR')}%` : ''}. O negócio está liberado para a proposta.`,
+      text: `${isDefined(creditRight) ? 'o direito creditório virou precatório e a pré-análise foi retomada e finalizada' : 'a pré-análise foi finalizada'}${isDefined(updatedValue) ? `: valor atualizado de ${updatedValue}` : ''}${isDefined(discount) ? `${isDefined(updatedValue) ? ' e' : ':'} deságio de ${Number(discount).toLocaleString('pt-BR')}%` : ''}. ${movedToPreAnalysisDoneStage ? 'O negócio foi movido para Pré-análise finalizada e' : 'O negócio'} está liberado para a proposta.`,
     });
   }
 

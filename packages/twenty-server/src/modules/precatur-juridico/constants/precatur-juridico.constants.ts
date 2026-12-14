@@ -11,6 +11,12 @@ export const PRECATUR_JURIDICO_DEAL_STAGE_FIELD_NAME = 'status';
 export const PRECATUR_JURIDICO_DEAL_STAGE_VALUE = 'JURIDICO_NO_PIPELINE';
 export const PRECATUR_JURIDICO_DEAL_REJECTED_STAGE_VALUE = 'PERDIDO';
 export const PRECATUR_JURIDICO_DEAL_CLOSED_STAGE_VALUE = 'FECHADO';
+// Etapa do negócio entre "Jurídico" e "Proposta Enviada" (13/12/2026, como
+// no Bitrix): o negócio vai sozinho para ela quando a pré-análise é
+// finalizada, no mesmo momento do aviso ao closer. Workspace sem a opção
+// (ex.: Filial Salvador) só não move.
+export const PRECATUR_JURIDICO_DEAL_PRE_ANALYSIS_DONE_STAGE_VALUE =
+  'PRE_ANALISE_FINALIZADA';
 // "Stand by" fica fora da fila, como o Perdido: está depois do Fechado na
 // lista de etapas, mas ir para ele não é "passar do Fechado" (10/12/2026)
 export const PRECATUR_JURIDICO_DEAL_STAND_BY_STAGE_VALUE = 'STAND_BY';
