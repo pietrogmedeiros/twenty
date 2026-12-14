@@ -27,9 +27,10 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, AQUI)
 import twenty_local_resumo_negociacao as base  # noqa: E402  (lê --ambiente/--sim)
 from twenty_local_resumo_negociacao import (  # noqa: E402
-    AMBIENTE, ErroApi, atualizar_campo, criar_campo, dados, desc_espelho, em_lotes, meta, objetos, opcoes,
-    todos, visoes,
+    AMBIENTE, ErroApi, ErroRede, atualizar_campo, criar_campo, dados, desc_espelho, em_lotes, meta, objetos,
+    opcoes, todos, visoes,
 )
+import time  # noqa: E402
 
 ETAPAS = ["campos", "visoes", "carga"]
 TAG = "PENDENCIA_COMERCIAL"
@@ -100,6 +101,13 @@ def plano_campos(obj):
         print(f"   {nome_obj}.{c['name']:28} {c['type']:12} {c['label']!r} {estado}")
         if f and f["type"] != c["type"]:
             sys.exit(f"RECUSADO: {nome_obj}.{c['name']} já existe com tipo {f['type']}.")
+        # O servidor copia o valor da análise para o negócio: com opções diferentes a cópia falha
+        # (e leva junto os outros campos espelhados daquele negócio)
+        valores = sorted(o["value"] for o in (f or {}).get("options") or [])
+        if f and valores != [TAG]:
+            sys.exit(f"RECUSADO: {nome_obj}.{c['name']} já existe com opções {valores} (esperado [{TAG}]).")
+        if f and c.get("isUIEditable") is False and f.get("isUIEditable") is not False:
+            sys.exit(f"RECUSADO: {nome_obj}.{c['name']} já existe e está editável na tela (deveria ser só leitura).")
 
 
 def aplicar_campos(obj):
@@ -120,7 +128,7 @@ def aplicar_campos(obj):
 def desfazer_campos(obj):
     reg = ler_registro("campos")
     usados = todos("analisesJuridicas", "id", {"pendenciaComercial": {"containsAny": [TAG]}}) \
-        if "pendenciaComercial" in obj["analiseJuridica"]["campos"] else []
+        if (obj["analiseJuridica"]["campos"].get("pendenciaComercial") or {}).get("isActive") else []
     if usados:
         print(f"   atenção: {len(usados)} análise(s) com a tag; o valor fica guardado no campo desativado")
     # Desativa (não apaga): o que foi marcado continua guardado
@@ -160,7 +168,9 @@ def _alvos_visoes(obj):
                           None)
             if ancora is None:
                 continue
-            seguinte = next((x for x in vfs if x["position"] > ancora["position"]), None)
+            # A própria tag não conta como "seguinte" (senão a posição anda a cada desfazer + aplicar)
+            seguinte = next((x for x in vfs if x["position"] > ancora["position"] and x["fieldMetadataId"] != tag_id),
+                            None)
             pos = (ancora["position"] + seguinte["position"]) / 2 if seguinte else ancora["position"] + 1
             atual = next((x for x in vfs if x["fieldMetadataId"] == tag_id), None)
             alvos.append({"objeto": nome_obj, "visao": v, "viewField": atual, "position": pos,
@@ -180,21 +190,66 @@ def _alvos_ocultar(obj):
     return alvos
 
 
+def _faltando(obj, alvos, ocultar):
+    """Visões esperadas que não foram achadas (nome diferente, ainda não criadas ou sem o campo-âncora visível)."""
+    faltam = []
+    for nome_obj, regras in DEPOIS_DE.items():
+        achadas = [a for a in alvos if a["objeto"] == nome_obj]
+        for chave in regras:
+            if chave == "KANBAN":
+                ok = any(a["visao"]["type"] == "KANBAN" for a in achadas)
+            else:
+                ok = any(a["visao"]["name"] == chave for a in achadas)
+            if not ok:
+                faltam.append(f"{nome_obj}: {chave!r} (sem a visão ou sem {' / '.join(regras[chave])} visível)")
+    for nome_obj, nomes in OCULTAR.items():
+        tag_id = obj[nome_obj]["campos"][CAMPO_TAG[nome_obj]]["id"]
+        existentes = {v["name"]: v for v in visoes(obj[nome_obj]["id"])}
+        for nome in nomes:
+            v = existentes.get(nome)
+            ja_oculta = v and not any(x["fieldMetadataId"] == tag_id and x["isVisible"] for x in v["viewFields"])
+            if not v or (not ja_oculta and not any(a["visao"]["id"] == v["id"] for a in ocultar)):
+                faltam.append(f"{nome_obj}: {nome!r} (visão não encontrada)")
+    return faltam
+
+
 def plano_visoes(obj):
     print("\n== visoes")
     _exigir_campos(obj)
-    for a in _alvos_visoes(obj):
+    alvos, ocultar = _alvos_visoes(obj), _alvos_ocultar(obj)
+    faltam = _faltando(obj, alvos, ocultar)
+    for f in faltam:
+        print(f"   FALTA {f}")
+    for a in alvos:
         estado = "reposicionar" if a["viewField"] and a["viewField"]["isVisible"] else "mostrar"
         print(f"   {a['objeto']:16} {a['visao']['name'][:45]:45} depois de {a['depois_de']:22} {estado}")
-    for a in _alvos_ocultar(obj):
+    for a in ocultar:
         print(f"   {a['objeto']:16} {a['visao']['name'][:45]:45} ocultar (já está no Resumo)")
     for nome_obj in COLUNAS_LISTA:
         existe = any(v["name"] == NOME_LISTA for v in visoes(obj[nome_obj]["id"]))
         print(f"   {nome_obj:16} lista nova {NOME_LISTA!r}: {'já existe' if existe else 'a criar'}")
+    return faltam
+
+
+def _criar_view_field(vid, fid, upd):
+    """Cria o viewField; sem resposta do servidor, procura se ele nasceu (para o desfazer achar)."""
+    q = "mutation($i:CreateViewFieldInput!){ createViewField(input:$i){ id } }"
+    try:
+        return meta(q, {"i": {"viewId": vid, "fieldMetadataId": fid, **upd}})["createViewField"]["id"]
+    except ErroRede:
+        time.sleep(5)
+        obj_id = next(o["id"] for o in objetos().values() if fid in {f["id"] for f in o["campos"].values()})
+        existente = next((x for v in visoes(obj_id) if v["id"] == vid for x in v["viewFields"]
+                          if x["fieldMetadataId"] == fid), None)
+        if not existente:
+            raise
+        return existente["id"]
 
 
 def aplicar_visoes(obj):
-    plano_visoes(obj)
+    if plano_visoes(obj):
+        sys.exit("RECUSADO: faltam visões (acima). Rode antes o script do Resumo (campos + layout) "
+                 "ou ajuste DEPOIS_DE/OCULTAR para os nomes deste ambiente.")
     if os.path.exists(registro("visoes")):
         sys.exit(f"RECUSADO: já existe {registro('visoes')} (rode o desfazer antes).")
     reg = {"ambiente": AMBIENTE, "alterados": [], "criados_vf": [], "listas": []}
@@ -211,10 +266,7 @@ def aplicar_visoes(obj):
             meta("mutation($i:UpdateViewFieldInput!){ updateViewField(input:$i){ id } }",
                  {"i": {"id": vf["id"], "update": upd}})
         else:
-            novo = meta("mutation($i:CreateViewFieldInput!){ createViewField(input:$i){ id } }",
-                        {"i": {"viewId": a["visao"]["id"],
-                               "fieldMetadataId": obj[a["objeto"]]["campos"][CAMPO_TAG[a["objeto"]]]["id"],
-                               **upd}})["createViewField"]["id"]
+            novo = _criar_view_field(a["visao"]["id"], obj[a["objeto"]]["campos"][CAMPO_TAG[a["objeto"]]]["id"], upd)
             reg["criados_vf"].append(novo)
             salvar("visoes", reg)
     for a in _alvos_ocultar(obj):
@@ -234,6 +286,10 @@ def aplicar_visoes(obj):
         meta("mutation($i:CreateViewInput!){ createView(input:$i){ id } }",
              {"i": {"id": vid, "name": NOME_LISTA, "objectMetadataId": obj[nome_obj]["id"], "type": "TABLE",
                     "icon": "IconAlertTriangle", "visibility": "WORKSPACE"}})
+        # Filtro logo depois de criar: se cair no meio das colunas, a lista já não mostra tudo
+        meta("mutation($i:CreateViewFilterInput!){ createViewFilter(input:$i){ id } }",
+             {"i": {"viewId": vid, "fieldMetadataId": campos[CAMPO_TAG[nome_obj]]["id"], "operand": "CONTAINS",
+                    "value": [TAG]}})
         # O Twenty pode criar colunas sozinho: as que não são da lista ficam ocultas
         auto = {x["fieldMetadataId"]: x for v in visoes(obj[nome_obj]["id"]) if v["id"] == vid
                 for x in v["viewFields"]}
@@ -249,9 +305,6 @@ def aplicar_visoes(obj):
             if fid not in quero and x["isVisible"]:
                 meta("mutation($i:UpdateViewFieldInput!){ updateViewField(input:$i){ id } }",
                      {"i": {"id": x["id"], "update": {"isVisible": False}}})
-        meta("mutation($i:CreateViewFilterInput!){ createViewFilter(input:$i){ id } }",
-             {"i": {"viewId": vid, "fieldMetadataId": campos[CAMPO_TAG[nome_obj]]["id"], "operand": "CONTAINS",
-                    "value": [TAG]}})
     salvar("visoes", reg)
     print("APLICADO (visoes).")
 
@@ -308,6 +361,9 @@ def aplicar_carga(obj):
     carga = plano_carga(obj)
     if os.path.exists(registro("carga")):
         sys.exit(f"RECUSADO: já existe {registro('carga')} (rode o desfazer antes).")
+    if not carga:
+        print("Nada a gravar (carga): nenhum registro criado.")
+        return
     reg = {"ambiente": AMBIENTE, "antes": {i: c["antes"] for i, c in carga.items()}}
     salvar("carga", reg)  # valores anteriores guardados ANTES de gravar
     for lote in em_lotes(sorted(carga)):
@@ -343,7 +399,7 @@ def main():
             sys.exit(f"RECUSADO: objeto {nome} não existe neste ambiente.")
     if modo == "plano":
         plano_campos(obj)
-        if all(CAMPO_TAG[n] in obj[n]["campos"] for n in CAMPO_TAG):
+        if all((obj[n]["campos"].get(CAMPO_TAG[n]) or {}).get("isActive") for n in CAMPO_TAG):
             plano_visoes(obj)
         else:
             print("\n== visoes: depois da etapa campos")

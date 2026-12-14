@@ -25,6 +25,20 @@ describe('getPrecaturCommercialPendingChanges', () => {
     ]);
   });
 
+  it('should keep who changed the tag', () => {
+    expect(
+      getPrecaturCommercialPendingChanges([
+        {
+          before: { id: 'a1', pendenciaComercial: null },
+          after: { id: 'a1', pendenciaComercial: TAG },
+          workspaceMemberId: 'member-1',
+        },
+      ]),
+    ).toStrictEqual([
+      { analysisId: 'a1', change: 'added', actorMemberId: 'member-1' },
+    ]);
+  });
+
   it('should count an analysis created with the tag as added', () => {
     expect(
       getPrecaturCommercialPendingChanges([

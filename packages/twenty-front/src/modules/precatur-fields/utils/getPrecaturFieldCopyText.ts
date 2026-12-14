@@ -16,7 +16,9 @@ type NumberSettings = {
 
 type FormatNumber = (value: number, options?: { decimals?: number }) => string;
 
-// Moeda sem casas definidas aparece com 2 (R$ 1.234,56): copia igual
+// Moeda copia sempre o valor inteiro com centavos (1.234,56), mesmo quando a
+// tela mostra abreviado ("1,2 mil") ou sem casas: é o que serve para colar em
+// planilha ou calculadora
 const CURRENCY_DEFAULT_DECIMALS = 2;
 
 const toFiniteNumber = (value: unknown): number | null => {
@@ -30,8 +32,9 @@ const toFiniteNumber = (value: unknown): number | null => {
 };
 
 // Precatur: texto que o botão de copiar (ao passar o mouse no card e na
-// tabela) leva para a área de transferência: o valor como aparece na tela,
-// sem o símbolo da moeda (cola direto em planilha/calculadora). null = o
+// tabela) leva para a área de transferência: o valor completo no formato de
+// número do usuário, sem símbolo de moeda e sem abreviar (cola direto em
+// planilha/calculadora). Telefone vai como código do país + número. null = o
 // campo não tem botão de copiar (tipo não coberto ou vazio).
 export const getPrecaturFieldCopyText = ({
   fieldDefinition,

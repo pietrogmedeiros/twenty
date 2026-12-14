@@ -33,7 +33,10 @@ export class PrecaturCommercialPendingListener {
   ) {
     await this.run(
       payload.workspaceId,
-      payload.events.map((event) => ({ after: event.properties.after })),
+      payload.events.map((event) => ({
+        after: event.properties.after,
+        workspaceMemberId: event.workspaceMemberId,
+      })),
     );
   }
 
@@ -49,6 +52,7 @@ export class PrecaturCommercialPendingListener {
       payload.events.map((event) => ({
         before: event.properties.before,
         after: event.properties.after,
+        workspaceMemberId: event.workspaceMemberId,
       })),
     );
   }

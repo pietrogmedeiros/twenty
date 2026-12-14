@@ -8,6 +8,8 @@ type AnalysisValues = Record<string, unknown> & { id?: string };
 export type PrecaturCommercialPendingChange = {
   analysisId: string;
   change: 'added' | 'removed';
+  // Quem marcou ou tirou a tag (vazio quando foi o sistema)
+  actorMemberId?: string;
 };
 
 const hasTag = (record: AnalysisValues | null | undefined) => {
@@ -22,9 +24,10 @@ export const getPrecaturCommercialPendingChanges = (
   events: {
     before?: AnalysisValues | null;
     after?: AnalysisValues | null;
+    workspaceMemberId?: string | null;
   }[],
 ): PrecaturCommercialPendingChange[] =>
-  events.flatMap(({ before, after }) => {
+  events.flatMap(({ before, after, workspaceMemberId }) => {
     const analysisId = after?.id ?? before?.id;
 
     if (typeof analysisId !== 'string') {
@@ -38,7 +41,15 @@ export const getPrecaturCommercialPendingChanges = (
       return [];
     }
 
-    return [{ analysisId, change: has ? 'added' : 'removed' }];
+    return [
+      {
+        analysisId,
+        change: has ? 'added' : 'removed',
+        ...(typeof workspaceMemberId === 'string'
+          ? { actorMemberId: workspaceMemberId }
+          : {}),
+      },
+    ];
   });
 
 // Texto do aviso ao closer. "details" = o que o advogado escreveu em
