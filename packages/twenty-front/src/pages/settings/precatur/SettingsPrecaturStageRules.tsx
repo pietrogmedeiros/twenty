@@ -5,6 +5,7 @@ import { PrecaturStageRuleStageCard } from '@/precatur-stage-rules/components/Pr
 import { PRECATUR_STAGE_RULE_OBJECT_NAME } from '@/precatur-stage-rules/constants/PrecaturStageRuleObjectName';
 import { useIsPrecaturStageRulesEnabled } from '@/precatur-stage-rules/hooks/useIsPrecaturStageRulesEnabled';
 import { usePrecaturStageRules } from '@/precatur-stage-rules/hooks/usePrecaturStageRules';
+import { getPrecaturAdvisoryRuleCandidates } from '@/precatur-stage-rules/utils/getPrecaturAdvisoryRuleCandidates';
 import { getPrecaturDealRuleCandidates } from '@/precatur-stage-rules/utils/getPrecaturDealRuleCandidates';
 import { getPrecaturStageRuleCandidateFields } from '@/precatur-stage-rules/utils/getPrecaturStageRuleCandidateFields';
 import { SettingsPageContainer } from '@/settings/components/SettingsPageContainer';
@@ -137,6 +138,11 @@ const SettingsPrecaturStageRulesContent = () => {
     ...getPrecaturDocumentRuleCandidates(objectMetadataItems, selectedObject),
     // Precatur: campos do negócio ligado (ex.: Aceite, exigido na Due)
     ...getPrecaturDealRuleCandidates(objectMetadataItems, selectedObject),
+    // Precatur: campos que só sinalizam (ponto âmbar), sem travar a etapa
+    ...getPrecaturAdvisoryRuleCandidates(
+      selectedObject?.fields ?? [],
+      stageFieldName,
+    ),
   ];
 
   const stageOptions = [...(stageField?.options ?? [])].sort(

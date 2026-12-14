@@ -167,6 +167,7 @@ export const PAGE_LAYOUT_WIDGET_FRAGMENT = gql`
         viewId
         newFieldDefaultVisibility
         shouldAllowUserToSeeHiddenFields
+        collapseGroupsByDefault
       }
       ... on FilesConfiguration {
         configurationType

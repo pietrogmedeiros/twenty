@@ -43,6 +43,8 @@ type FieldsWidgetFieldItemProps = {
   onMouseEnter: () => void;
   // Rótulo da próxima etapa que exige este campo e ainda não foi preenchido
   missingRequiredStageLabel?: string;
+  // Rótulo da etapa que recomenda o campo ("aviso:" na regra; não trava)
+  advisoryStageLabel?: string;
 };
 
 // Linha do campo + ponto vermelho (sobre o canto do ícone, sem mudar o alinhamento)
@@ -51,8 +53,11 @@ const StyledFieldRow = styled.div`
   width: 100%;
 `;
 
-const StyledMissingRequiredDot = styled.span`
-  background: ${themeCssVariables.color.red5};
+const StyledMissingRequiredDot = styled.span<{ isAdvisory?: boolean }>`
+  background: ${({ isAdvisory }) =>
+    isAdvisory === true
+      ? themeCssVariables.color.amber5
+      : themeCssVariables.color.red5};
   border: 1px solid ${themeCssVariables.background.primary};
   border-radius: 50%;
   height: 7px;
@@ -78,6 +83,7 @@ export const FieldsWidgetFieldItem = ({
   instanceId,
   onMouseEnter,
   missingRequiredStageLabel,
+  advisoryStageLabel,
 }: FieldsWidgetFieldItemProps) => {
   const getIsMetadataItemFromStandardApplication =
     useGetIsMetadataItemFromStandardApplication();
@@ -140,10 +146,17 @@ export const FieldsWidgetFieldItem = ({
       }}
     >
       <StyledFieldRow>
-        {isDefined(missingRequiredStageLabel) && (
+        {isDefined(missingRequiredStageLabel) ? (
           <StyledMissingRequiredDot
             title={t`Required to move to "${missingRequiredStageLabel}"`}
           />
+        ) : (
+          isDefined(advisoryStageLabel) && (
+            <StyledMissingRequiredDot
+              isAdvisory
+              title={`Recomendado antes de "${advisoryStageLabel}" (não trava)`}
+            />
+          )
         )}
         {isActivityTarget ? (
           <ActivityTargetsInlineCell

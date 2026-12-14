@@ -29,13 +29,36 @@ const StyledTitleLabel = styled.div`
   overflow-wrap: anywhere;
 `;
 
-const StyledCounter = styled.span`
-  background: ${themeCssVariables.background.transparent.light};
+// Seção com algum campo preenchido: contador em destaque (azul)
+const StyledCounter = styled.span<{ hasFilledFields: boolean }>`
+  background: ${({ hasFilledFields }) =>
+    hasFilledFields
+      ? themeCssVariables.color.blue3
+      : themeCssVariables.background.transparent.light};
   border-radius: ${themeCssVariables.border.radius.pill};
-  color: ${themeCssVariables.font.color.secondary};
+  color: ${({ hasFilledFields }) =>
+    hasFilledFields
+      ? themeCssVariables.color.blue11
+      : themeCssVariables.font.color.secondary};
   flex-shrink: 0;
   font-size: ${themeCssVariables.font.size.xs};
+  font-weight: ${({ hasFilledFields }) =>
+    hasFilledFields
+      ? themeCssVariables.font.weight.semiBold
+      : themeCssVariables.font.weight.regular};
   padding: 1px ${themeCssVariables.spacing[2]};
+`;
+
+// Ponto no título: vermelho = campo que trava a próxima etapa; âmbar = aviso
+const StyledMarker = styled.span<{ marker: 'required' | 'advisory' }>`
+  background: ${({ marker }) =>
+    marker === 'required'
+      ? themeCssVariables.color.red5
+      : themeCssVariables.color.amber5};
+  border-radius: 50%;
+  flex-shrink: 0;
+  height: 7px;
+  width: 7px;
 `;
 
 const StyledChevronWrapper = styled.div<{ isExpanded: boolean }>`
@@ -55,6 +78,8 @@ type FieldsWidgetGroupContainerProps = {
   // Quando informados, aparece o contador "preenchidos/total" ao lado do título
   filledCount?: number;
   totalCount?: number;
+  // Precatur: ponto no título quando há campo exigido ou aviso dentro
+  marker?: 'required' | 'advisory';
 };
 
 export const FieldsWidgetGroupContainer = ({
@@ -63,6 +88,7 @@ export const FieldsWidgetGroupContainer = ({
   defaultExpanded = true,
   filledCount,
   totalCount,
+  marker,
 }: FieldsWidgetGroupContainerProps) => {
   const { theme } = useContext(ThemeContext);
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
@@ -84,9 +110,19 @@ export const FieldsWidgetGroupContainer = ({
         </StyledChevronWrapper>
         <StyledTitleLabel>{title}</StyledTitleLabel>
         {shouldShowCounter && (
-          <StyledCounter>
+          <StyledCounter hasFilledFields={filledCount > 0}>
             {filledCount}/{totalCount}
           </StyledCounter>
+        )}
+        {marker !== undefined && (
+          <StyledMarker
+            marker={marker}
+            title={
+              marker === 'required'
+                ? 'Tem campo obrigatório para a próxima etapa'
+                : 'Tem campo recomendado (não trava a etapa)'
+            }
+          />
         )}
       </StyledHeader>
       <AnimatedExpandableContainer

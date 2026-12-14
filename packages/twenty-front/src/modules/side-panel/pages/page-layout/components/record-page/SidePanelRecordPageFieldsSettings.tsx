@@ -17,7 +17,11 @@ import { SelectableListItem } from '@/ui/layout/selectable-list/components/Selec
 import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
 import { isDefined } from 'twenty-shared/utils';
-import { IconChevronDown, IconLayoutSidebarRight } from 'twenty-ui/icon';
+import {
+  IconChevronDown,
+  IconChevronRight,
+  IconLayoutSidebarRight,
+} from 'twenty-ui/icon';
 import { type FieldsConfiguration } from '~/generated-metadata/graphql';
 
 const StyledContainer = styled.div`
@@ -81,8 +85,21 @@ export const SidePanelRecordPageFieldsSettings = () => {
     });
   };
 
+  // Precatur: seções do bloco começam recolhidas
+  const isCollapseGroupsByDefaultToggled =
+    fieldsConfiguration?.collapseGroupsByDefault === true;
+
+  const handleToggleCollapseGroupsByDefault = () => {
+    updateCurrentWidgetConfig({
+      configToUpdate: {
+        collapseGroupsByDefault: !isCollapseGroupsByDefaultToggled,
+      },
+    });
+  };
+
   const selectableItemIds = [
     'layout',
+    'collapse-groups-by-default',
     'new-field-default-visibility',
     'display-more-fields-button',
     'action-button',
@@ -122,6 +139,18 @@ export const SidePanelRecordPageFieldsSettings = () => {
                 id="display-more-fields-button"
                 toggled={isShouldAllowUserToSeeHiddenFieldsToggled}
                 onToggleChange={handleToggleShouldAllowUserToSeeHiddenFields}
+              />
+            </SelectableListItem>
+            <SelectableListItem
+              itemId="collapse-groups-by-default"
+              onEnter={handleToggleCollapseGroupsByDefault}
+            >
+              <CommandMenuItemToggle
+                LeftIcon={IconChevronRight}
+                text="Seções recolhidas por padrão"
+                id="collapse-groups-by-default"
+                toggled={isCollapseGroupsByDefaultToggled}
+                onToggleChange={handleToggleCollapseGroupsByDefault}
               />
             </SelectableListItem>
             <NewFieldDefaultVisibilityToggle

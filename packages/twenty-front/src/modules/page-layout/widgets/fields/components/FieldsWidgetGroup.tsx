@@ -22,6 +22,8 @@ type FieldsWidgetGroupProps = {
   group: FieldsWidgetGroupType;
   instanceId: string;
   missingRequiredFields: Map<string, string>;
+  advisoryFields: Map<string, string>;
+  defaultExpanded?: boolean;
 };
 
 // Uma seção do painel do card, com o contador de campos preenchidos.
@@ -29,6 +31,8 @@ export const FieldsWidgetGroup = ({
   group,
   instanceId,
   missingRequiredFields,
+  advisoryFields,
+  defaultExpanded = true,
 }: FieldsWidgetGroupProps) => {
   const targetRecord = useTargetRecord();
 
@@ -48,17 +52,31 @@ export const FieldsWidgetGroup = ({
       }),
   ).length;
 
+  // Seção recolhida não esconde o aviso: o título leva o ponto
+  const marker = group.fields.some(({ fieldMetadataItem }) =>
+    missingRequiredFields.has(fieldMetadataItem.name),
+  )
+    ? 'required'
+    : group.fields.some(({ fieldMetadataItem }) =>
+          advisoryFields.has(fieldMetadataItem.name),
+        )
+      ? 'advisory'
+      : undefined;
+
   return (
     <FieldsWidgetGroupContainer
       title={group.name}
       filledCount={filledCount}
       totalCount={group.fields.length}
+      defaultExpanded={defaultExpanded}
+      marker={marker}
     >
       <StyledPropertyBox>
         <FieldsWidgetFieldList
           fields={group.fields}
           instanceId={instanceId}
           missingRequiredFields={missingRequiredFields}
+          advisoryFields={advisoryFields}
         />
       </StyledPropertyBox>
     </FieldsWidgetGroupContainer>

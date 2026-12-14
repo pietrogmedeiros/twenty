@@ -1,6 +1,7 @@
 import { type FieldMetadataItemOption } from '@/object-metadata/types/FieldMetadataItem';
 import { type PrecaturStageRuleCandidate } from '@/precatur-stage-rules/types/PrecaturStageRuleCandidate';
 import { PrecaturStageRuleFieldPicker } from '@/precatur-stage-rules/components/PrecaturStageRuleFieldPicker';
+import { isPrecaturAdvisoryRuleItem } from '@/precatur-stage-rules/utils/getPrecaturAdvisoryRuleCandidates';
 import { styled } from '@linaria/react';
 import { useState } from 'react';
 import { isDefined } from 'twenty-shared/utils';
@@ -94,12 +95,22 @@ export const PrecaturStageRuleStageCard = ({
     );
   };
 
-  const countLabel =
-    requiredFields.length === 0
+  const advisoryCount = requiredFields.filter((field) =>
+    isPrecaturAdvisoryRuleItem(field.name),
+  ).length;
+  const blockingCount = requiredFields.length - advisoryCount;
+
+  const blockingLabel =
+    blockingCount === 0
       ? 'Sem itens obrigatórios'
-      : requiredFields.length === 1
+      : blockingCount === 1
         ? '1 item obrigatório'
-        : `${requiredFields.length} itens obrigatórios`;
+        : `${blockingCount} itens obrigatórios`;
+
+  const countLabel =
+    advisoryCount === 0
+      ? blockingLabel
+      : `${blockingLabel} · ${advisoryCount} ${advisoryCount === 1 ? 'aviso' : 'avisos'}`;
 
   return (
     <StyledCard>

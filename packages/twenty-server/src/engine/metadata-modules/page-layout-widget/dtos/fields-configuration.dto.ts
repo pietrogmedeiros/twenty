@@ -35,4 +35,10 @@ export class FieldsConfigurationDTO implements FieldsConfiguration {
   @IsOptional()
   @IsBoolean()
   shouldAllowUserToSeeHiddenFields?: boolean;
+
+  // Precatur: seções do bloco começam recolhidas
+  @Field(() => Boolean, { nullable: true })
+  @IsOptional()
+  @IsBoolean()
+  collapseGroupsByDefault?: boolean;
 }
