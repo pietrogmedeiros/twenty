@@ -9,6 +9,8 @@ import { PrecaturChatMessageList } from '@/precatur-chat/components/PrecaturChat
 import { usePrecaturChatAttachments } from '@/precatur-chat/hooks/usePrecaturChatAttachments';
 import { usePrecaturChatMessageRecordGqlFields } from '@/precatur-chat/hooks/usePrecaturChatMessageRecordGqlFields';
 import { usePrecaturChatMessages } from '@/precatur-chat/hooks/usePrecaturChatMessages';
+import { usePrecaturDirectConversations } from '@/precatur-chat/hooks/usePrecaturDirectConversations';
+import { PRECATUR_DIRECT_SEARCH_PARAM } from '@/precatur-chat/constants/PrecaturDirectSearchParam';
 import { usePrecaturChatReadStates } from '@/precatur-chat/hooks/usePrecaturChatReadStates';
 import { useSendPrecaturChatMessage } from '@/precatur-chat/hooks/useSendPrecaturChatMessage';
 import { useUploadPrecaturChatAttachment } from '@/precatur-chat/hooks/useUploadPrecaturChatAttachment';
@@ -19,6 +21,8 @@ import { useSnackBar } from '@/ui/feedback/snack-bar-manager/hooks/useSnackBar';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { styled } from '@linaria/react';
 import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { AppPath } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
@@ -98,6 +102,19 @@ export const PrecaturChatThread = ({
     usePrecaturChatMessages(target);
   const { readStates, markAsRead } = usePrecaturChatReadStates(target);
   const { canReply, canForward } = usePrecaturChatMessageRecordGqlFields();
+  const { isEnabled: isDirectChatEnabled } = usePrecaturDirectConversations();
+  const navigate = useNavigate();
+
+  // Clicar no nome de alguém abre a conversa direta com a pessoa
+  const openDirectConversation = (workspaceMemberId: string) => {
+    if (workspaceMemberId === currentWorkspaceMember?.id) {
+      return;
+    }
+
+    navigate(
+      `${AppPath.PrecaturChats}?${PRECATUR_DIRECT_SEARCH_PARAM}=${encodeURIComponent(workspaceMemberId)}`,
+    );
+  };
 
   const attachmentIds = useMemo(
     () => messages.flatMap((message) => message.attachmentIds ?? []),
@@ -204,6 +221,9 @@ export const PrecaturChatThread = ({
             : undefined
         }
         onForward={canForward ? setMessageToForward : undefined}
+        onOpenDirectConversation={
+          isDirectChatEnabled ? openDirectConversation : undefined
+        }
       />
       <PrecaturChatComposer
         workspaceMembers={mentionableMembers}

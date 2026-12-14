@@ -1,6 +1,7 @@
 import { type Attachment } from '@/activities/files/types/Attachment';
 import { PrecaturChatEditArea } from '@/precatur-chat/components/PrecaturChatEditArea';
 import { PrecaturChatMessageBody } from '@/precatur-chat/components/PrecaturChatMessageBody';
+import { usePrecaturChatMemberColor } from '@/precatur-chat/hooks/usePrecaturChatMemberColor';
 import { type PrecaturChatMessage } from '@/precatur-chat/types/PrecaturChatMessage';
 import { formatPrecaturChatTime } from '@/precatur-chat/utils/formatPrecaturChatDay';
 import { PrecaturChatForwardIcon } from '@/precatur-chat/components/PrecaturChatForwardIcon';
@@ -149,6 +150,34 @@ const StyledAuthor = styled.div`
   font-weight: ${themeCssVariables.font.weight.medium};
 `;
 
+// Nome clicável: abre a conversa direta com a pessoa
+const StyledAuthorButton = styled.button`
+  align-self: flex-start;
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: ${themeCssVariables.font.size.sm};
+  font-weight: ${themeCssVariables.font.weight.medium};
+  padding: 0;
+  text-align: left;
+
+  &:hover {
+    text-decoration: underline;
+  }
+`;
+
+const StyledAvatarButton = styled.button`
+  background: none;
+  border: none;
+  border-radius: ${themeCssVariables.border.radius.rounded};
+  cursor: pointer;
+  display: flex;
+  padding: 0;
+`;
+
+export type PrecaturChatMentionedMember = { id: string; name: string };
+
 const StyledFooter = styled.div`
   align-items: center;
   align-self: flex-end;
@@ -256,7 +285,10 @@ type PrecaturChatMessageItemProps = {
   isOwn: boolean;
   showAuthor: boolean;
   authorAvatarUrl: string | null;
-  mentionedNames: string[];
+  mentionedMembers: PrecaturChatMentionedMember[];
+  // Clicar no nome, no avatar ou na menção de alguém abre a conversa direta
+  onOpenDirectConversation?: (workspaceMemberId: string) => void;
+  currentWorkspaceMemberId?: string;
   attachmentsById: Map<string, Attachment>;
   canEdit: boolean;
   isSavingEdit: boolean;
@@ -274,7 +306,9 @@ export const PrecaturChatMessageItem = ({
   isOwn,
   showAuthor,
   authorAvatarUrl,
-  mentionedNames,
+  mentionedMembers,
+  onOpenDirectConversation,
+  currentWorkspaceMemberId,
   attachmentsById,
   canEdit,
   isSavingEdit,
@@ -287,6 +321,15 @@ export const PrecaturChatMessageItem = ({
   onJumpToMessage,
 }: PrecaturChatMessageItemProps) => {
   const authorName = message.createdBy?.name ?? '';
+  const authorId = message.createdBy?.workspaceMemberId ?? null;
+  const getMemberColor = usePrecaturChatMemberColor();
+  // Mesma semente do avatar: nome e bolinha ficam da mesma cor
+  const authorColor = getMemberColor(authorId ?? authorName);
+  const canOpenAuthorConversation =
+    isDefined(onOpenDirectConversation) && isDefined(authorId) && !isOwn;
+  const mentionedNames = mentionedMembers.map((member) => member.name);
+  const findMentionedMember = (name: string) =>
+    mentionedMembers.find((member) => member.name === name);
   const attachmentIds = message.attachmentIds ?? [];
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState('');
@@ -350,18 +393,52 @@ export const PrecaturChatMessageItem = ({
   return (
     <StyledRow isOwn={isOwn} data-precatur-chat-message-id={message.id}>
       <StyledAvatarSlot>
-        {!isOwn && showAuthor && (
-          <Avatar
-            avatarUrl={authorAvatarUrl}
-            placeholder={authorName}
-            placeholderColorSeed={message.createdBy?.workspaceMemberId ?? ''}
-            type="rounded"
-            size="md"
-          />
-        )}
+        {!isOwn &&
+          showAuthor &&
+          (canOpenAuthorConversation ? (
+            <StyledAvatarButton
+              type="button"
+              title={`Conversar com ${authorName}`}
+              aria-label={`Conversar com ${authorName}`}
+              onClick={() => onOpenDirectConversation?.(authorId)}
+            >
+              <Avatar
+                avatarUrl={authorAvatarUrl}
+                placeholder={authorName}
+                placeholderColorSeed={
+                  message.createdBy?.workspaceMemberId ?? ''
+                }
+                type="rounded"
+                size="md"
+              />
+            </StyledAvatarButton>
+          ) : (
+            <Avatar
+              avatarUrl={authorAvatarUrl}
+              placeholder={authorName}
+              placeholderColorSeed={message.createdBy?.workspaceMemberId ?? ''}
+              type="rounded"
+              size="md"
+            />
+          ))}
       </StyledAvatarSlot>
       <StyledBubble isOwn={isOwn} isHighlighted={isHighlighted}>
-        {!isOwn && showAuthor && <StyledAuthor>{authorName}</StyledAuthor>}
+        {!isOwn &&
+          showAuthor &&
+          (canOpenAuthorConversation ? (
+            <StyledAuthorButton
+              type="button"
+              title={`Conversar com ${authorName}`}
+              style={{ color: authorColor }}
+              onClick={() => onOpenDirectConversation?.(authorId)}
+            >
+              {authorName}
+            </StyledAuthorButton>
+          ) : (
+            <StyledAuthor style={{ color: authorColor }}>
+              {authorName}
+            </StyledAuthor>
+          ))}
         {isDefined(forwardOrigin) && (
           <StyledForwarded>
             <PrecaturChatForwardIcon size={12} />
@@ -377,7 +454,15 @@ export const PrecaturChatMessageItem = ({
             title="Ir para a mensagem respondida"
             onClick={() => onJumpToMessage?.(replySnapshot.mensagemId)}
           >
-            <StyledQuoteAuthor>{replySnapshot.autorNome}</StyledQuoteAuthor>
+            <StyledQuoteAuthor
+              style={{
+                color: getMemberColor(
+                  replySnapshot.autorId ?? replySnapshot.autorNome,
+                ),
+              }}
+            >
+              {replySnapshot.autorNome}
+            </StyledQuoteAuthor>
             <StyledQuoteText>
               {replySnapshot.texto.length > 0
                 ? replySnapshot.texto
@@ -421,6 +506,27 @@ export const PrecaturChatMessageItem = ({
             <PrecaturChatMessageBody
               body={message.body}
               mentionedNames={mentionedNames}
+              getMentionColor={(name) =>
+                getMemberColor(findMentionedMember(name)?.id ?? name)
+              }
+              isMentionClickable={(name) => {
+                const member = findMentionedMember(name);
+
+                return (
+                  isDefined(member) && member.id !== currentWorkspaceMemberId
+                );
+              }}
+              onMentionClick={
+                isDefined(onOpenDirectConversation)
+                  ? (name) => {
+                      const member = findMentionedMember(name);
+
+                      if (isDefined(member)) {
+                        onOpenDirectConversation(member.id);
+                      }
+                    }
+                  : undefined
+              }
             />
           )
         )}

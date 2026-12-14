@@ -90,6 +90,7 @@ type PrecaturChatMessageListProps = {
   emptyStateText?: ReactNode;
   onReply?: (message: PrecaturChatMessage) => void;
   onForward?: (message: PrecaturChatMessage) => void;
+  onOpenDirectConversation?: (workspaceMemberId: string) => void;
 };
 
 export const PrecaturChatMessageList = ({
@@ -106,6 +107,7 @@ export const PrecaturChatMessageList = ({
   emptyStateText,
   onReply,
   onForward,
+  onOpenDirectConversation,
 }: PrecaturChatMessageListProps) => {
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastMessageId = messages.at(-1)?.id;
@@ -322,10 +324,13 @@ export const PrecaturChatMessageList = ({
           createdAt.getTime() - new Date(previousMessage.createdAt).getTime() <
             AUTHOR_GROUP_WINDOW_IN_MS;
 
-        const mentionedNames = (message.mentionedWorkspaceMemberIds ?? [])
+        const mentionedMembers = (message.mentionedWorkspaceMemberIds ?? [])
           .map((memberId) => workspaceMembersById.get(memberId))
           .filter(isDefined)
-          .map(getPrecaturChatMemberName);
+          .map((member) => ({
+            id: member.id,
+            name: getPrecaturChatMemberName(member),
+          }));
 
         const isOwn =
           isDefined(authorId) && authorId === currentWorkspaceMemberId;
@@ -351,7 +356,9 @@ export const PrecaturChatMessageList = ({
               authorAvatarUrl={
                 workspaceMembersById.get(authorId ?? '')?.avatarUrl ?? null
               }
-              mentionedNames={mentionedNames}
+              mentionedMembers={mentionedMembers}
+              onOpenDirectConversation={onOpenDirectConversation}
+              currentWorkspaceMemberId={currentWorkspaceMemberId}
               attachmentsById={attachmentsById}
               canEdit={canEdit}
               isSavingEdit={savingMessageId === message.id}
