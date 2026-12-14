@@ -7,7 +7,8 @@
 //
 // O que faz:
 //   1. Cria os objetos custom `mensagemChat` (mensagens), `leituraChat` (quem leu até quando)
-//      e `notificacao` (o sino: menção, resposta, tarefa e card atribuído)
+//      `notificacao` (o sino: menção, resposta, tarefa e card atribuído) e a conversa direta
+//      (`conversaDireta` + `mensagemDireta`, entre duas pessoas)
 //   2. Libera leitura/escrita no chat para todas as roles que não editam tudo; no sino
 //      (`notificacao`) NEGA tudo: a tela lê pela consulta própria precaturNotifications,
 //      que só devolve as da pessoa logada, e sem leitura no objeto o tempo real, a busca
@@ -99,6 +100,43 @@ const OBJECTS = [
       ['lidaEm', 'Lida em', 'DATE_TIME'],
       // Evita repetir o mesmo aviso (ex.: prazo da mesma tarefa)
       ['chave', 'Chave', 'TEXT'],
+    ],
+  },
+  {
+    // Conversa direta entre duas pessoas. Sem acesso para nenhum perfil: a
+    // tela usa as consultas precaturDirect* (só os dois participantes)
+    object: {
+      nameSingular: 'conversaDireta',
+      namePlural: 'conversasDiretas',
+      labelSingular: 'Conversa direta',
+      labelPlural: 'Conversas diretas',
+      icon: 'IconMessages',
+      description: 'Conversas diretas entre duas pessoas (Precatur).',
+    },
+    fields: [
+      ['membroAId', 'Pessoa A', 'UUID'],
+      ['membroBId', 'Pessoa B', 'UUID'],
+      ['ultimaMensagemEm', 'Última mensagem em', 'DATE_TIME'],
+      ['ultimaMensagemTexto', 'Última mensagem', 'TEXT'],
+      ['ultimaMensagemAutorId', 'Autor da última mensagem', 'UUID'],
+      ['lidoAteA', 'Pessoa A leu até', 'DATE_TIME'],
+      ['lidoAteB', 'Pessoa B leu até', 'DATE_TIME'],
+    ],
+  },
+  {
+    object: {
+      nameSingular: 'mensagemDireta',
+      namePlural: 'mensagensDiretas',
+      labelSingular: 'Mensagem direta',
+      labelPlural: 'Mensagens diretas',
+      icon: 'IconMessage',
+      description: 'Mensagens das conversas diretas (Precatur).',
+    },
+    fields: [
+      ['conversaDiretaId', 'Conversa', 'UUID'],
+      ['autorId', 'Autor', 'UUID'],
+      ['body', 'Mensagem', 'TEXT'],
+      ['respondeTrecho', 'Trecho respondido', 'RAW_JSON'],
     ],
   },
 ];
@@ -198,24 +236,28 @@ for (const spec of OBJECTS) {
 const chatObjectIds = OBJECTS.map(
   (spec) => objects.find((o) => o.nameSingular === spec.object.nameSingular)?.id,
 ).filter(Boolean);
-const NOTIFICATION_OBJECT_NAME = 'notificacao';
-const notificationObjectId = objects.find(
-  (o) => o.nameSingular === NOTIFICATION_OBJECT_NAME,
-)?.id;
-const grantedObjectIds = chatObjectIds.filter((id) => id !== notificationObjectId);
+// Objetos pessoais: nenhum perfil tem acesso (a tela usa consultas próprias)
+const PRIVATE_OBJECT_NAMES = ['notificacao', 'conversaDireta', 'mensagemDireta'];
+const privateObjectIds = PRIVATE_OBJECT_NAMES.map(
+  (name) => objects.find((o) => o.nameSingular === name)?.id,
+).filter(Boolean);
+const grantedObjectIds = chatObjectIds.filter(
+  (id) => !privateObjectIds.includes(id),
+);
 
-// O sino fora da busca geral (Ctrl+K): sem leitura no objeto, a busca daria erro
-if (notificationObjectId) {
+// Fora da busca geral (Ctrl+K): sem leitura no objeto, a busca daria erro
+for (const objectId of privateObjectIds) {
+  const name = objects.find((o) => o.id === objectId)?.nameSingular;
   try {
     await gql(
       `mutation($input: UpdateOneObjectInput!) {
         updateOneObject(input: $input) { id isSearchable }
       }`,
-      { input: { id: notificationObjectId, update: { isSearchable: false } } },
+      { input: { id: objectId, update: { isSearchable: false } } },
     );
-    log.criados.push('notificacao fora da busca (isSearchable=false)');
+    log.criados.push(`${name} fora da busca (isSearchable=false)`);
   } catch (error) {
-    log.falhos.push(`notificacao fora da busca: ${error.message}`);
+    log.falhos.push(`${name} fora da busca: ${error.message}`);
   }
 }
 
@@ -264,17 +306,13 @@ try {
                 canSoftDeleteObjectRecords: true,
                 canDestroyObjectRecords: false,
               })),
-              ...(notificationObjectId
-                ? [
-                    {
-                      objectMetadataId: notificationObjectId,
-                      canReadObjectRecords: false,
-                      canUpdateObjectRecords: false,
-                      canSoftDeleteObjectRecords: false,
-                      canDestroyObjectRecords: false,
-                    },
-                  ]
-                : []),
+              ...privateObjectIds.map((objectMetadataId) => ({
+                objectMetadataId,
+                canReadObjectRecords: false,
+                canUpdateObjectRecords: false,
+                canSoftDeleteObjectRecords: false,
+                canDestroyObjectRecords: false,
+              })),
             ],
           },
         },

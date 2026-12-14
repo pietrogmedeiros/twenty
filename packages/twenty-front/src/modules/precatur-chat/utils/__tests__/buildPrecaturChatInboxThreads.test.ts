@@ -84,4 +84,32 @@ describe('buildPrecaturChatInboxThreads', () => {
     expect(thread.isParticipant).toBe(false);
     expect(thread.unreadCount).toBe(0);
   });
+
+  it('should mark the conversation with "@" while a mention to me is unread', () => {
+    const [mentioned] = buildPrecaturChatInboxThreads({
+      messages: [
+        buildMessage({
+          id: 'mention',
+          createdAt: '2026-09-22T12:00:00.000Z',
+          mentionedWorkspaceMemberIds: [ME],
+        }),
+      ],
+      myReadStates: [buildReadState('2026-09-22T11:00:00.000Z')],
+      currentWorkspaceMemberId: ME,
+    });
+    const [alreadyRead] = buildPrecaturChatInboxThreads({
+      messages: [
+        buildMessage({
+          id: 'mention',
+          createdAt: '2026-09-22T12:00:00.000Z',
+          mentionedWorkspaceMemberIds: [ME],
+        }),
+      ],
+      myReadStates: [buildReadState('2026-09-22T13:00:00.000Z')],
+      currentWorkspaceMemberId: ME,
+    });
+
+    expect(mentioned.hasUnreadMention).toBe(true);
+    expect(alreadyRead.hasUnreadMention).toBe(false);
+  });
 });

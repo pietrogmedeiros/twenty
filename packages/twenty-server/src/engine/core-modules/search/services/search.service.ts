@@ -51,6 +51,7 @@ import { GlobalWorkspaceOrmManager } from 'src/engine/twenty-orm/global-workspac
 import { type WorkspaceRepository } from 'src/engine/twenty-orm/repository/workspace.repository';
 import { getWorkspaceContext } from 'src/engine/twenty-orm/storage/orm-workspace-context.storage';
 import { resolveRolePermissionConfig } from 'src/engine/twenty-orm/utils/resolve-role-permission-config.util';
+import { PRECATUR_PRIVATE_OBJECT_NAMES } from 'src/modules/precatur-private-objects/precatur-private-objects.constant';
 
 type LastRanks = { tsRankCD: number; tsRank: number };
 
@@ -159,6 +160,11 @@ export class SearchService {
     return flatObjectMetadatas.filter(
       ({ nameSingular, isSearchable, isActive }) => {
         if (!isActive) {
+          return false;
+        }
+
+        // Precatur: sino e conversa direta são pessoais
+        if (PRECATUR_PRIVATE_OBJECT_NAMES.includes(nameSingular)) {
           return false;
         }
 

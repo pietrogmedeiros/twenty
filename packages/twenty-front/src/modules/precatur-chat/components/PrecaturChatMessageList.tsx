@@ -14,7 +14,14 @@ import { buildPrecaturChatMessageUrl } from '@/precatur-chat/utils/buildPrecatur
 import { type PartialWorkspaceMember } from '@/settings/roles/types/RoleWithPartialMembers';
 import { useCopyToClipboard } from '~/hooks/useCopyToClipboard';
 import { styled } from '@linaria/react';
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  Fragment,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { isDefined } from 'twenty-shared/utils';
 import { IconCheck } from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
@@ -77,8 +84,13 @@ type PrecaturChatMessageListProps = {
   initialHighlightedMessageId?: string | null;
   // Ainda buscando as mensagens: o link espera chegarem antes de desistir
   isLoading?: boolean;
+  // Conversa direta: sem editar e sem link de mensagem
+  canEditMessages?: boolean;
+  canCopyLink?: boolean;
+  emptyStateText?: ReactNode;
   onReply?: (message: PrecaturChatMessage) => void;
   onForward?: (message: PrecaturChatMessage) => void;
+  onOpenDirectConversation?: (workspaceMemberId: string) => void;
 };
 
 export const PrecaturChatMessageList = ({
@@ -90,8 +102,12 @@ export const PrecaturChatMessageList = ({
   targetRecordLabel,
   initialHighlightedMessageId,
   isLoading = false,
+  canEditMessages = true,
+  canCopyLink = true,
+  emptyStateText,
   onReply,
   onForward,
+  onOpenDirectConversation,
 }: PrecaturChatMessageListProps) => {
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastMessageId = messages.at(-1)?.id;
@@ -246,9 +262,13 @@ export const PrecaturChatMessageList = ({
     return (
       <StyledScroll ref={scrollRef}>
         <StyledEmpty>
-          Este bate-papo foi criado para discutir {targetRecordLabel}.
-          <br />
-          Digite @ para mencionar alguém.
+          {emptyStateText ?? (
+            <>
+              Este bate-papo foi criado para discutir {targetRecordLabel}.
+              <br />
+              Digite @ para mencionar alguém.
+            </>
+          )}
         </StyledEmpty>
       </StyledScroll>
     );
@@ -304,15 +324,19 @@ export const PrecaturChatMessageList = ({
           createdAt.getTime() - new Date(previousMessage.createdAt).getTime() <
             AUTHOR_GROUP_WINDOW_IN_MS;
 
-        const mentionedNames = (message.mentionedWorkspaceMemberIds ?? [])
+        const mentionedMembers = (message.mentionedWorkspaceMemberIds ?? [])
           .map((memberId) => workspaceMembersById.get(memberId))
           .filter(isDefined)
-          .map(getPrecaturChatMemberName);
+          .map((member) => ({
+            id: member.id,
+            name: getPrecaturChatMemberName(member),
+          }));
 
         const isOwn =
           isDefined(authorId) && authorId === currentWorkspaceMemberId;
         // Encaminhada leva o texto da original: não se edita
         const canEdit =
+          canEditMessages &&
           isOwn &&
           !isDefined(message.encaminhadaDe) &&
           !isDefined(message.encaminhadaDeMensagemId) &&
@@ -332,7 +356,9 @@ export const PrecaturChatMessageList = ({
               authorAvatarUrl={
                 workspaceMembersById.get(authorId ?? '')?.avatarUrl ?? null
               }
-              mentionedNames={mentionedNames}
+              mentionedMembers={mentionedMembers}
+              onOpenDirectConversation={onOpenDirectConversation}
+              currentWorkspaceMemberId={currentWorkspaceMemberId}
               attachmentsById={attachmentsById}
               canEdit={canEdit}
               isSavingEdit={savingMessageId === message.id}
@@ -345,13 +371,17 @@ export const PrecaturChatMessageList = ({
               onCopyText={() =>
                 void copyToClipboard(message.body ?? '', 'Texto copiado')
               }
-              onCopyLink={() => {
-                const url = buildPrecaturChatMessageUrl(message);
+              onCopyLink={
+                canCopyLink
+                  ? () => {
+                      const url = buildPrecaturChatMessageUrl(message);
 
-                if (isDefined(url)) {
-                  void copyToClipboard(url, 'Link da mensagem copiado');
-                }
-              }}
+                      if (isDefined(url)) {
+                        void copyToClipboard(url, 'Link da mensagem copiado');
+                      }
+                    }
+                  : undefined
+              }
               onJumpToMessage={jumpToMessage}
             />
             {message.id === lastOwnMessage?.id && seenByNames.length > 0 && (

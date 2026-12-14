@@ -72,17 +72,21 @@ export const buildPrecaturChatInboxThreads = ({
         targetRecordLabel: message.targetRecordLabel ?? 'Registro',
         lastMessage: message,
         unreadCount: isUnread ? 1 : 0,
+        hasUnreadMention: isUnread && isMentioned,
         isParticipant: lastReadAtByKey.has(key) || isOwnMessage || isMentioned,
       });
       continue;
     }
 
     existingThread.unreadCount += isUnread ? 1 : 0;
+    existingThread.hasUnreadMention ||= isUnread && isMentioned;
     existingThread.isParticipant ||= isOwnMessage || isMentioned;
   }
 
   // Não lida só conta em conversa da qual a pessoa participa
   return [...threadsByKey.values()].map((thread) =>
-    thread.isParticipant ? thread : { ...thread, unreadCount: 0 },
+    thread.isParticipant
+      ? thread
+      : { ...thread, unreadCount: 0, hasUnreadMention: false },
   );
 };
