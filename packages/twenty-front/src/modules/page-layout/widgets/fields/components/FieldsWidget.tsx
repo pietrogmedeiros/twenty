@@ -9,7 +9,7 @@ import { FieldsWidgetGroup } from '@/page-layout/widgets/fields/components/Field
 import { FieldsWidgetGroupContainer } from '@/page-layout/widgets/fields/components/FieldsWidgetGroupContainer';
 import { useFieldsWidgetGroupsForDisplay } from '@/page-layout/widgets/fields/hooks/useFieldsWidgetGroupsForDisplay';
 import { useFieldsWidgetHiddenFieldsForDisplay } from '@/page-layout/widgets/fields/hooks/useFieldsWidgetHiddenFieldsForDisplay';
-import { usePrecaturMissingRequiredFields } from '@/precatur-stage-rules/hooks/usePrecaturMissingRequiredFields';
+import { usePrecaturStageRuleFieldMarks } from '@/precatur-stage-rules/hooks/usePrecaturMissingRequiredFields';
 import { useLayoutRenderingContext } from '@/ui/layout/contexts/LayoutRenderingContext';
 import { useTargetRecord } from '@/ui/layout/contexts/useTargetRecord';
 import { SidePanelProvider } from '@/ui/layout/side-panel/contexts/SidePanelContext';
@@ -85,10 +85,16 @@ export const FieldsWidget = ({ widget }: FieldsWidgetProps) => {
 
   // Campos que faltam para avançar de etapa (Regras de etapa), marcados com
   // ponto vermelho: uma consulta só para o painel inteiro
-  const missingRequiredFields = usePrecaturMissingRequiredFields({
-    objectNameSingular: targetRecord.targetObjectNameSingular,
-    recordId: targetRecord.id,
-  });
+  // Ponto âmbar = "aviso:" das regras (convém preencher, não trava)
+  const { missingRequiredFields, advisoryFields } =
+    usePrecaturStageRuleFieldMarks({
+      objectNameSingular: targetRecord.targetObjectNameSingular,
+      recordId: targetRecord.id,
+    });
+
+  // Precatur: bloco com as seções recolhidas por padrão (configuração do bloco)
+  const areGroupsCollapsedByDefault =
+    fieldsConfiguration.collapseGroupsByDefault === true;
 
   const shouldShowHiddenFields =
     fieldsConfiguration.shouldAllowUserToSeeHiddenFields === true &&
@@ -148,15 +154,19 @@ export const FieldsWidget = ({ widget }: FieldsWidgetProps) => {
                 fields={groups.flatMap((group) => group.fields)}
                 instanceId={instanceId}
                 missingRequiredFields={missingRequiredFields}
+                advisoryFields={advisoryFields}
               />
             </StyledInlineFieldsPropertyBox>
           ) : (
             groups.map((group) => (
               <FieldsWidgetGroup
-                key={group.id}
+                // Abre/fecha conforme a configuração ao trocar de card ou de opção
+                key={`${targetRecord.id}-${group.id}-${areGroupsCollapsedByDefault}`}
                 group={group}
                 instanceId={instanceId}
                 missingRequiredFields={missingRequiredFields}
+                advisoryFields={advisoryFields}
+                defaultExpanded={!areGroupsCollapsedByDefault}
               />
             ))
           )}
@@ -171,6 +181,7 @@ export const FieldsWidget = ({ widget }: FieldsWidgetProps) => {
                   fields={hiddenFieldsWithOffsetGlobalIndex}
                   instanceId={instanceId}
                   missingRequiredFields={missingRequiredFields}
+                  advisoryFields={advisoryFields}
                 />
               </StyledPropertyBox>
             </FieldsWidgetGroupContainer>

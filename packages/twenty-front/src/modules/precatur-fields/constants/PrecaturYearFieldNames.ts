@@ -4,5 +4,7 @@ export const PRECATUR_YEAR_FIELD_NAMES: readonly string[] = [
   'anoOrcamentario',
   'previsaoPagamentoAno',
   'anoPagadorEnte',
+  // Espelho do "Ano pagador pelo ente" no Resumo da Negociação
+  'analiseAnoPagadorEnte',
   'exercicioPagamento',
 ];

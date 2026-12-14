@@ -29,6 +29,7 @@ import {
   type PrecaturJuridicoPayment,
 } from 'src/modules/precatur-juridico/types/precatur-juridico.types';
 import { isPrecaturJuridicoPaidToAssignor } from 'src/modules/precatur-juridico/utils/is-precatur-juridico-paid-to-assignor.util';
+import { PRECATUR_DEAL_SUMMARY_DEAL_FIELD_NAMES } from 'src/modules/precatur-deal-summary/constants/precatur-deal-summary.constants';
 import { PrecaturMigrationModeService } from 'src/modules/precatur-migration-mode/services/precatur-migration-mode.service';
 
 // Mudanças do negócio que não mexem em nada exigido pela regra da Due (as
@@ -46,6 +47,9 @@ const DEAL_FIELDS_IGNORED_FOR_DUE: readonly string[] = [
   'updatedAt',
   'position',
   'searchVector',
+  // Resumo: cópia da análise gravada pelo sistema, e a UF (carga em massa)
+  ...PRECATUR_DEAL_SUMMARY_DEAL_FIELD_NAMES,
+  'uf',
 ];
 
 // Campos do anexo usados para achar a análise do documento (pasta do

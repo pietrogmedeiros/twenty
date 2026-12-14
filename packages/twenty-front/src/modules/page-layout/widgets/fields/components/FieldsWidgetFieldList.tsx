@@ -15,12 +15,15 @@ type FieldsWidgetFieldListProps = {
   instanceId: string;
   // Campo → etapa que o exige (calculado uma vez no FieldsWidget)
   missingRequiredFields: Map<string, string>;
+  // Campo → etapa que o cita como aviso (não trava)
+  advisoryFields?: Map<string, string>;
 };
 
 export const FieldsWidgetFieldList = ({
   fields,
   instanceId,
   missingRequiredFields,
+  advisoryFields,
 }: FieldsWidgetFieldListProps) => {
   const targetRecord = useTargetRecord();
 
@@ -55,6 +58,7 @@ export const FieldsWidgetFieldList = ({
       missingRequiredStageLabel={missingRequiredFields.get(
         fieldMetadataItem.name,
       )}
+      advisoryStageLabel={advisoryFields?.get(fieldMetadataItem.name)}
       fieldMetadataItem={fieldMetadataItem}
       globalIndex={globalIndex}
       recordId={targetRecord.id}

@@ -5,6 +5,7 @@ import { PRECATUR_STAGE_RULE_OBJECT_NAME } from '@/precatur-stage-rules/constant
 import { PRECATUR_STAGE_RULE_RECORD_GQL_FIELDS } from '@/precatur-stage-rules/constants/PrecaturStageRuleRecordGqlFields';
 import { useIsPrecaturStageRulesEnabled } from '@/precatur-stage-rules/hooks/useIsPrecaturStageRulesEnabled';
 import { type PrecaturStageRule } from '@/precatur-stage-rules/types/PrecaturStageRule';
+import { getPrecaturAdvisoryFields } from '@/precatur-stage-rules/utils/getPrecaturAdvisoryFields';
 import { getPrecaturMissingRequiredFields } from '@/precatur-stage-rules/utils/getPrecaturMissingRequiredFields';
 import { useAtomFamilyStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilyStateValue';
 import { useMemo } from 'react';
@@ -19,7 +20,25 @@ export const usePrecaturMissingRequiredFields = ({
 }: {
   objectNameSingular: string;
   recordId: string;
-}): Map<string, string> => {
+}): Map<string, string> =>
+  usePrecaturStageRuleFieldMarks({ objectNameSingular, recordId })
+    .missingRequiredFields;
+
+export type PrecaturStageRuleFieldMarks = {
+  // Campo → etapa que o exige (ponto vermelho: trava a próxima etapa)
+  missingRequiredFields: Map<string, string>;
+  // Campo → etapa que o cita como "aviso:" (ponto âmbar: não trava)
+  advisoryFields: Map<string, string>;
+};
+
+// Ponto vermelho e ponto âmbar do painel, com UMA consulta às regras
+export const usePrecaturStageRuleFieldMarks = ({
+  objectNameSingular,
+  recordId,
+}: {
+  objectNameSingular: string;
+  recordId: string;
+}): PrecaturStageRuleFieldMarks => {
   const isEnabled = useIsPrecaturStageRulesEnabled();
 
   const { objectMetadataItem } = useObjectMetadataItem({ objectNameSingular });
@@ -48,13 +67,25 @@ export const usePrecaturMissingRequiredFields = ({
 
   return useMemo(() => {
     if (!isEnabled || !isDefined(recordStore)) {
-      return new Map<string, string>();
+      return {
+        missingRequiredFields: new Map<string, string>(),
+        advisoryFields: new Map<string, string>(),
+      };
     }
 
-    return getPrecaturMissingRequiredFields({
+    const params = {
       rules,
       fields: objectMetadataItem.fields,
       record: recordStore as Record<string, unknown>,
-    });
+    };
+    const missingRequiredFields = getPrecaturMissingRequiredFields(params);
+    const advisoryFields = getPrecaturAdvisoryFields(params);
+
+    // Vermelho vence: campo que já trava não aparece também como aviso
+    for (const fieldName of missingRequiredFields.keys()) {
+      advisoryFields.delete(fieldName);
+    }
+
+    return { missingRequiredFields, advisoryFields };
   }, [isEnabled, recordStore, rules, objectMetadataItem.fields]);
 };

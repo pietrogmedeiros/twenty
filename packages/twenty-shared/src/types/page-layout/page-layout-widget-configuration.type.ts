@@ -105,6 +105,8 @@ export type FieldsConfiguration = {
   viewId?: SerializedRelation | null;
   newFieldDefaultVisibility?: boolean | null;
   shouldAllowUserToSeeHiddenFields?: boolean;
+  // Precatur: seções do bloco começam recolhidas (o usuário abre com um clique)
+  collapseGroupsByDefault?: boolean;
 };
 
 export type FieldRichTextConfiguration = {
