@@ -1,8 +1,17 @@
+import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
+import { currentWorkspaceMembersState } from '@/auth/states/currentWorkspaceMembersState';
 import { PrecaturChatInboxList } from '@/precatur-chat/components/PrecaturChatInboxList';
 import { PrecaturChatThread } from '@/precatur-chat/components/PrecaturChatThread';
+import { PrecaturDirectConversationList } from '@/precatur-chat/components/PrecaturDirectConversationList';
+import { PrecaturDirectMemberPicker } from '@/precatur-chat/components/PrecaturDirectMemberPicker';
+import { PrecaturDirectThread } from '@/precatur-chat/components/PrecaturDirectThread';
+import { PRECATUR_DIRECT_SEARCH_PARAM } from '@/precatur-chat/constants/PrecaturDirectSearchParam';
 import { useIsPrecaturChatEnabled } from '@/precatur-chat/hooks/useIsPrecaturChatEnabled';
 import { usePrecaturChatInbox } from '@/precatur-chat/hooks/usePrecaturChatInbox';
 import { usePrecaturTextFieldFocus } from '@/precatur-chat/hooks/usePrecaturTextFieldFocus';
+import { usePrecaturDirectConversations } from '@/precatur-chat/hooks/usePrecaturDirectConversations';
+import { getPrecaturChatMemberName } from '@/precatur-chat/utils/getPrecaturChatMemberName';
+import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { type PrecaturChatInboxThread } from '@/precatur-chat/types/PrecaturChatInboxThread';
 import {
   parsePrecaturChatThreadKey,
@@ -14,13 +23,15 @@ import { PageCardHeader } from '@/ui/layout/page/components/PageCardHeader';
 import { PageCardLayout } from '@/ui/layout/page/components/PageCardLayout';
 import { PageTitle } from '@/ui/utilities/page-title/components/PageTitle';
 import { styled } from '@linaria/react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AppPath } from 'twenty-shared/types';
 import { getAppPath, isDefined } from 'twenty-shared/utils';
+import { Avatar } from 'twenty-ui/data-display';
 import {
   IconExternalLink,
   IconMessageCircle,
+  IconPlus,
   IconSearch,
 } from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
@@ -145,6 +156,51 @@ const StyledPlaceholder = styled.div`
   text-align: center;
 `;
 
+const StyledSidebarActions = styled.div`
+  align-items: center;
+  display: flex;
+  gap: ${themeCssVariables.spacing[2]};
+  justify-content: space-between;
+`;
+
+const StyledNewConversationButton = styled.button`
+  align-items: center;
+  background: none;
+  border: 1px solid ${themeCssVariables.border.color.medium};
+  border-radius: ${themeCssVariables.border.radius.sm};
+  color: ${themeCssVariables.font.color.secondary};
+  cursor: pointer;
+  display: flex;
+  flex-shrink: 0;
+  font-family: inherit;
+  font-size: ${themeCssVariables.font.size.sm};
+  gap: ${themeCssVariables.spacing[1]};
+  padding: ${themeCssVariables.spacing[1]} ${themeCssVariables.spacing[2]};
+
+  &:hover {
+    background: ${themeCssVariables.background.transparent.lighter};
+  }
+`;
+
+const StyledPickerTitle = styled.span`
+  color: ${themeCssVariables.font.color.secondary};
+  font-size: ${themeCssVariables.font.size.sm};
+  font-weight: ${themeCssVariables.font.weight.medium};
+`;
+
+const StyledHeaderPerson = styled.div`
+  align-items: center;
+  display: flex;
+  gap: ${themeCssVariables.spacing[2]};
+  min-width: 0;
+`;
+
+const StyledPrivateHint = styled.span`
+  color: ${themeCssVariables.font.color.tertiary};
+  flex-shrink: 0;
+  font-size: ${themeCssVariables.font.size.sm};
+`;
+
 const normalize = normalizePrecaturChatSearchText;
 
 const PrecaturChatInbox = () => {
@@ -157,6 +213,50 @@ const PrecaturChatInbox = () => {
   // Nome do registro de uma conversa aberta por link (vem das mensagens)
   const [linkedThreadLabel, setLinkedThreadLabel] = useState<string | null>(
     null,
+  );
+  const [isPickingMember, setIsPickingMember] = useState(false);
+  const currentWorkspaceMember = useAtomStateValue(currentWorkspaceMemberState);
+  const currentWorkspaceMembers = useAtomStateValue(
+    currentWorkspaceMembersState,
+  );
+  const { isEnabled: isDirectChatEnabled, conversations: directConversations } =
+    usePrecaturDirectConversations();
+
+  const workspaceMembersById = useMemo(
+    () =>
+      new Map(
+        currentWorkspaceMembers.map((workspaceMember) => [
+          workspaceMember.id,
+          workspaceMember,
+        ]),
+      ),
+    [currentWorkspaceMembers],
+  );
+
+  const getMemberName = (workspaceMemberId: string) => {
+    const workspaceMember = workspaceMembersById.get(workspaceMemberId);
+
+    return isDefined(workspaceMember)
+      ? getPrecaturChatMemberName(workspaceMember)
+      : 'Pessoa removida';
+  };
+
+  // Conversa direta aberta: /chats?direta=<id da outra pessoa>
+  const directOtherMemberIdParam = searchParams.get(
+    PRECATUR_DIRECT_SEARCH_PARAM,
+  );
+  const directOtherMemberId =
+    isDirectChatEnabled &&
+    isDefined(directOtherMemberIdParam) &&
+    directOtherMemberIdParam !== currentWorkspaceMember?.id &&
+    workspaceMembersById.has(directOtherMemberIdParam)
+      ? directOtherMemberIdParam
+      : null;
+  const visibleDirectConversations = directConversations.filter(
+    (conversation) =>
+      normalize(getMemberName(conversation.otherMemberId)).includes(
+        normalize(searchText),
+      ),
   );
 
   const searchFocus = usePrecaturTextFieldFocus();
@@ -191,6 +291,12 @@ const PrecaturChatInbox = () => {
     setSearchParams({ [SELECTED_THREAD_SEARCH_PARAM]: thread.key });
   };
 
+  const handleSelectDirect = (otherMemberId: string) => {
+    setIsPickingMember(false);
+    setSearchText('');
+    setSearchParams({ [PRECATUR_DIRECT_SEARCH_PARAM]: otherMemberId });
+  };
+
   return (
     <StyledBody>
       <StyledSidebar>
@@ -199,39 +305,116 @@ const PrecaturChatInbox = () => {
             <IconSearch size={16} />
             <StyledSearchInput
               value={searchText}
-              placeholder="Buscar conversa"
+              placeholder={
+                isPickingMember ? 'Buscar pessoa' : 'Buscar conversa'
+              }
               onChange={(event) => setSearchText(event.target.value)}
               onFocus={searchFocus.handleFocus}
               onBlur={searchFocus.releaseFocus}
             />
           </StyledSearch>
-          <StyledFilters>
-            <StyledFilter
-              type="button"
-              isActive={showOnlyMine}
-              onClick={() => setShowOnlyMine(true)}
-            >
-              Minhas conversas
-            </StyledFilter>
-            <StyledFilter
-              type="button"
-              isActive={!showOnlyMine}
-              onClick={() => setShowOnlyMine(false)}
-            >
-              Todas
-            </StyledFilter>
-          </StyledFilters>
+          {isPickingMember ? (
+            <StyledSidebarActions>
+              <StyledPickerTitle>Conversar com</StyledPickerTitle>
+              <StyledFilter
+                type="button"
+                isActive={false}
+                onClick={() => {
+                  setIsPickingMember(false);
+                  setSearchText('');
+                }}
+              >
+                Cancelar
+              </StyledFilter>
+            </StyledSidebarActions>
+          ) : (
+            <StyledSidebarActions>
+              <StyledFilters>
+                <StyledFilter
+                  type="button"
+                  isActive={showOnlyMine}
+                  onClick={() => setShowOnlyMine(true)}
+                >
+                  Minhas conversas
+                </StyledFilter>
+                <StyledFilter
+                  type="button"
+                  isActive={!showOnlyMine}
+                  onClick={() => setShowOnlyMine(false)}
+                >
+                  Todas
+                </StyledFilter>
+              </StyledFilters>
+              {isDirectChatEnabled && (
+                <StyledNewConversationButton
+                  type="button"
+                  onClick={() => {
+                    setIsPickingMember(true);
+                    setSearchText('');
+                  }}
+                >
+                  <IconPlus size={14} />
+                  Nova conversa
+                </StyledNewConversationButton>
+              )}
+            </StyledSidebarActions>
+          )}
         </StyledSidebarTop>
         <StyledList>
-          <PrecaturChatInboxList
-            threads={visibleThreads}
-            selectedThreadKey={selectedThreadKey}
-            onSelect={handleSelect}
-          />
+          {isPickingMember ? (
+            <PrecaturDirectMemberPicker
+              workspaceMembers={currentWorkspaceMembers}
+              currentWorkspaceMemberId={currentWorkspaceMember?.id}
+              searchText={searchText}
+              onPick={handleSelectDirect}
+            />
+          ) : (
+            <>
+              <PrecaturDirectConversationList
+                conversations={visibleDirectConversations}
+                workspaceMembersById={workspaceMembersById}
+                currentWorkspaceMemberId={currentWorkspaceMember?.id}
+                selectedOtherMemberId={directOtherMemberId}
+                onSelect={handleSelectDirect}
+              />
+              <PrecaturChatInboxList
+                threads={visibleThreads}
+                selectedThreadKey={
+                  isDefined(directOtherMemberId) ? null : selectedThreadKey
+                }
+                onSelect={handleSelect}
+              />
+            </>
+          )}
         </StyledList>
       </StyledSidebar>
       <StyledConversation>
-        {isDefined(selectedThread) ? (
+        {isDefined(directOtherMemberId) ? (
+          <>
+            <StyledConversationHeader>
+              <StyledHeaderPerson>
+                <Avatar
+                  avatarUrl={
+                    workspaceMembersById.get(directOtherMemberId)?.avatarUrl
+                  }
+                  placeholder={getMemberName(directOtherMemberId)}
+                  placeholderColorSeed={directOtherMemberId}
+                  type="rounded"
+                  size="md"
+                />
+                <StyledConversationTitle>
+                  {getMemberName(directOtherMemberId)}
+                </StyledConversationTitle>
+              </StyledHeaderPerson>
+              <StyledPrivateHint>Só vocês dois veem</StyledPrivateHint>
+            </StyledConversationHeader>
+            <PrecaturDirectThread
+              key={directOtherMemberId}
+              otherMemberId={directOtherMemberId}
+              otherMemberName={getMemberName(directOtherMemberId)}
+            />
+          </>
+        ) : isDefined(selectedThread) ? (
           <>
             <StyledConversationHeader>
               <StyledConversationTitle>
@@ -262,7 +445,9 @@ const PrecaturChatInbox = () => {
           <StyledPlaceholder>
             Escolha uma conversa à esquerda.
             <br />
-            Para começar uma nova, abra o registro e use a aba Chat.
+            {isDirectChatEnabled
+              ? 'Para falar com uma pessoa, use "Nova conversa". Sobre um registro, abra-o e use a aba Chat.'
+              : 'Para começar uma nova, abra o registro e use a aba Chat.'}
           </StyledPlaceholder>
         )}
       </StyledConversation>

@@ -1,4 +1,5 @@
 import { usePrecaturChatInbox } from '@/precatur-chat/hooks/usePrecaturChatInbox';
+import { usePrecaturDirectConversations } from '@/precatur-chat/hooks/usePrecaturDirectConversations';
 import { useIsPrecaturChatEnabled } from '@/precatur-chat/hooks/useIsPrecaturChatEnabled';
 import { NavigationDrawerItem } from '@/ui/navigation/navigation-drawer/components/NavigationDrawerItem';
 import { styled } from '@linaria/react';
@@ -31,9 +32,13 @@ export const PrecaturChatNavigationItem = () => {
 
 const PrecaturChatNavigationItemContent = () => {
   const location = useLocation();
-  const { totalUnreadCount } = usePrecaturChatInbox({
+  const { totalUnreadCount: recordUnreadCount } = usePrecaturChatInbox({
     queryId: 'precatur-chat-navigation-unread',
   });
+  // Conversa direta conta no Bate-papos (como no Bitrix), não no sino
+  const { totalUnreadCount: directUnreadCount } =
+    usePrecaturDirectConversations();
+  const totalUnreadCount = recordUnreadCount + directUnreadCount;
 
   return (
     <NavigationDrawerItem

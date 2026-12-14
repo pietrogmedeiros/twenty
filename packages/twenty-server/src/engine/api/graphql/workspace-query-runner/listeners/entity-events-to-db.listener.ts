@@ -23,6 +23,10 @@ import { CallDatabaseEventTriggerJobsJob } from 'src/engine/core-modules/logic-f
 import { WorkspaceEventBatch } from 'src/engine/workspace-event-emitter/types/workspace-event-batch.type';
 import { ObjectRecordEventPublisher } from 'src/engine/subscriptions/object-record-event/object-record-event-publisher';
 import { UpsertTimelineActivityFromInternalEvent } from 'src/modules/timeline/jobs/upsert-timeline-activity-from-internal-event.job';
+import {
+  PRECATUR_DIRECT_CHAT_OBJECT_NAMES,
+  PRECATUR_PRIVATE_OBJECT_NAMES,
+} from 'src/modules/precatur-private-objects/precatur-private-objects.constant';
 
 @Injectable()
 export class EntityEventsToDbListener {
@@ -78,12 +82,18 @@ export class EntityEventsToDbListener {
       return;
     }
 
-    // Precatur: notificação do sino é pessoal; na timeline (que todos leem)
-    // o texto dela apareceria para qualquer um, e cada aviso viraria mais
-    // uma linha de histórico
+    // Precatur: objetos pessoais (sino, conversa direta) não viram linha de
+    // histórico (timeline), que todos leem; a conversa direta também não sai
+    // em tempo real, webhooks nem gatilhos de fluxo
+    const nameSingular = batchEvent.objectMetadata.nameSingular;
+
+    if (PRECATUR_DIRECT_CHAT_OBJECT_NAMES.includes(nameSingular)) {
+      return;
+    }
+
     const isAuditLogBatchEvent =
       batchEvent.objectMetadata?.isAuditLogged &&
-      batchEvent.objectMetadata.nameSingular !== 'notificacao';
+      !PRECATUR_PRIVATE_OBJECT_NAMES.includes(nameSingular);
 
     const batchEventForWebhook = {
       ...batchEvent,

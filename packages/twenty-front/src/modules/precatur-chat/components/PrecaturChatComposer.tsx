@@ -163,6 +163,9 @@ type PrecaturChatComposerProps = {
   ) => Promise<boolean>;
   replyTarget?: PrecaturChatComposerReplyTarget | null;
   onCancelReply?: () => void;
+  // Conversa direta: sem anexo (o anexo do Twenty é visível para todos)
+  canAttach?: boolean;
+  placeholder?: string;
 };
 
 export const PrecaturChatComposer = ({
@@ -171,6 +174,8 @@ export const PrecaturChatComposer = ({
   onSend,
   replyTarget,
   onCancelReply,
+  canAttach = true,
+  placeholder = 'Digite @ para mencionar uma pessoa',
 }: PrecaturChatComposerProps) => {
   const [text, setText] = useState('');
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
@@ -363,7 +368,7 @@ export const PrecaturChatComposer = ({
           ref={textAreaRef}
           rows={1}
           value={text}
-          placeholder="Digite @ para mencionar uma pessoa"
+          placeholder={placeholder}
           onChange={handleChange}
           onKeyDown={handleKeyDown}
           onFocus={handleFocus}
@@ -374,14 +379,18 @@ export const PrecaturChatComposer = ({
           disabled={isSending}
         />
         <StyledToolbar>
-          <StyledIconButton
-            type="button"
-            title="Anexar arquivo"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={isSending}
-          >
-            <IconPaperclip size={18} />
-          </StyledIconButton>
+          {canAttach ? (
+            <StyledIconButton
+              type="button"
+              title="Anexar arquivo"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isSending}
+            >
+              <IconPaperclip size={18} />
+            </StyledIconButton>
+          ) : (
+            <span />
+          )}
           <input
             ref={fileInputRef}
             type="file"
