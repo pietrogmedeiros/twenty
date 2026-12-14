@@ -37,6 +37,7 @@ import {
   SearchExceptionCode,
 } from 'src/engine/core-modules/search/exceptions/search.exception';
 import { type RecordsWithObjectMetadataItem } from 'src/engine/core-modules/search/types/records-with-object-metadata-item';
+import { canSearchObjectRecords } from 'src/engine/core-modules/search/utils/can-search-object-records.util';
 import { formatSearchTerms } from 'src/engine/core-modules/search/utils/format-search-terms';
 import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
 import { computeCompositeColumnName } from 'src/engine/metadata-modules/field-metadata/utils/compute-column-name.util';
@@ -120,6 +121,18 @@ export class SearchService {
                   flatObjectMetadata.nameSingular,
                   rolePermissionConfig,
                 );
+
+              // Precatur: objeto sem leitura para o perfil é pulado, em vez de
+              // derrubar a busca inteira com PERMISSION_DENIED
+              if (
+                !canSearchObjectRecords({
+                  flatObjectMetadata,
+                  objectRecordsPermissions: repository.objectRecordsPermissions,
+                  rolePermissionConfig,
+                })
+              ) {
+                return { objectMetadataItem: flatObjectMetadata, records: [] };
+              }
 
               return {
                 objectMetadataItem: flatObjectMetadata,
