@@ -1,6 +1,7 @@
 import { useObjectMetadataItems } from '@/object-metadata/hooks/useObjectMetadataItems';
 import { useForwardPrecaturChatMessage } from '@/precatur-chat/hooks/useForwardPrecaturChatMessage';
 import { usePrecaturChatInbox } from '@/precatur-chat/hooks/usePrecaturChatInbox';
+import { usePrecaturTextFieldFocus } from '@/precatur-chat/hooks/usePrecaturTextFieldFocus';
 import { type PrecaturChatInboxThread } from '@/precatur-chat/types/PrecaturChatInboxThread';
 import { type PrecaturChatMessage } from '@/precatur-chat/types/PrecaturChatMessage';
 import { normalizePrecaturChatSearchText } from '@/precatur-chat/utils/normalizePrecaturChatSearchText';
@@ -145,6 +146,7 @@ export const PrecaturChatForwardPicker = ({
   const { enqueueSuccessSnackBar, enqueueErrorSnackBar } = useSnackBar();
   const [searchText, setSearchText] = useState('');
   const [isForwarding, setIsForwarding] = useState(false);
+  const searchFocus = usePrecaturTextFieldFocus();
 
   const visibleThreads = threads.filter(
     (thread) =>
@@ -224,6 +226,8 @@ export const PrecaturChatForwardPicker = ({
             value={searchText}
             placeholder="Buscar conversa"
             onChange={(event) => setSearchText(event.target.value)}
+            onFocus={searchFocus.handleFocus}
+            onBlur={searchFocus.releaseFocus}
           />
         </StyledSearch>
         <StyledList>
