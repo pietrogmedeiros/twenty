@@ -5,7 +5,7 @@ import { useFindManyRecords } from '@/object-record/hooks/useFindManyRecords';
 import { PRECATUR_CHAT_INBOX_MESSAGE_LIMIT } from '@/precatur-chat/constants/PrecaturChatInboxMessageLimit';
 import { PRECATUR_CHAT_MESSAGE_OBJECT_NAME } from '@/precatur-chat/constants/PrecaturChatMessageObjectName';
 import { PRECATUR_CHAT_READ_STATE_OBJECT_NAME } from '@/precatur-chat/constants/PrecaturChatReadStateObjectName';
-import { PRECATUR_CHAT_MESSAGE_RECORD_GQL_FIELDS } from '@/precatur-chat/constants/PrecaturChatMessageRecordGqlFields';
+import { usePrecaturChatMessageRecordGqlFields } from '@/precatur-chat/hooks/usePrecaturChatMessageRecordGqlFields';
 import { PRECATUR_CHAT_READ_STATE_RECORD_GQL_FIELDS } from '@/precatur-chat/constants/PrecaturChatReadStateRecordGqlFields';
 import { type PrecaturChatMessage } from '@/precatur-chat/types/PrecaturChatMessage';
 import { type PrecaturChatReadState } from '@/precatur-chat/types/PrecaturChatReadState';
@@ -21,6 +21,7 @@ const INBOX_MESSAGES_OPERATION_SIGNATURE = {
 };
 
 export const usePrecaturChatInbox = ({ queryId }: { queryId: string }) => {
+  const { recordGqlFields } = usePrecaturChatMessageRecordGqlFields();
   const currentWorkspaceMember = useAtomStateValue(currentWorkspaceMemberState);
   const currentWorkspaceMemberId = currentWorkspaceMember?.id;
 
@@ -36,7 +37,7 @@ export const usePrecaturChatInbox = ({ queryId }: { queryId: string }) => {
       objectNameSingular: PRECATUR_CHAT_MESSAGE_OBJECT_NAME,
       orderBy: [{ createdAt: 'DescNullsLast' }],
       limit: PRECATUR_CHAT_INBOX_MESSAGE_LIMIT,
-      recordGqlFields: PRECATUR_CHAT_MESSAGE_RECORD_GQL_FIELDS,
+      recordGqlFields,
       fetchPolicy: 'cache-and-network',
     });
 

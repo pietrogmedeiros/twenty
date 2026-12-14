@@ -7,6 +7,7 @@ import { PrecaturChatModule } from 'src/modules/precatur-chat/precatur-chat.modu
 import { PrecaturPaymentAlertsModule } from 'src/modules/precatur-payment-alerts/precatur-payment-alerts.module';
 import { PrecaturDocumentReminderModule } from 'src/modules/precatur-document-reminders/precatur-document-reminder.module';
 import { PrecaturFollowUpModule } from 'src/modules/precatur-follow-up/precatur-follow-up.module';
+import { PrecaturNotificationModule } from 'src/modules/precatur-notifications/precatur-notification.module';
 import { AuthModule } from 'src/engine/core-modules/auth/auth.module';
 import { BillingModule } from 'src/engine/core-modules/billing/billing.module';
 import { BillingProductEntity } from 'src/engine/core-modules/billing/entities/billing-product.entity';
@@ -105,6 +106,7 @@ import { WorkflowModule } from 'src/modules/workflow/workflow.module';
     PrecaturFollowUpModule,
     PrecaturPaymentAlertsModule,
     PrecaturDocumentReminderModule,
+    PrecaturNotificationModule,
   ],
   providers: [
     BillingReminderCronJob,

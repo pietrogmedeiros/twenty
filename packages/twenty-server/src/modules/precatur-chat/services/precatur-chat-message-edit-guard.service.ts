@@ -24,6 +24,18 @@ import {
 } from 'src/modules/precatur-chat/constants/precatur-chat-edit-window.constant';
 import { PRECATUR_CHAT_MESSAGE_OBJECT_NAME } from 'src/modules/precatur-chat/constants/precatur-chat-object-names.constant';
 import {
+  PRECATUR_CHAT_FORWARDED_FROM_FIELD_NAME,
+  PRECATUR_CHAT_FORWARDED_FROM_ID_FIELD_NAME,
+  PRECATUR_CHAT_REPLY_SNAPSHOT_FIELD_NAME,
+  PRECATUR_CHAT_REPLY_TO_FIELD_NAME,
+} from 'src/modules/precatur-chat/constants/precatur-chat-reply-forward.constant';
+import {
+  buildPrecaturChatForwardOrigin,
+  buildPrecaturChatReplySnapshot,
+  isSamePrecaturChatThread,
+  type PrecaturChatOriginalMessage,
+} from 'src/modules/precatur-chat/utils/build-precatur-chat-reply-forward.util';
+import {
   buildPrecaturChatPreviousVersions,
   type PrecaturChatVersionedMessage,
 } from 'src/modules/precatur-chat/utils/build-precatur-chat-previous-versions.util';
@@ -33,7 +45,8 @@ import {
 } from 'src/modules/precatur-chat/utils/get-precatur-chat-edit-error.util';
 
 type MessageRecord = PrecaturChatEditableMessage &
-  PrecaturChatVersionedMessage & { id: string };
+  PrecaturChatVersionedMessage &
+  PrecaturChatOriginalMessage & { id: string };
 
 // Precatur: travas do chat para pessoas (usuário logado). Só o autor edita a
 // própria mensagem (até 15 min) e só o autor apaga/restaura. Chave de API e
@@ -47,8 +60,9 @@ export class PrecaturChatMessageEditGuardService {
 
   // Criação: autor e "editada" vêm do servidor, e "criar ou atualizar"
   // (upsert) não vale, porque regravaria a mensagem de outra pessoa sem
-  // passar pela trava da edição
-  prepareCreate({
+  // passar pela trava da edição. Resposta e encaminhamento são montados aqui a
+  // partir da mensagem original.
+  async prepareCreate({
     authContext,
     records,
     upsert,
@@ -56,7 +70,7 @@ export class PrecaturChatMessageEditGuardService {
     authContext: WorkspaceAuthContext;
     records: Record<string, unknown>[];
     upsert: boolean | undefined;
-  }): void {
+  }): Promise<void> {
     if (authContext.type !== 'user') {
       return;
     }
@@ -85,6 +99,104 @@ export class PrecaturChatMessageEditGuardService {
         });
       }
     }
+
+    await this.prepareReplyAndForward({ authContext, records });
+  }
+
+  private async prepareReplyAndForward({
+    authContext,
+    records,
+  }: {
+    authContext: WorkspaceAuthContext;
+    records: Record<string, unknown>[];
+  }): Promise<void> {
+    const originalIds = records.flatMap((record) =>
+      [
+        record[PRECATUR_CHAT_REPLY_TO_FIELD_NAME],
+        record[PRECATUR_CHAT_FORWARDED_FROM_ID_FIELD_NAME],
+      ].filter((value): value is string => typeof value === 'string'),
+    );
+
+    if (originalIds.length === 0) {
+      return;
+    }
+
+    const fieldNames = await this.getMessageFieldNames(
+      authContext.workspace.id,
+    );
+    const originals = new Map(
+      (
+        await this.findMessages({
+          authContext,
+          recordIds: [...new Set(originalIds)],
+          withDeleted: false,
+        })
+      ).map((message) => [message.id, message]),
+    );
+
+    for (const record of records) {
+      const replyToId = record[PRECATUR_CHAT_REPLY_TO_FIELD_NAME];
+
+      if (typeof replyToId === 'string') {
+        const original = originals.get(replyToId);
+
+        // Só se responde dentro da mesma conversa
+        if (
+          !isDefined(original) ||
+          !isSamePrecaturChatThread(original, record)
+        ) {
+          this.throwOriginalNotFound();
+        }
+
+        if (fieldNames.has(PRECATUR_CHAT_REPLY_SNAPSHOT_FIELD_NAME)) {
+          record[PRECATUR_CHAT_REPLY_SNAPSHOT_FIELD_NAME] =
+            buildPrecaturChatReplySnapshot(original);
+        }
+      }
+
+      const forwardedFromId =
+        record[PRECATUR_CHAT_FORWARDED_FROM_ID_FIELD_NAME];
+
+      if (typeof forwardedFromId === 'string') {
+        const original = originals.get(forwardedFromId);
+
+        if (!isDefined(original)) {
+          this.throwOriginalNotFound();
+        }
+
+        // O texto e os anexos são os da original: quem encaminha não reescreve
+        // a mensagem de outra pessoa, e o encaminhamento não menciona ninguém
+        record.body = original.body ?? '';
+        record.attachmentIds = original.attachmentIds ?? [];
+        record.mentionedWorkspaceMemberIds = [];
+        delete record[PRECATUR_CHAT_REPLY_TO_FIELD_NAME];
+
+        if (fieldNames.has(PRECATUR_CHAT_FORWARDED_FROM_FIELD_NAME)) {
+          record[PRECATUR_CHAT_FORWARDED_FROM_FIELD_NAME] =
+            buildPrecaturChatForwardOrigin(original);
+        }
+      }
+
+      // Workspace ainda sem os campos: grava a mensagem sem a ligação
+      for (const fieldName of [
+        PRECATUR_CHAT_REPLY_TO_FIELD_NAME,
+        PRECATUR_CHAT_FORWARDED_FROM_ID_FIELD_NAME,
+      ]) {
+        if (!fieldNames.has(fieldName)) {
+          delete record[fieldName];
+        }
+      }
+    }
+  }
+
+  private throwOriginalNotFound(): never {
+    throw new CommonQueryRunnerException(
+      'Original chat message not found for reply or forward',
+      CommonQueryRunnerExceptionCode.INVALID_QUERY_INPUT,
+      {
+        userFriendlyMessage: msg`A mensagem original não foi encontrada.`,
+      },
+    );
   }
 
   async validateEdit({
@@ -144,6 +256,21 @@ export class PrecaturChatMessageEditGuardService {
       }
     }
 
+    // Encaminhada: o texto é o da mensagem original, de outra pessoa
+    if (
+      messages.some((message) =>
+        isDefined(message[PRECATUR_CHAT_FORWARDED_FROM_FIELD_NAME]),
+      )
+    ) {
+      throw new CommonQueryRunnerException(
+        'Forwarded chat messages cannot be edited',
+        CommonQueryRunnerExceptionCode.INVALID_QUERY_INPUT,
+        {
+          userFriendlyMessage: msg`Mensagem encaminhada não pode ser editada.`,
+        },
+      );
+    }
+
     // Versões guardadas por mensagem: uma edição por vez
     if (messages.length > 1) {
       throw new CommonQueryRunnerException(
@@ -163,7 +290,9 @@ export class PrecaturChatMessageEditGuardService {
       message !== undefined &&
       'body' in data &&
       data.body !== message.body &&
-      (await this.hasPreviousVersionsField(authContext.workspace.id))
+      (await this.getMessageFieldNames(authContext.workspace.id)).has(
+        PRECATUR_CHAT_PREVIOUS_VERSIONS_FIELD_NAME,
+      )
     ) {
       data[PRECATUR_CHAT_PREVIOUS_VERSIONS_FIELD_NAME] =
         buildPrecaturChatPreviousVersions(message);
@@ -174,7 +303,11 @@ export class PrecaturChatMessageEditGuardService {
     data.editedAt = new Date(now).toISOString();
   }
 
-  private async hasPreviousVersionsField(workspaceId: string) {
+  // Campos da mensagem neste workspace: os opcionais (versões, resposta,
+  // encaminhamento) só são gravados quando o criar-chat.mjs já os criou
+  private async getMessageFieldNames(
+    workspaceId: string,
+  ): Promise<Set<string>> {
     const { flatObjectMetadataMaps, flatFieldMetadataMaps } =
       await this.flatEntityMapsCacheService.getOrRecomputeManyOrAllFlatEntityMaps(
         {
@@ -193,7 +326,7 @@ export class PrecaturChatMessageEditGuardService {
       : undefined;
 
     if (!isDefined(flatObjectMetadata)) {
-      return false;
+      return new Set();
     }
 
     const { fieldIdByName } = buildFieldMapsFromFlatObjectMetadata(
@@ -201,7 +334,7 @@ export class PrecaturChatMessageEditGuardService {
       flatObjectMetadata,
     );
 
-    return PRECATUR_CHAT_PREVIOUS_VERSIONS_FIELD_NAME in fieldIdByName;
+    return new Set(Object.keys(fieldIdByName));
   }
 
   // Apagar, restaurar e destruir: só o autor, sem prazo

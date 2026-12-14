@@ -1,0 +1,1 @@
+export const PRECATUR_TASK_OPEN_STATUSES = ['TODO', 'IN_PROGRESS'];

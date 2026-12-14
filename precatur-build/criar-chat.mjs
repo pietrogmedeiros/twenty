@@ -6,7 +6,8 @@
 // Idempotente: pode rodar de novo sem duplicar objetos, campos, permissões ou abas.
 //
 // O que faz:
-//   1. Cria os objetos custom `mensagemChat` (mensagens) e `leituraChat` (quem leu até quando)
+//   1. Cria os objetos custom `mensagemChat` (mensagens), `leituraChat` (quem leu até quando)
+//      e `notificacao` (o sino: menção, resposta, tarefa e card atribuído)
 //   2. Libera leitura/escrita nesses dois objetos para todas as roles que não editam tudo
 //      (as roles por setor só editam o próprio objeto; sem isso ninguém consegue mandar mensagem)
 //      e soma as flags UPLOAD_FILE/DOWNLOAD_FILE (sem elas não dá para anexar arquivo)
@@ -48,6 +49,12 @@ const OBJECTS = [
       ['editedAt', 'Editada em', 'DATE_TIME'],
       // Texto de antes de cada edição (só o servidor grava; "editada" mostra)
       ['versoesAnteriores', 'Versões anteriores', 'RAW_JSON'],
+      // Responder / encaminhar: o navegador manda só o id da original; o
+      // trecho citado e a origem são montados pelo servidor
+      ['respondeMensagemId', 'Responde à mensagem', 'UUID'],
+      ['respondeTrecho', 'Trecho respondido', 'RAW_JSON'],
+      ['encaminhadaDeMensagemId', 'Encaminhada da mensagem', 'UUID'],
+      ['encaminhadaDe', 'Encaminhada de', 'RAW_JSON'],
     ],
   },
   {
@@ -64,6 +71,31 @@ const OBJECTS = [
       ['targetObjectNameSingular', 'Objeto do registro', 'TEXT'],
       ['targetRecordId', 'ID do registro', 'UUID'],
       ['lastReadAt', 'Lido até', 'DATE_TIME'],
+    ],
+  },
+  {
+    // O sino. Só o servidor cria; cada pessoa só lê e marca como lidas as
+    // próprias (travas em precatur-notifications/query-hooks)
+    object: {
+      nameSingular: 'notificacao',
+      namePlural: 'notificacoes',
+      labelSingular: 'Notificação',
+      labelPlural: 'Notificações',
+      icon: 'IconBell',
+      description: 'Notificações do sino de cada pessoa (Precatur).',
+    },
+    fields: [
+      ['destinatarioId', 'Destinatário', 'UUID'],
+      ['tipo', 'Tipo', 'TEXT'],
+      ['texto', 'Texto', 'TEXT'],
+      // "link" é nome reservado no Twenty
+      ['caminho', 'Link', 'TEXT'],
+      ['objeto', 'Objeto do registro', 'TEXT'],
+      ['registroId', 'ID do registro', 'UUID'],
+      ['autorNome', 'Quem gerou', 'TEXT'],
+      ['lidaEm', 'Lida em', 'DATE_TIME'],
+      // Evita repetir o mesmo aviso (ex.: prazo da mesma tarefa)
+      ['chave', 'Chave', 'TEXT'],
     ],
   },
 ];
@@ -271,7 +303,7 @@ try {
   log.falhos.push(`esconder objetos do menu: ${error.message}`);
 }
 
-// ─── 3. Aba "Chat" na página de registro ───────────────────────────────────
+// ─── 3. Aba "Chat" na página de registro (só o chat; o sino fica no menu) ──
 for (const objectName of TARGET_OBJECTS) {
   const target = objects.find((o) => o.nameSingular === objectName);
   if (!target) {

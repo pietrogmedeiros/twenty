@@ -1,6 +1,6 @@
 import { useUpdateOneRecord } from '@/object-record/hooks/useUpdateOneRecord';
 import { PRECATUR_CHAT_MESSAGE_OBJECT_NAME } from '@/precatur-chat/constants/PrecaturChatMessageObjectName';
-import { PRECATUR_CHAT_MESSAGE_RECORD_GQL_FIELDS } from '@/precatur-chat/constants/PrecaturChatMessageRecordGqlFields';
+import { usePrecaturChatMessageRecordGqlFields } from '@/precatur-chat/hooks/usePrecaturChatMessageRecordGqlFields';
 import { type PrecaturChatMessage } from '@/precatur-chat/types/PrecaturChatMessage';
 import { useState } from 'react';
 
@@ -16,6 +16,7 @@ export type EditPrecaturChatMessageInput = {
 // Troca só o texto: as menções são recalculadas pelo texto novo (quem entrou
 // passa a ser marcado, quem saiu deixa de ser) e a edição não manda e-mail
 export const useEditPrecaturChatMessage = () => {
+  const { recordGqlFields } = usePrecaturChatMessageRecordGqlFields();
   const { updateOneRecord } = useUpdateOneRecord();
   const [isSavingEdit, setIsSavingEdit] = useState(false);
 
@@ -42,7 +43,7 @@ export const useEditPrecaturChatMessage = () => {
           mentionedWorkspaceMemberIds,
           editedAt: new Date().toISOString(),
         },
-        recordGqlFields: PRECATUR_CHAT_MESSAGE_RECORD_GQL_FIELDS,
+        recordGqlFields,
       });
 
       return true;

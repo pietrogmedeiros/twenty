@@ -18,6 +18,7 @@ import { CheckCustomDomainValidRecordsCronCommand } from 'src/engine/core-module
 import { PrecaturPaymentAlertsCronCommand } from 'src/modules/precatur-payment-alerts/crons/commands/precatur-payment-alerts.cron.command';
 import { PrecaturDocumentReminderCronCommand } from 'src/modules/precatur-document-reminders/crons/commands/precatur-document-reminder.cron.command';
 import { PrecaturFollowUpCronCommand } from 'src/modules/precatur-follow-up/crons/commands/precatur-follow-up.cron.command';
+import { PrecaturNotificationTaskDueCronCommand } from 'src/modules/precatur-notifications/crons/commands/precatur-notification-task-due.cron.command';
 import { WebhookSubscriptionRenewalCronCommand } from 'src/modules/connected-account/webhook-subscription-manager/crons/commands/webhook-subscription-renewal.cron.command';
 import { TrashCleanupCronCommand } from 'src/engine/trash-cleanup/commands/trash-cleanup.cron.command';
 import { CleanOnboardingWorkspacesCronCommand } from 'src/engine/workspace-manager/workspace-cleaner/commands/clean-onboarding-workspaces.cron.command';
@@ -66,6 +67,7 @@ export class CronRegisterAllCommand extends CommandRunner {
     private readonly precaturFollowUpCronCommand: PrecaturFollowUpCronCommand,
     private readonly precaturPaymentAlertsCronCommand: PrecaturPaymentAlertsCronCommand,
     private readonly precaturDocumentReminderCronCommand: PrecaturDocumentReminderCronCommand,
+    private readonly precaturNotificationTaskDueCronCommand: PrecaturNotificationTaskDueCronCommand,
     private readonly checkPublicDomainsValidRecordsCronCommand: CheckPublicDomainsValidRecordsCronCommand,
     private readonly cronTriggerCronCommand: CronTriggerCronCommand,
     private readonly cleanSuspendedWorkspacesCronCommand: CleanSuspendedWorkspacesCronCommand,
@@ -149,6 +151,10 @@ export class CronRegisterAllCommand extends CommandRunner {
       {
         name: 'PrecaturDocumentReminders',
         command: this.precaturDocumentReminderCronCommand,
+      },
+      {
+        name: 'PrecaturNotificationTaskDue',
+        command: this.precaturNotificationTaskDueCronCommand,
       },
       {
         name: 'CheckPublicDomainsValidRecords',

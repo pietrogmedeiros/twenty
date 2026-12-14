@@ -3,7 +3,7 @@ import { useObjectMetadataItem } from '@/object-metadata/hooks/useObjectMetadata
 import { useFindManyRecords } from '@/object-record/hooks/useFindManyRecords';
 import { PRECATUR_CHAT_THREAD_MESSAGE_LIMIT } from '@/precatur-chat/constants/PrecaturChatThreadMessageLimit';
 import { PRECATUR_CHAT_MESSAGE_OBJECT_NAME } from '@/precatur-chat/constants/PrecaturChatMessageObjectName';
-import { PRECATUR_CHAT_MESSAGE_RECORD_GQL_FIELDS } from '@/precatur-chat/constants/PrecaturChatMessageRecordGqlFields';
+import { usePrecaturChatMessageRecordGqlFields } from '@/precatur-chat/hooks/usePrecaturChatMessageRecordGqlFields';
 import { type PrecaturChatMessage } from '@/precatur-chat/types/PrecaturChatMessage';
 import { type PrecaturChatTarget } from '@/precatur-chat/types/PrecaturChatTarget';
 import { useListenToEventsForQuery } from '@/sse-db-event/hooks/useListenToEventsForQuery';
@@ -13,6 +13,7 @@ export const usePrecaturChatMessages = ({
   targetObjectNameSingular,
   targetRecordId,
 }: PrecaturChatTarget) => {
+  const { recordGqlFields } = usePrecaturChatMessageRecordGqlFields();
   const { objectMetadataItem } = useObjectMetadataItem({
     objectNameSingular: PRECATUR_CHAT_MESSAGE_OBJECT_NAME,
   });
@@ -32,7 +33,7 @@ export const usePrecaturChatMessages = ({
       filter,
       orderBy: [{ createdAt: 'DescNullsLast' }],
       limit: PRECATUR_CHAT_THREAD_MESSAGE_LIMIT,
-      recordGqlFields: PRECATUR_CHAT_MESSAGE_RECORD_GQL_FIELDS,
+      recordGqlFields,
       fetchPolicy: 'cache-and-network',
     },
   );

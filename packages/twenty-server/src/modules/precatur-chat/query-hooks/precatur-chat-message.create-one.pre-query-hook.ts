@@ -16,7 +16,7 @@ export class PrecaturChatMessageCreateOnePreQueryHook implements WorkspacePreQue
     _objectName: string,
     payload: CreateOneResolverArgs,
   ): Promise<CreateOneResolverArgs> {
-    this.precaturChatMessageEditGuardService.prepareCreate({
+    await this.precaturChatMessageEditGuardService.prepareCreate({
       authContext,
       records: [payload.data],
       upsert: payload.upsert,

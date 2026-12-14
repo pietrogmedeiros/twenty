@@ -11,6 +11,5 @@ export const PRECATUR_CHAT_MESSAGE_RECORD_GQL_FIELDS = {
   attachmentIds: true,
   createdAt: true,
   editedAt: true,
-  versoesAnteriores: true,
   createdBy: true,
 };

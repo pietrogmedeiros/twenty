@@ -61,28 +61,29 @@ const recentMessage = {
 
 describe('PrecaturChatMessageEditGuardService', () => {
   describe('prepareCreate', () => {
-    it('should refuse upsert from a person', () => {
+    it('should refuse upsert from a person', async () => {
       const { service } = buildService([]);
 
-      expect(() =>
+      await expect(
         service.prepareCreate({
           authContext: userContext(AUTHOR_ID),
           records: [{ id: 'message-of-someone-else', body: 'novo texto' }],
           upsert: true,
         }),
-      ).toThrow('Chat messages cannot be upserted');
+      ).rejects.toThrow('Chat messages cannot be upserted');
     });
 
-    it('should sign as the logged person and drop dates sent by the browser', () => {
+    it('should sign as the logged person and drop dates sent by the browser', async () => {
       const { service } = buildService([]);
       const record: Record<string, unknown> = {
         body: 'oi',
         createdBy: { name: 'Outra pessoa', workspaceMemberId: OTHER_ID },
         createdAt: '2020-01-01T00:00:00.000Z',
         editedAt: '2020-01-01T00:00:00.000Z',
+        respondeTrecho: { texto: 'citação inventada' },
       };
 
-      service.prepareCreate({
+      await service.prepareCreate({
         authContext: userContext(AUTHOR_ID),
         records: [record],
         upsert: false,
@@ -99,17 +100,190 @@ describe('PrecaturChatMessageEditGuardService', () => {
       });
     });
 
-    it('should leave API keys untouched', () => {
+    it('should leave API keys untouched', async () => {
       const { service } = buildService([]);
       const record = { body: 'aviso', createdBy: { name: 'Sistema' } };
 
-      service.prepareCreate({
+      await service.prepareCreate({
         authContext: apiKeyContext,
         records: [record],
         upsert: true,
       });
 
       expect(record.createdBy).toEqual({ name: 'Sistema' });
+    });
+  });
+
+  describe('prepareCreate: responder e encaminhar', () => {
+    const THREAD = {
+      targetObjectNameSingular: 'negociacao',
+      targetRecordId: 'deal-1',
+    };
+    const original = {
+      id: 'original-1',
+      ...THREAD,
+      targetRecordLabel: 'Maria',
+      body: 'Documento chegou',
+      attachmentIds: ['attachment-1'],
+      mentionedWorkspaceMemberIds: [OTHER_ID],
+      createdAt: '2026-12-10T12:00:00.000Z',
+      createdBy: { workspaceMemberId: OTHER_ID, name: 'Outra Pessoa' },
+    };
+    const ALL_FIELDS = new Set([
+      'respondeMensagemId',
+      'respondeTrecho',
+      'encaminhadaDeMensagemId',
+      'encaminhadaDe',
+    ]);
+
+    const buildWithFields = (
+      messages: Record<string, unknown>[],
+      fieldNames: Set<string> = ALL_FIELDS,
+    ) => {
+      const built = buildService(messages);
+
+      jest
+        .spyOn(
+          built.service as unknown as {
+            getMessageFieldNames: () => Promise<Set<string>>;
+          },
+          'getMessageFieldNames',
+        )
+        .mockResolvedValue(fieldNames);
+
+      return built;
+    };
+
+    it('should quote the original written by the server', async () => {
+      const { service } = buildWithFields([original]);
+      const record: Record<string, unknown> = {
+        ...THREAD,
+        body: 'Obrigado',
+        respondeMensagemId: 'original-1',
+      };
+
+      await service.prepareCreate({
+        authContext: userContext(AUTHOR_ID),
+        records: [record],
+        upsert: false,
+      });
+
+      expect(record.respondeTrecho).toEqual({
+        mensagemId: 'original-1',
+        autorId: OTHER_ID,
+        autorNome: 'Outra Pessoa',
+        texto: 'Documento chegou',
+        temAnexo: true,
+        criadaEm: '2026-12-10T12:00:00.000Z',
+      });
+      expect(record.body).toBe('Obrigado');
+    });
+
+    it('should refuse replying to a message of another conversation', async () => {
+      const { service } = buildWithFields([original]);
+
+      await expect(
+        service.prepareCreate({
+          authContext: userContext(AUTHOR_ID),
+          records: [
+            {
+              targetObjectNameSingular: 'negociacao',
+              targetRecordId: 'deal-2',
+              body: 'x',
+              respondeMensagemId: 'original-1',
+            },
+          ],
+          upsert: false,
+        }),
+      ).rejects.toThrow('Original chat message not found');
+    });
+
+    it('should copy text and attachments of the original when forwarding', async () => {
+      const { service } = buildWithFields([original]);
+      const record: Record<string, unknown> = {
+        targetObjectNameSingular: 'precatorio',
+        targetRecordId: 'precatorio-9',
+        body: 'texto trocado no navegador',
+        attachmentIds: [],
+        mentionedWorkspaceMemberIds: ['someone'],
+        encaminhadaDeMensagemId: 'original-1',
+      };
+
+      await service.prepareCreate({
+        authContext: userContext(AUTHOR_ID),
+        records: [record],
+        upsert: false,
+      });
+
+      expect(record).toMatchObject({
+        body: 'Documento chegou',
+        attachmentIds: ['attachment-1'],
+        mentionedWorkspaceMemberIds: [],
+        encaminhadaDe: {
+          mensagemId: 'original-1',
+          autorId: OTHER_ID,
+          autorNome: 'Outra Pessoa',
+          objeto: 'negociacao',
+          registroId: 'deal-1',
+          registroLabel: 'Maria',
+        },
+      });
+    });
+
+    it('should keep the first author when forwarding a forwarded message', async () => {
+      const firstOrigin = {
+        mensagemId: 'first',
+        autorId: 'member-first',
+        autorNome: 'Primeira Pessoa',
+        criadaEm: '2026-12-01T10:00:00.000Z',
+        objeto: 'negociacao',
+        registroId: 'deal-0',
+        registroLabel: 'João',
+      };
+      const { service } = buildWithFields([
+        { ...original, encaminhadaDe: firstOrigin },
+      ]);
+      const record: Record<string, unknown> = {
+        ...THREAD,
+        encaminhadaDeMensagemId: 'original-1',
+      };
+
+      await service.prepareCreate({
+        authContext: userContext(AUTHOR_ID),
+        records: [record],
+        upsert: false,
+      });
+
+      expect(record.encaminhadaDe).toEqual(firstOrigin);
+    });
+
+    it('should refuse forwarding a message that does not exist', async () => {
+      const { service } = buildWithFields([]);
+
+      await expect(
+        service.prepareCreate({
+          authContext: userContext(AUTHOR_ID),
+          records: [{ ...THREAD, encaminhadaDeMensagemId: 'missing' }],
+          upsert: false,
+        }),
+      ).rejects.toThrow('Original chat message not found');
+    });
+
+    it('should not write the quote while the workspace lacks the field', async () => {
+      const { service } = buildWithFields([original], new Set());
+      const record: Record<string, unknown> = {
+        ...THREAD,
+        body: 'ok',
+        respondeMensagemId: 'original-1',
+      };
+
+      await service.prepareCreate({
+        authContext: userContext(AUTHOR_ID),
+        records: [record],
+        upsert: false,
+      });
+
+      expect(record.respondeTrecho).toBeUndefined();
     });
   });
 
@@ -170,6 +344,20 @@ describe('PrecaturChatMessageEditGuardService', () => {
           data: { body: 'x', versoesAnteriores: [] },
         }),
       ).rejects.toThrow('cannot be edited');
+    });
+
+    it('should refuse editing a forwarded message', async () => {
+      const { service } = buildService([
+        { ...recentMessage, encaminhadaDe: { mensagemId: 'original' } },
+      ]);
+
+      await expect(
+        service.validateEdit({
+          authContext: userContext(AUTHOR_ID),
+          recordIds: ['message-1'],
+          data: { body: 'texto trocado' },
+        }),
+      ).rejects.toThrow('Forwarded chat messages cannot be edited');
     });
 
     it('should refuse changing the message id', async () => {
