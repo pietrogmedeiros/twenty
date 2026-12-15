@@ -59,6 +59,9 @@ const OBJECTS = [
       ['respondeTrecho', 'Trecho respondido', 'RAW_JSON'],
       ['encaminhadaDeMensagemId', 'Encaminhada da mensagem', 'UUID'],
       ['encaminhadaDe', 'Encaminhada de', 'RAW_JSON'],
+      // Reações ({ "👍": [idDoMembro, ...] }): só o servidor grava, pela
+      // mutation togglePrecaturChatReaction
+      ['reacoes', 'Reações', 'RAW_JSON'],
     ],
   },
   {
@@ -137,6 +140,8 @@ const OBJECTS = [
       ['autorId', 'Autor', 'UUID'],
       ['body', 'Mensagem', 'TEXT'],
       ['respondeTrecho', 'Trecho respondido', 'RAW_JSON'],
+      // Reações: só o servidor grava (togglePrecaturDirectReaction)
+      ['reacoes', 'Reações', 'RAW_JSON'],
     ],
   },
 ];

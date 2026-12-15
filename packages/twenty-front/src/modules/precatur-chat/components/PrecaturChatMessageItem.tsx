@@ -1,9 +1,12 @@
 import { type Attachment } from '@/activities/files/types/Attachment';
 import { PrecaturChatEditArea } from '@/precatur-chat/components/PrecaturChatEditArea';
 import { PrecaturChatMessageBody } from '@/precatur-chat/components/PrecaturChatMessageBody';
+import { PrecaturChatReactionChips } from '@/precatur-chat/components/PrecaturChatReactionChips';
+import { PrecaturChatReactionPicker } from '@/precatur-chat/components/PrecaturChatReactionPicker';
 import { usePrecaturChatMemberColor } from '@/precatur-chat/hooks/usePrecaturChatMemberColor';
 import { type PrecaturChatMessage } from '@/precatur-chat/types/PrecaturChatMessage';
 import { formatPrecaturChatTime } from '@/precatur-chat/utils/formatPrecaturChatDay';
+import { getPrecaturChatReactionSummaries } from '@/precatur-chat/utils/getPrecaturChatReactionSummaries';
 import { PrecaturChatForwardIcon } from '@/precatur-chat/components/PrecaturChatForwardIcon';
 import { styled } from '@linaria/react';
 import { type KeyboardEvent, useState } from 'react';
@@ -15,13 +18,16 @@ import {
   IconChevronUp,
   IconCopy,
   IconLink,
+  IconMoodSmile,
   IconPaperclip,
   IconPencil,
 } from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
-// As ações (responder, encaminhar, copiar) aparecem ao passar o mouse
+// As ações (reagir, responder, encaminhar, copiar) aparecem ao passar o mouse
 const MESSAGE_ACTIONS_CLASS_NAME = 'precatur-chat-message-actions';
+// Com o seletor de reação aberto, a barra fica visível
+const MESSAGE_ACTIONS_OPEN_CLASS_NAME = 'precatur-chat-message-actions-open';
 
 const StyledRow = styled.div<{ isOwn: boolean }>`
   align-items: flex-end;
@@ -41,6 +47,11 @@ const StyledRow = styled.div<{ isOwn: boolean }>`
 
 // Fica por cima do balão, no canto: escondida não ocupa largura
 const StyledActions = styled.div`
+  &.${MESSAGE_ACTIONS_OPEN_CLASS_NAME} {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
   align-items: center;
   background: ${themeCssVariables.background.primary};
   border: 1px solid ${themeCssVariables.border.color.medium};
@@ -299,6 +310,9 @@ type PrecaturChatMessageItemProps = {
   onCopyText?: () => void;
   onCopyLink?: () => void;
   onJumpToMessage?: (messageId: string) => void;
+  // Sem a função: sem reagir (workspace sem o campo de reações)
+  onToggleReaction?: (emoji: string) => void;
+  getMemberName?: (workspaceMemberId: string) => string;
 };
 
 export const PrecaturChatMessageItem = ({
@@ -319,6 +333,8 @@ export const PrecaturChatMessageItem = ({
   onCopyText,
   onCopyLink,
   onJumpToMessage,
+  onToggleReaction,
+  getMemberName = () => 'Alguém',
 }: PrecaturChatMessageItemProps) => {
   const authorName = message.createdBy?.name ?? '';
   const authorId = message.createdBy?.workspaceMemberId ?? null;
@@ -339,6 +355,12 @@ export const PrecaturChatMessageItem = ({
   const replySnapshot = message.respondeTrecho;
   const forwardOrigin = message.encaminhadaDe;
   const hasBody = isDefined(message.body) && message.body.trim().length > 0;
+  const [isReactionPickerOpen, setIsReactionPickerOpen] = useState(false);
+  const reactionSummaries = getPrecaturChatReactionSummaries({
+    reactions: message.reacoes,
+    currentWorkspaceMemberId,
+    getMemberName,
+  });
 
   const canSaveEdit =
     !isSavingEdit &&
@@ -385,13 +407,18 @@ export const PrecaturChatMessageItem = ({
 
   const hasActions =
     !isEditing &&
-    (isDefined(onReply) ||
+    (isDefined(onToggleReaction) ||
+      isDefined(onReply) ||
       isDefined(onForward) ||
       (hasBody && isDefined(onCopyText)) ||
       isDefined(onCopyLink));
 
   return (
-    <StyledRow isOwn={isOwn} data-precatur-chat-message-id={message.id}>
+    <StyledRow
+      isOwn={isOwn}
+      data-precatur-chat-message-id={message.id}
+      onMouseLeave={() => setIsReactionPickerOpen(false)}
+    >
       <StyledAvatarSlot>
         {!isOwn &&
           showAuthor &&
@@ -555,6 +582,10 @@ export const PrecaturChatMessageItem = ({
             </StyledAttachmentLink>
           );
         })}
+        <PrecaturChatReactionChips
+          summaries={reactionSummaries}
+          onToggle={onToggleReaction}
+        />
         <StyledFooter>
           {canEdit && !isEditing && (
             <StyledTextButton
@@ -599,7 +630,31 @@ export const PrecaturChatMessageItem = ({
           </StyledPreviousVersions>
         )}
         {hasActions && (
-          <StyledActions className={MESSAGE_ACTIONS_CLASS_NAME}>
+          <StyledActions
+            className={
+              isReactionPickerOpen
+                ? `${MESSAGE_ACTIONS_CLASS_NAME} ${MESSAGE_ACTIONS_OPEN_CLASS_NAME}`
+                : MESSAGE_ACTIONS_CLASS_NAME
+            }
+          >
+            {isDefined(onToggleReaction) && (
+              <StyledActionButton
+                type="button"
+                title="Reagir"
+                aria-label="Reagir"
+                aria-haspopup="menu"
+                aria-expanded={isReactionPickerOpen}
+                onClick={() => setIsReactionPickerOpen((isOpen) => !isOpen)}
+              >
+                <IconMoodSmile size={16} />
+              </StyledActionButton>
+            )}
+            {isDefined(onToggleReaction) && isReactionPickerOpen && (
+              <PrecaturChatReactionPicker
+                onSelect={onToggleReaction}
+                onClose={() => setIsReactionPickerOpen(false)}
+              />
+            )}
             {isDefined(onReply) && (
               <StyledActionButton
                 type="button"

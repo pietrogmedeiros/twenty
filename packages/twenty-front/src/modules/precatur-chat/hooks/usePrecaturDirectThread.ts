@@ -4,6 +4,7 @@ import { PRECATUR_DIRECT_CONVERSATIONS_QUERY } from '@/precatur-chat/graphql/Pre
 import { MARK_PRECATUR_DIRECT_CONVERSATION_AS_READ_MUTATION } from '@/precatur-chat/graphql/MarkPrecaturDirectConversationAsReadMutation';
 import { PRECATUR_DIRECT_THREAD_QUERY } from '@/precatur-chat/graphql/PrecaturDirectThreadQuery';
 import { SEND_PRECATUR_DIRECT_MESSAGE_MUTATION } from '@/precatur-chat/graphql/SendPrecaturDirectMessageMutation';
+import { TOGGLE_PRECATUR_DIRECT_REACTION_MUTATION } from '@/precatur-chat/graphql/TogglePrecaturDirectReactionMutation';
 import { type PrecaturDirectThreadResult } from '@/precatur-chat/types/PrecaturDirectChat';
 import { useMutation, useQuery } from '@apollo/client/react';
 import { useCallback } from 'react';
@@ -26,6 +27,10 @@ export const usePrecaturDirectThread = (otherMemberId: string) => {
     client: apolloCoreClient,
     refetchQueries,
   });
+  const [toggleReactionMutation] = useMutation(
+    TOGGLE_PRECATUR_DIRECT_REACTION_MUTATION,
+    { client: apolloCoreClient },
+  );
   const [markAsReadMutation] = useMutation(
     MARK_PRECATUR_DIRECT_CONVERSATION_AS_READ_MUTATION,
     { client: apolloCoreClient, refetchQueries },
@@ -51,6 +56,18 @@ export const usePrecaturDirectThread = (otherMemberId: string) => {
     [otherMemberId, refetch, sendMutation],
   );
 
+  // Liga/desliga a minha reação; a conversa recarrega em seguida (a outra
+  // pessoa vê na próxima atualização automática)
+  const toggleReaction = useCallback(
+    async (messageId: string, emoji: string) => {
+      await toggleReactionMutation({
+        variables: { otherMemberId, messageId, emoji },
+      });
+      await refetch();
+    },
+    [otherMemberId, refetch, toggleReactionMutation],
+  );
+
   // Lido até a última mensagem que a tela mostrou
   const markAsRead = useCallback(
     async (upTo: string) => {
@@ -64,8 +81,10 @@ export const usePrecaturDirectThread = (otherMemberId: string) => {
   return {
     messages: thread?.messages ?? [],
     otherLastReadAt: thread?.otherLastReadAt ?? null,
+    reactionsEnabled: thread?.reactionsEnabled === true,
     isLoading: loading && !data,
     sendMessage,
+    toggleReaction,
     markAsRead,
   };
 };

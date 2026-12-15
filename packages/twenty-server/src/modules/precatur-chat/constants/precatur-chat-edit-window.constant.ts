@@ -19,6 +19,8 @@ export const PRECATUR_CHAT_LOCKED_FIELD_NAMES = [
   'respondeTrecho',
   'encaminhadaDeMensagemId',
   'encaminhadaDe',
+  // Reações: só pela mutation togglePrecaturChatReaction
+  'reacoes',
 ];
 
 // Texto anterior de cada edição, guardado na própria mensagem: quem pode ver a
@@ -35,4 +37,5 @@ export const PRECATUR_CHAT_CLIENT_STRIPPED_FIELD_NAMES = [
   'versoesAnteriores',
   'respondeTrecho',
   'encaminhadaDe',
+  'reacoes',
 ];

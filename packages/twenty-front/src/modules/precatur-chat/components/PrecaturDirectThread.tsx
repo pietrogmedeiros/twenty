@@ -36,7 +36,8 @@ type PrecaturDirectThreadProps = {
 };
 
 // Conversa direta: só as duas pessoas. Sem anexo, sem menção, sem editar e
-// sem encaminhar nesta primeira versão; responder e copiar texto valem.
+// sem encaminhar nesta primeira versão; reagir, responder e copiar texto
+// valem.
 export const PrecaturDirectThread = ({
   otherMemberId,
   otherMemberName,
@@ -45,8 +46,15 @@ export const PrecaturDirectThread = ({
   const currentWorkspaceMembers = useAtomStateValue(
     currentWorkspaceMembersState,
   );
-  const { messages, otherLastReadAt, isLoading, sendMessage, markAsRead } =
-    usePrecaturDirectThread(otherMemberId);
+  const {
+    messages,
+    otherLastReadAt,
+    reactionsEnabled,
+    isLoading,
+    sendMessage,
+    toggleReaction,
+    markAsRead,
+  } = usePrecaturDirectThread(otherMemberId);
   const { enqueueErrorSnackBar } = useSnackBar();
   const [isSending, setIsSending] = useState(false);
   const [replyTarget, setReplyTarget] =
@@ -111,6 +119,22 @@ export const PrecaturDirectThread = ({
     });
   };
 
+  const handleToggleReaction = async (
+    message: PrecaturChatMessage,
+    emoji: string,
+  ) => {
+    try {
+      await toggleReaction(message.id, emoji);
+    } catch (error) {
+      enqueueErrorSnackBar({
+        message:
+          error instanceof Error
+            ? `Não foi possível reagir: ${error.message}`
+            : 'Não foi possível reagir à mensagem',
+      });
+    }
+  };
+
   const handleSend = async ({
     body,
     replyToMessageId,
@@ -158,6 +182,11 @@ export const PrecaturDirectThread = ({
           </>
         }
         onReply={handleReply}
+        onToggleReaction={
+          reactionsEnabled
+            ? (message, emoji) => void handleToggleReaction(message, emoji)
+            : undefined
+        }
       />
       <PrecaturChatComposer
         workspaceMembers={[]}

@@ -1,5 +1,6 @@
 import { type WorkspaceAuthContext } from 'src/engine/core-modules/auth/types/workspace-auth-context.type';
 import { type ThrottlerService } from 'src/engine/core-modules/throttler/throttler.service';
+import { type WorkspaceManyOrAllFlatEntityMapsCacheService } from 'src/engine/metadata-modules/flat-entity/services/workspace-many-or-all-flat-entity-maps-cache.service';
 import { type TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
 import { type GlobalWorkspaceOrmManager } from 'src/engine/twenty-orm/global-workspace-datasource/global-workspace-orm.manager';
 import { refusePrecaturPrivateTargets } from 'src/modules/precatur-private-objects/query-hooks/precatur-private-target.pre-query-hooks';
@@ -20,6 +21,19 @@ const throttlerService = {
   tokenBucketThrottleOrThrow: jest.fn().mockResolvedValue(1),
 } as unknown as ThrottlerService;
 
+// Campos de mensagemDireta no workspace (o de reações pode faltar)
+const mockFieldNames = { current: new Set(['body', 'reacoes']) };
+
+jest.mock(
+  'src/modules/precatur-chat/utils/get-precatur-object-field-names.util',
+  () => ({
+    getPrecaturObjectFieldNames: jest.fn(async () => mockFieldNames.current),
+  }),
+);
+
+const flatEntityMapsCacheService =
+  {} as unknown as WorkspaceManyOrAllFlatEntityMapsCacheService;
+
 const pairOf = (own: string, other: string) =>
   getPrecaturDirectPair(own, other, SECRET);
 
@@ -37,6 +51,7 @@ const buildService = (repositories: Record<string, unknown>) => {
       } as unknown as GlobalWorkspaceOrmManager,
       twentyConfigService,
       throttlerService,
+      flatEntityMapsCacheService,
     ),
     getRepository,
   };
@@ -219,6 +234,7 @@ describe('PrecaturDirectChatService.getThread', () => {
     );
     expect(thread).toEqual({
       enabled: true,
+      reactionsEnabled: true,
       conversationId: null,
       otherLastReadAt: null,
       messages: [],
@@ -236,6 +252,7 @@ describe('PrecaturDirectChatService.getThread', () => {
         } as unknown as GlobalWorkspaceOrmManager,
         twentyConfigService,
         throttlerService,
+        flatEntityMapsCacheService,
       );
     })();
 
@@ -344,5 +361,155 @@ describe('PrecaturDirectChatService.markAsRead', () => {
       // +1 ms: cobre os microssegundos que o banco guarda na mensagem
       { lidoAteA: '2026-12-14T13:00:00.001Z' },
     );
+  });
+});
+
+describe('PrecaturDirectChatService.toggleReaction', () => {
+  const conversation = (own: string, other: string) => {
+    const pair = pairOf(own, other);
+
+    return {
+      id: pair.conversationId,
+      membroAId: pair.memberAId,
+      membroBId: pair.memberBId,
+    };
+  };
+
+  const buildReactionService = (storedReactions: unknown) => {
+    const message = {
+      id: 'message-1',
+      conversaDiretaId: conversation(ANA, BRUNO).id,
+      reacoes: storedReactions,
+    };
+    const mensagemDireta = {
+      findOne: jest.fn(async ({ where }: { where: Record<string, unknown> }) =>
+        where.id === message.id &&
+        where.conversaDiretaId === message.conversaDiretaId
+          ? message
+          : null,
+      ),
+      update: jest.fn().mockResolvedValue(undefined),
+    };
+    const conversaDireta = {
+      find: jest.fn(
+        async ({
+          where,
+        }: {
+          where: { membroAId: string; membroBId: string };
+        }) => {
+          const existing = conversation(ANA, BRUNO);
+
+          return where.membroAId === existing.membroAId &&
+            where.membroBId === existing.membroBId
+            ? [existing]
+            : [];
+        },
+      ),
+    };
+    const repositories: Record<string, unknown> = {
+      conversaDireta,
+      mensagemDireta,
+    };
+    const lockQueries: string[] = [];
+    const lockQueryRunner = {
+      connect: jest.fn(),
+      release: jest.fn(),
+      query: jest.fn(async (sql: string) => {
+        lockQueries.push(sql);
+
+        return sql.includes('pg_try_advisory_lock') ? [{ locked: true }] : [];
+      }),
+    };
+    const service = new PrecaturDirectChatService(
+      {
+        executeInWorkspaceContext: (callback: () => unknown) => callback(),
+        getRepository: jest.fn(
+          async (_workspaceId: string, objectName: string) =>
+            repositories[objectName],
+        ),
+        getGlobalWorkspaceDataSource: jest.fn().mockResolvedValue({
+          createQueryRunner: () => lockQueryRunner,
+        }),
+      } as unknown as GlobalWorkspaceOrmManager,
+      twentyConfigService,
+      throttlerService,
+      flatEntityMapsCacheService,
+    );
+
+    return { service, mensagemDireta, lockQueries, lockQueryRunner };
+  };
+
+  beforeEach(() => {
+    mockFieldNames.current = new Set(['body', 'reacoes']);
+  });
+
+  it('should add the reaction of the logged person while holding the message lock', async () => {
+    const { service, mensagemDireta, lockQueries, lockQueryRunner } =
+      buildReactionService({
+        '👍': [BRUNO],
+      });
+
+    const reactions = await service.toggleReaction({
+      workspaceId: WORKSPACE_ID,
+      workspaceMemberId: ANA,
+      otherMemberId: BRUNO,
+      messageId: 'message-1',
+      emoji: '👍',
+    });
+
+    expect(reactions).toEqual({ '👍': [BRUNO, ANA] });
+    expect(mensagemDireta.update).toHaveBeenCalledWith(
+      { id: 'message-1' },
+      { reacoes: { '👍': [BRUNO, ANA] } },
+    );
+    // Trava pega antes e solta depois; a conexão volta para o pool
+    expect(lockQueries[0]).toContain('pg_try_advisory_lock');
+    expect(lockQueries[lockQueries.length - 1]).toContain('pg_advisory_unlock');
+    expect(lockQueryRunner.release).toHaveBeenCalledTimes(1);
+  });
+
+  it('should not reach a message of another conversation', async () => {
+    const { service, mensagemDireta } = buildReactionService({});
+
+    await expect(
+      service.toggleReaction({
+        workspaceId: WORKSPACE_ID,
+        workspaceMemberId: CARLA,
+        otherMemberId: BRUNO,
+        messageId: 'message-1',
+        emoji: '👍',
+      }),
+    ).rejects.toThrow('Direct message not found for reaction');
+    expect(mensagemDireta.update).not.toHaveBeenCalled();
+  });
+
+  it('should refuse an emoji outside the list', async () => {
+    const { service, mensagemDireta } = buildReactionService({});
+
+    await expect(
+      service.toggleReaction({
+        workspaceId: WORKSPACE_ID,
+        workspaceMemberId: ANA,
+        otherMemberId: BRUNO,
+        messageId: 'message-1',
+        emoji: '💩',
+      }),
+    ).rejects.toThrow('Direct reaction emoji not allowed');
+    expect(mensagemDireta.update).not.toHaveBeenCalled();
+  });
+
+  it('should refuse while the workspace has no reactions field', async () => {
+    mockFieldNames.current = new Set(['body']);
+    const { service } = buildReactionService({});
+
+    await expect(
+      service.toggleReaction({
+        workspaceId: WORKSPACE_ID,
+        workspaceMemberId: ANA,
+        otherMemberId: BRUNO,
+        messageId: 'message-1',
+        emoji: '👍',
+      }),
+    ).rejects.toThrow('Direct reactions field not found in workspace');
   });
 });

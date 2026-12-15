@@ -346,6 +346,18 @@ describe('PrecaturChatMessageEditGuardService', () => {
       ).rejects.toThrow('cannot be edited');
     });
 
+    it('should refuse writing reactions from the browser (only the reaction mutation does)', async () => {
+      const { service } = buildService([recentMessage]);
+
+      await expect(
+        service.validateEdit({
+          authContext: userContext(OTHER_ID),
+          recordIds: ['message-1'],
+          data: { reacoes: { '👍': [OTHER_ID] } },
+        }),
+      ).rejects.toThrow('cannot be edited');
+    });
+
     it('should refuse editing a forwarded message', async () => {
       const { service } = buildService([
         { ...recentMessage, encaminhadaDe: { mensagemId: 'original' } },

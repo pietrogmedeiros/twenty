@@ -7,4 +7,5 @@ export const PRECATUR_CHAT_MESSAGE_OPTIONAL_GQL_FIELD_NAMES = [
   'respondeTrecho',
   'encaminhadaDeMensagemId',
   'encaminhadaDe',
+  'reacoes',
 ] as const;

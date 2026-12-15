@@ -10,6 +10,7 @@ import {
 } from 'src/engine/api/common/common-query-runners/errors/common-query-runner.exception';
 import { ThrottlerService } from 'src/engine/core-modules/throttler/throttler.service';
 import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
+import { WorkspaceManyOrAllFlatEntityMapsCacheService } from 'src/engine/metadata-modules/flat-entity/services/workspace-many-or-all-flat-entity-maps-cache.service';
 import { GlobalWorkspaceOrmManager } from 'src/engine/twenty-orm/global-workspace-datasource/global-workspace-orm.manager';
 import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
 import {
@@ -17,7 +18,17 @@ import {
   getPrecaturMemberFullName,
   type PrecaturActorMember,
 } from 'src/modules/precatur-actor/utils/build-precatur-actor.util';
+import {
+  PRECATUR_CHAT_REACTIONS_FIELD_NAME,
+  type PrecaturChatReactions,
+} from 'src/modules/precatur-chat/constants/precatur-chat-reactions.constant';
 import { buildPrecaturChatReplySnapshot } from 'src/modules/precatur-chat/utils/build-precatur-chat-reply-forward.util';
+import { getPrecaturObjectFieldNames } from 'src/modules/precatur-chat/utils/get-precatur-object-field-names.util';
+import {
+  isPrecaturChatReactionEmoji,
+  normalizePrecaturChatReactions,
+} from 'src/modules/precatur-chat/utils/toggle-precatur-chat-reaction.util';
+import { writePrecaturChatReactionToggle } from 'src/modules/precatur-chat/utils/write-precatur-chat-reaction-toggle.util';
 import {
   PRECATUR_DIRECT_CONVERSATION_OBJECT_NAME,
   PRECATUR_DIRECT_CONVERSATIONS_LIMIT,
@@ -63,6 +74,8 @@ type DirectMessageRecord = {
   body: string | null;
   // Gravado como JSON cru (RAW_JSON)
   respondeTrecho: object | null;
+  // Ausente enquanto o criar-chat.mjs não criou o campo
+  reacoes?: unknown;
   attachmentIds?: string[] | null;
   createdAt: Date | string;
   createdBy?: {
@@ -110,6 +123,7 @@ export class PrecaturDirectChatService {
     private readonly globalWorkspaceOrmManager: GlobalWorkspaceOrmManager,
     private readonly twentyConfigService: TwentyConfigService,
     private readonly throttlerService: ThrottlerService,
+    private readonly flatEntityMapsCacheService: WorkspaceManyOrAllFlatEntityMapsCacheService,
   ) {}
 
   private getPair(ownMemberId: string, otherMemberId: string) {
@@ -212,6 +226,8 @@ export class PrecaturDirectChatService {
     const pair = this.getPair(workspaceMemberId, otherMemberId);
 
     try {
+      const reactionsEnabled = await this.hasReactionsField(workspaceId);
+
       return await this.inSystemContext(workspaceId, async () => {
         const conversation = await this.findPairConversation(
           await this.getConversationRepository(workspaceId),
@@ -221,6 +237,7 @@ export class PrecaturDirectChatService {
         if (!isDefined(conversation)) {
           return {
             enabled: true,
+            reactionsEnabled,
             conversationId: null,
             otherLastReadAt: null,
             messages: [],
@@ -237,6 +254,7 @@ export class PrecaturDirectChatService {
 
         return {
           enabled: true,
+          reactionsEnabled,
           conversationId: conversation.id,
           otherLastReadAt: toDate(
             pair.ownSide === 'A'
@@ -251,6 +269,7 @@ export class PrecaturDirectChatService {
 
       return {
         enabled: false,
+        reactionsEnabled: false,
         conversationId: null,
         otherLastReadAt: null,
         messages: [],
@@ -384,9 +403,80 @@ export class PrecaturDirectChatService {
         authorName: getPrecaturMemberFullName(author) ?? 'Alguém',
         body: text,
         replySnapshot,
+        reactions: null,
         createdAt: sentAt,
       };
     });
+  }
+
+  // Reagir a uma mensagem da conversa do par (só as duas pessoas chegam à
+  // conversa: o par sai de quem está logado). Liga/desliga a reação.
+  async toggleReaction({
+    workspaceId,
+    workspaceMemberId,
+    otherMemberId,
+    messageId,
+    emoji,
+  }: {
+    workspaceId: string;
+    workspaceMemberId: string;
+    otherMemberId: string;
+    messageId: string;
+    emoji: string;
+  }): Promise<PrecaturChatReactions> {
+    if (!isPrecaturChatReactionEmoji(emoji)) {
+      throwInvalid(
+        'Direct reaction emoji not allowed',
+        msg`Esta reação não está disponível.`,
+      );
+    }
+
+    if (!(await this.hasReactionsField(workspaceId))) {
+      throwInvalid(
+        'Direct reactions field not found in workspace',
+        msg`As reações ainda não foram ativadas neste CRM.`,
+      );
+    }
+
+    const pair = this.getPair(workspaceMemberId, otherMemberId);
+
+    return this.inSystemContext(workspaceId, async () => {
+      const conversation = await this.findPairConversation(
+        await this.getConversationRepository(workspaceId),
+        pair,
+      );
+
+      const reactions = isDefined(conversation)
+        ? await writePrecaturChatReactionToggle({
+            globalWorkspaceOrmManager: this.globalWorkspaceOrmManager,
+            workspaceId,
+            objectNameSingular: PRECATUR_DIRECT_MESSAGE_OBJECT_NAME,
+            messageId,
+            emoji,
+            workspaceMemberId,
+            extraWhere: { conversaDiretaId: conversation.id },
+          })
+        : null;
+
+      if (!isDefined(reactions)) {
+        return throwInvalid(
+          'Direct message not found for reaction',
+          msg`A mensagem não foi encontrada.`,
+        );
+      }
+
+      return reactions;
+    });
+  }
+
+  private async hasReactionsField(workspaceId: string): Promise<boolean> {
+    return (
+      await getPrecaturObjectFieldNames(
+        this.flatEntityMapsCacheService,
+        workspaceId,
+        PRECATUR_DIRECT_MESSAGE_OBJECT_NAME,
+      )
+    ).has(PRECATUR_CHAT_REACTIONS_FIELD_NAME);
   }
 
   // Lido até a última mensagem que a pessoa viu (não até "agora": uma
@@ -569,5 +659,6 @@ const toMessageDTO = (
   body: message.body ?? '',
   replySnapshot:
     (message.respondeTrecho as Record<string, unknown> | null) ?? null,
+  reactions: normalizePrecaturChatReactions(message.reacoes),
   createdAt: new Date(message.createdAt),
 });
