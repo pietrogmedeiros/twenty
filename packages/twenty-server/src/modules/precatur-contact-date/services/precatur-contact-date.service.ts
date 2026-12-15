@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
+import { isDefined } from 'twenty-shared/utils';
 import { IsNull, Not } from 'typeorm';
 
 import { getFlatFieldsFromFlatObjectMetadata } from 'src/engine/api/graphql/workspace-schema-builder/utils/get-flat-fields-for-flat-object-metadata.util';
@@ -48,28 +49,34 @@ export class PrecaturContactDateService {
           shouldBypassPermissionChecks: true,
         });
 
-        // A condição repete o estado esperado: se alguém mudou o registro de
-        // novo antes daqui (desmarcou, ou pôs a data à mão), nada é gravado
         for (const change of changes) {
-          if (change.action === 'stamp') {
-            await repository.update(
-              {
-                id: change.recordId,
-                [PRECATUR_CONTACT_DONE_FIELD_NAME]: true,
-                [PRECATUR_CONTACT_DATE_FIELD_NAME]: IsNull(),
-              },
-              { [PRECATUR_CONTACT_DATE_FIELD_NAME]: change.at.toISOString() },
-            );
-          } else {
-            await repository.update(
-              {
-                id: change.recordId,
-                [PRECATUR_CONTACT_DONE_FIELD_NAME]: false,
-                [PRECATUR_CONTACT_DATE_FIELD_NAME]: Not(IsNull()),
-              },
-              { [PRECATUR_CONTACT_DATE_FIELD_NAME]: null },
-            );
+          const isStamp = change.action === 'stamp';
+
+          // Confere o estado esperado antes: se alguém mudou o registro de
+          // novo (desmarcou, ou pôs a data à mão), nada é gravado
+          const stillExpected = await repository.findOneBy({
+            id: change.recordId,
+            [PRECATUR_CONTACT_DONE_FIELD_NAME]: isStamp,
+            [PRECATUR_CONTACT_DATE_FIELD_NAME]: isStamp
+              ? IsNull()
+              : Not(IsNull()),
+          });
+
+          if (!isDefined(stillExpected)) {
+            continue;
           }
+
+          // Grava só pelo id: o ORM relê o registro com o mesmo filtro para
+          // montar o evento (histórico, tela ao vivo); um filtro pela data
+          // não acharia mais o registro e o evento sumiria
+          await repository.update(
+            { id: change.recordId },
+            {
+              [PRECATUR_CONTACT_DATE_FIELD_NAME]: isStamp
+                ? change.at.toISOString()
+                : null,
+            },
+          );
         }
       },
       buildPrecaturActorAuthContext(workspaceId, actorMemberId),

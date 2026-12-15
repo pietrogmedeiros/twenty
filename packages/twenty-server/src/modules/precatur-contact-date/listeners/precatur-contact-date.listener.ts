@@ -42,9 +42,21 @@ export class PrecaturContactDateListener {
     await this.sync(payload);
   }
 
+  // Ouve gravações do servidor (tela, API, importação). Como o "Entrou na
+  // etapa em", não roda para gravações feitas no worker (workflows).
   private async sync(payload: DealBatch) {
-    // Modo migração: carga em massa traz o valor do sistema antigo, sem data
-    if (await this.precaturMigrationModeService.isActive(payload.workspaceId)) {
+    try {
+      // Modo migração: carga em massa traz o valor do sistema antigo, sem data
+      if (
+        await this.precaturMigrationModeService.isActive(payload.workspaceId)
+      ) {
+        return;
+      }
+    } catch (error) {
+      this.logger.error(
+        `Contact date migration check failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+
       return;
     }
 
