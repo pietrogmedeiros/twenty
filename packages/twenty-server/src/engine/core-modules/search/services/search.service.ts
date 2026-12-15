@@ -37,6 +37,7 @@ import {
   SearchExceptionCode,
 } from 'src/engine/core-modules/search/exceptions/search.exception';
 import { type RecordsWithObjectMetadataItem } from 'src/engine/core-modules/search/types/records-with-object-metadata-item';
+import { isPermissionDeniedError } from 'src/engine/core-modules/search/utils/is-permission-denied-error.util';
 import { formatSearchTerms } from 'src/engine/core-modules/search/utils/format-search-terms';
 import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
 import { computeCompositeColumnName } from 'src/engine/metadata-modules/field-metadata/utils/compute-column-name.util';
@@ -121,20 +122,40 @@ export class SearchService {
                   rolePermissionConfig,
                 );
 
-              return {
-                objectMetadataItem: flatObjectMetadata,
-                records: await this.buildSearchQueryAndGetRecordsWithFallback({
-                  entityManager: repository,
-                  flatObjectMetadata,
-                  flatFieldMetadataMaps,
-                  searchInput,
-                  searchTerms: formatSearchTerms(searchInput, 'and'),
-                  searchTermsOr: formatSearchTerms(searchInput, 'or'),
-                  limit: limit as number,
-                  filter: filter ?? ({} as ObjectRecordFilter),
-                  after,
-                }),
-              };
+              // Precatur: objeto que o perfil não pode ler (inteiro, ou um dos
+              // campos que a busca seleciona) fica sem resultado, em vez de
+              // derrubar a busca inteira. Quem decide é a checagem real de
+              // permissão do ORM, que roda antes de ir ao banco; qualquer outro
+              // erro continua subindo.
+              try {
+                return {
+                  objectMetadataItem: flatObjectMetadata,
+                  records: await this.buildSearchQueryAndGetRecordsWithFallback(
+                    {
+                      entityManager: repository,
+                      flatObjectMetadata,
+                      flatFieldMetadataMaps,
+                      searchInput,
+                      searchTerms: formatSearchTerms(searchInput, 'and'),
+                      searchTermsOr: formatSearchTerms(searchInput, 'or'),
+                      limit: limit as number,
+                      filter: filter ?? ({} as ObjectRecordFilter),
+                      after,
+                    },
+                  ),
+                };
+              } catch (error) {
+                if (!isPermissionDeniedError(error)) {
+                  throw error;
+                }
+
+                this.logger.debug(
+                  `Search skipped object without read permission: ${flatObjectMetadata.nameSingular}`,
+                  { workspaceId },
+                );
+
+                return { objectMetadataItem: flatObjectMetadata, records: [] };
+              }
             },
           );
         }),
