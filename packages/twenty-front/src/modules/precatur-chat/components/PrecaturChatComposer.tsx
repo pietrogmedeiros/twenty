@@ -1,14 +1,23 @@
 import { PrecaturChatMentionMenu } from '@/precatur-chat/components/PrecaturChatMentionMenu';
+import { PrecaturChatPendingFileChip } from '@/precatur-chat/components/PrecaturChatPendingFileChip';
 import { usePrecaturChatMentions } from '@/precatur-chat/hooks/usePrecaturChatMentions';
 import { usePrecaturTextFieldFocus } from '@/precatur-chat/hooks/usePrecaturTextFieldFocus';
 import { type SendPrecaturChatMessageInput } from '@/precatur-chat/hooks/useSendPrecaturChatMessage';
 import { getPrecaturChatMentionedMemberIds } from '@/precatur-chat/utils/getPrecaturChatMentionedMemberIds';
+import {
+  getPrecaturChatTransferFiles,
+  isPrecaturChatFileDrag,
+} from '@/precatur-chat/utils/getPrecaturChatTransferFiles';
 import { type PartialWorkspaceMember } from '@/settings/roles/types/RoleWithPartialMembers';
+import { useSnackBar } from '@/ui/feedback/snack-bar-manager/hooks/useSnackBar';
 import { FocusComponentType } from '@/ui/utilities/focus/types/FocusComponentType';
 import { styled } from '@linaria/react';
 import {
   type ChangeEvent,
+  type ClipboardEvent,
   type KeyboardEvent,
+  type RefObject,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -28,9 +37,16 @@ const StyledContainer = styled.div`
   padding: ${themeCssVariables.spacing[3]} ${themeCssVariables.spacing[4]};
 `;
 
-const StyledBox = styled.div`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
+const StyledBox = styled.div<{ isDragActive?: boolean }>`
+  background: ${({ isDragActive }) =>
+    isDragActive
+      ? themeCssVariables.background.transparent.blue
+      : themeCssVariables.background.primary};
+  border: 1px ${({ isDragActive }) => (isDragActive ? 'dashed' : 'solid')}
+    ${({ isDragActive }) =>
+      isDragActive
+        ? themeCssVariables.color.blue
+        : themeCssVariables.border.color.medium};
   border-radius: ${themeCssVariables.border.radius.md};
   display: flex;
   flex-direction: column;
@@ -41,6 +57,12 @@ const StyledBox = styled.div`
   &:focus-within {
     border-color: ${themeCssVariables.color.blue};
   }
+`;
+
+const StyledDropHint = styled.span`
+  color: ${themeCssVariables.color.blue};
+  font-size: ${themeCssVariables.font.size.sm};
+  font-weight: ${themeCssVariables.font.weight.medium};
 `;
 
 const StyledTextArea = styled.textarea`
@@ -70,17 +92,6 @@ const StyledPendingFiles = styled.div`
   display: flex;
   flex-wrap: wrap;
   gap: ${themeCssVariables.spacing[1]};
-`;
-
-const StyledPendingFile = styled.span`
-  align-items: center;
-  background: ${themeCssVariables.background.transparent.light};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.secondary};
-  display: inline-flex;
-  font-size: ${themeCssVariables.font.size.sm};
-  gap: ${themeCssVariables.spacing[1]};
-  padding: 2px ${themeCssVariables.spacing[2]};
 `;
 
 const StyledIconButton = styled.button<{ isPrimary?: boolean }>`
@@ -166,6 +177,9 @@ type PrecaturChatComposerProps = {
   // Conversa direta: sem anexo (o anexo do Twenty é visível para todos)
   canAttach?: boolean;
   placeholder?: string;
+  // Área onde soltar arquivo arrastado anexa à mensagem (a conversa inteira).
+  // Sem ela, vale só a caixa de texto.
+  dropTargetRef?: RefObject<HTMLElement | null>;
 };
 
 export const PrecaturChatComposer = ({
@@ -176,11 +190,126 @@ export const PrecaturChatComposer = ({
   onCancelReply,
   canAttach = true,
   placeholder = 'Digite @ para mencionar uma pessoa',
+  dropTargetRef,
 }: PrecaturChatComposerProps) => {
   const [text, setText] = useState('');
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [isDragActive, setIsDragActive] = useState(false);
   const textAreaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const { enqueueInfoSnackBar } = useSnackBar();
+
+  const addPendingFiles = useCallback((files: File[]) => {
+    if (files.length > 0) {
+      setPendingFiles((previousFiles) => [...previousFiles, ...files]);
+    }
+  }, []);
+
+  // Arrastar arquivo para a conversa anexa à mensagem (igual ao clipe). Sem o
+  // tratamento, o navegador abria o arquivo no lugar do CRM. O contador evita
+  // piscar ao passar por cima das mensagens (cada uma dispara enter/leave).
+  useEffect(() => {
+    const dropTarget = dropTargetRef?.current ?? boxRef.current;
+
+    if (!isDefined(dropTarget)) {
+      return;
+    }
+
+    let dragDepth = 0;
+
+    const handleDragEnter = (event: DragEvent) => {
+      if (!isPrecaturChatFileDrag(event.dataTransfer)) {
+        return;
+      }
+
+      event.preventDefault();
+      dragDepth += 1;
+      setIsDragActive(canAttach);
+    };
+
+    const handleDragOver = (event: DragEvent) => {
+      if (!isPrecaturChatFileDrag(event.dataTransfer)) {
+        return;
+      }
+
+      event.preventDefault();
+
+      if (isDefined(event.dataTransfer)) {
+        event.dataTransfer.dropEffect = canAttach ? 'copy' : 'none';
+      }
+    };
+
+    const handleDragLeave = (event: DragEvent) => {
+      if (!isPrecaturChatFileDrag(event.dataTransfer)) {
+        return;
+      }
+
+      dragDepth = Math.max(0, dragDepth - 1);
+
+      if (dragDepth === 0) {
+        setIsDragActive(false);
+      }
+    };
+
+    const handleDrop = (event: DragEvent) => {
+      if (!isPrecaturChatFileDrag(event.dataTransfer)) {
+        return;
+      }
+
+      event.preventDefault();
+      event.stopPropagation();
+      dragDepth = 0;
+      setIsDragActive(false);
+
+      if (!canAttach) {
+        enqueueInfoSnackBar({
+          message: 'A conversa direta não aceita anexos.',
+        });
+
+        return;
+      }
+
+      addPendingFiles(getPrecaturChatTransferFiles(event.dataTransfer));
+      textAreaRef.current?.focus();
+    };
+
+    dropTarget.addEventListener('dragenter', handleDragEnter);
+    dropTarget.addEventListener('dragover', handleDragOver);
+    dropTarget.addEventListener('dragleave', handleDragLeave);
+    dropTarget.addEventListener('drop', handleDrop);
+
+    return () => {
+      dropTarget.removeEventListener('dragenter', handleDragEnter);
+      dropTarget.removeEventListener('dragover', handleDragOver);
+      dropTarget.removeEventListener('dragleave', handleDragLeave);
+      dropTarget.removeEventListener('drop', handleDrop);
+    };
+  }, [addPendingFiles, canAttach, dropTargetRef, enqueueInfoSnackBar]);
+
+  // Ctrl+V de print (ou de arquivo copiado no Windows) anexa. Se a área de
+  // transferência também traz texto (célula do Excel, trecho do Word), cola só
+  // o texto, como antes: a imagem que acompanha não é o que a pessoa quer.
+  const handlePaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    if (!canAttach) {
+      return;
+    }
+
+    const hasText = event.clipboardData.getData('text/plain').trim() !== '';
+
+    if (hasText) {
+      return;
+    }
+
+    const files = getPrecaturChatTransferFiles(event.clipboardData);
+
+    if (files.length === 0) {
+      return;
+    }
+
+    event.preventDefault();
+    addPendingFiles(files);
+  };
 
   // Clicar em "Responder" leva o cursor para a caixa de texto
   useEffect(() => {
@@ -309,15 +438,18 @@ export const PrecaturChatComposer = ({
   };
 
   const handleFilesSelected = (event: ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(event.target.files ?? []);
-
-    setPendingFiles((previousFiles) => [...previousFiles, ...files]);
+    addPendingFiles(Array.from(event.target.files ?? []));
     event.target.value = '';
   };
 
   return (
     <StyledContainer>
-      <StyledBox>
+      <StyledBox ref={boxRef} isDragActive={isDragActive}>
+        {isDragActive && (
+          <StyledDropHint>
+            Solte o arquivo para anexar à mensagem
+          </StyledDropHint>
+        )}
         {isMentionMenuOpen && (
           <PrecaturChatMentionMenu
             options={mentionOptions}
@@ -347,20 +479,15 @@ export const PrecaturChatComposer = ({
         {pendingFiles.length > 0 && (
           <StyledPendingFiles>
             {pendingFiles.map((file, index) => (
-              <StyledPendingFile key={`${file.name}-${index}`}>
-                {file.name}
-                <IconX
-                  size={12}
-                  cursor="pointer"
-                  onClick={() =>
-                    setPendingFiles((previousFiles) =>
-                      previousFiles.filter(
-                        (_, fileIndex) => fileIndex !== index,
-                      ),
-                    )
-                  }
-                />
-              </StyledPendingFile>
+              <PrecaturChatPendingFileChip
+                key={`${file.name}-${file.lastModified}-${index}`}
+                file={file}
+                onRemove={() =>
+                  setPendingFiles((previousFiles) =>
+                    previousFiles.filter((_, fileIndex) => fileIndex !== index),
+                  )
+                }
+              />
             ))}
           </StyledPendingFiles>
         )}
@@ -371,6 +498,7 @@ export const PrecaturChatComposer = ({
           placeholder={placeholder}
           onChange={handleChange}
           onKeyDown={handleKeyDown}
+          onPaste={handlePaste}
           onFocus={handleFocus}
           onBlur={() => {
             closeMentionMenu();

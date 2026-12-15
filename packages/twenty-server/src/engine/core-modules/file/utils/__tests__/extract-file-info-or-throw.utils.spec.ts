@@ -32,6 +32,13 @@ describe('extractFileInfoOrThrow', () => {
       mime: 'application/zip',
     },
     {
+      name: 'DOCX detected only as a generic zip',
+      buffer: zipBuffer,
+      filename: 'Minuta.DOCX',
+      ext: 'docx',
+      mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    },
+    {
       name: 'PNG (mismatched extension)',
       buffer: pngBuffer,
       filename: 'image.txt',

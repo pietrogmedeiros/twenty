@@ -17,6 +17,7 @@ import { fileFolderConfigs } from 'src/engine/core-modules/file/interfaces/file-
 import { type FileResponse } from 'src/engine/core-modules/file/types/file-response.type';
 import { FILE_STATUS } from 'src/engine/core-modules/file/types/file-status.types';
 import { getContentDisposition } from 'src/engine/core-modules/file/utils/get-content-disposition.utils';
+import { fixZipBasedOfficeMimeType } from 'src/engine/core-modules/file/utils/fix-zip-based-office-mime-type.utils';
 import { removeFileFolderFromFileEntityPath } from 'src/engine/core-modules/file/utils/remove-file-folder-from-file-entity-path.utils';
 import { JwtWrapperService } from 'src/engine/core-modules/jwt/services/jwt-wrapper.service';
 import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
@@ -77,7 +78,10 @@ export class FileService {
       fileFolder,
       applicationUniversalIdentifier: application.universalIdentifier,
       workspaceId,
-      mimeType: file.mimeType,
+      mimeType: fixZipBasedOfficeMimeType({
+        mimeType: file.mimeType,
+        filename: file.path,
+      }),
     });
   }
 
@@ -132,7 +136,10 @@ export class FileService {
 
       return {
         stream,
-        mimeType: file.mimeType,
+        mimeType: fixZipBasedOfficeMimeType({
+          mimeType: file.mimeType,
+          filename: file.path,
+        }),
       };
     } catch (error) {
       if (
@@ -183,7 +190,10 @@ export class FileService {
       fileFolder: params.fileFolder,
       applicationUniversalIdentifier: application.universalIdentifier,
       workspaceId: params.workspaceId,
-      mimeType: file.mimeType,
+      mimeType: fixZipBasedOfficeMimeType({
+        mimeType: file.mimeType,
+        filename: file.path,
+      }),
     });
   }
 
@@ -286,7 +296,10 @@ export class FileService {
 
       return {
         buffer,
-        mimeType: file.mimeType,
+        mimeType: fixZipBasedOfficeMimeType({
+          mimeType: file.mimeType,
+          filename: file.path,
+        }),
       };
     } catch (error) {
       if (
