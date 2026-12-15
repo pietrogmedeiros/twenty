@@ -8,6 +8,7 @@ import { PrecaturChatForwardPicker } from '@/precatur-chat/components/PrecaturCh
 import { PrecaturChatMessageList } from '@/precatur-chat/components/PrecaturChatMessageList';
 import { usePrecaturChatAttachments } from '@/precatur-chat/hooks/usePrecaturChatAttachments';
 import { usePrecaturChatMessageRecordGqlFields } from '@/precatur-chat/hooks/usePrecaturChatMessageRecordGqlFields';
+import { useTogglePrecaturChatReaction } from '@/precatur-chat/hooks/useTogglePrecaturChatReaction';
 import { usePrecaturChatMessages } from '@/precatur-chat/hooks/usePrecaturChatMessages';
 import { usePrecaturDirectConversations } from '@/precatur-chat/hooks/usePrecaturDirectConversations';
 import { PRECATUR_DIRECT_SEARCH_PARAM } from '@/precatur-chat/constants/PrecaturDirectSearchParam';
@@ -102,7 +103,10 @@ export const PrecaturChatThread = ({
   const { messages, loading: isLoadingMessages } =
     usePrecaturChatMessages(target);
   const { readStates, markAsRead } = usePrecaturChatReadStates(target);
-  const { canReply, canForward } = usePrecaturChatMessageRecordGqlFields();
+  const { canReply, canForward, canReact } =
+    usePrecaturChatMessageRecordGqlFields();
+  const { messagesWithReactions, toggleReaction } =
+    useTogglePrecaturChatReaction(messages);
   const { isEnabled: isDirectChatEnabled } = usePrecaturDirectConversations();
   const navigate = useNavigate();
 
@@ -208,7 +212,7 @@ export const PrecaturChatThread = ({
   return (
     <StyledThread ref={threadRef}>
       <PrecaturChatMessageList
-        messages={messages}
+        messages={messagesWithReactions}
         readStates={readStates}
         attachmentsById={attachmentsById}
         workspaceMembersById={workspaceMembersById}
@@ -222,6 +226,11 @@ export const PrecaturChatThread = ({
             : undefined
         }
         onForward={canForward ? setMessageToForward : undefined}
+        onToggleReaction={
+          canReact
+            ? (message, emoji) => void toggleReaction(message, emoji)
+            : undefined
+        }
         onOpenDirectConversation={
           isDirectChatEnabled ? openDirectConversation : undefined
         }

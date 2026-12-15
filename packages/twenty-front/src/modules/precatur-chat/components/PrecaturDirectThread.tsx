@@ -36,7 +36,8 @@ type PrecaturDirectThreadProps = {
 };
 
 // Conversa direta: só as duas pessoas. Sem anexo, sem menção, sem editar e
-// sem encaminhar nesta primeira versão; responder e copiar texto valem.
+// sem encaminhar nesta primeira versão; reagir, responder e copiar texto
+// valem.
 export const PrecaturDirectThread = ({
   otherMemberId,
   otherMemberName,
@@ -46,8 +47,15 @@ export const PrecaturDirectThread = ({
   const currentWorkspaceMembers = useAtomStateValue(
     currentWorkspaceMembersState,
   );
-  const { messages, otherLastReadAt, isLoading, sendMessage, markAsRead } =
-    usePrecaturDirectThread(otherMemberId);
+  const {
+    messages,
+    otherLastReadAt,
+    reactionsEnabled,
+    isLoading,
+    sendMessage,
+    toggleReaction,
+    markAsRead,
+  } = usePrecaturDirectThread(otherMemberId);
   const { enqueueErrorSnackBar } = useSnackBar();
   const [isSending, setIsSending] = useState(false);
   const [replyTarget, setReplyTarget] =
@@ -112,6 +120,43 @@ export const PrecaturDirectThread = ({
     });
   };
 
+  // Clique repetido no mesmo emoji enquanto o primeiro não voltou: ignora
+  const [pendingReactionKeys, setPendingReactionKeys] = useState<
+    ReadonlySet<string>
+  >(() => new Set());
+
+  const handleToggleReaction = async (
+    message: PrecaturChatMessage,
+    emoji: string,
+  ) => {
+    const pendingKey = `${message.id}:${emoji}`;
+
+    if (pendingReactionKeys.has(pendingKey)) {
+      return;
+    }
+
+    setPendingReactionKeys((previous) => new Set(previous).add(pendingKey));
+
+    try {
+      await toggleReaction(message.id, emoji);
+    } catch (error) {
+      enqueueErrorSnackBar({
+        message:
+          error instanceof Error
+            ? `Não foi possível reagir: ${error.message}`
+            : 'Não foi possível reagir à mensagem',
+      });
+    } finally {
+      setPendingReactionKeys((previous) => {
+        const next = new Set(previous);
+
+        next.delete(pendingKey);
+
+        return next;
+      });
+    }
+  };
+
   const handleSend = async ({
     body,
     replyToMessageId,
@@ -159,6 +204,11 @@ export const PrecaturDirectThread = ({
           </>
         }
         onReply={handleReply}
+        onToggleReaction={
+          reactionsEnabled
+            ? (message, emoji) => void handleToggleReaction(message, emoji)
+            : undefined
+        }
       />
       <PrecaturChatComposer
         workspaceMembers={[]}

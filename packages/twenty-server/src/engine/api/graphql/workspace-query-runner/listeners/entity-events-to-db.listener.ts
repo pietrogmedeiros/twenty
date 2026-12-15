@@ -23,6 +23,7 @@ import { CallDatabaseEventTriggerJobsJob } from 'src/engine/core-modules/logic-f
 import { WorkspaceEventBatch } from 'src/engine/workspace-event-emitter/types/workspace-event-batch.type';
 import { ObjectRecordEventPublisher } from 'src/engine/subscriptions/object-record-event/object-record-event-publisher';
 import { UpsertTimelineActivityFromInternalEvent } from 'src/modules/timeline/jobs/upsert-timeline-activity-from-internal-event.job';
+import { isPrecaturChatReactionOnlyEvent } from 'src/modules/precatur-chat/utils/is-precatur-chat-reaction-only-event.util';
 import {
   PRECATUR_DIRECT_CHAT_OBJECT_NAMES,
   PRECATUR_PRIVATE_OBJECT_NAMES,
@@ -122,11 +123,26 @@ export class EntityEventsToDbListener {
       ),
     );
 
-    if (isAuditLogBatchEvent && action !== DatabaseEventAction.DESTROYED) {
+    // Precatur: reação numa mensagem do chat não vira histórico nem auditoria
+    const auditBatchEvent =
+      action === DatabaseEventAction.UPDATED
+        ? {
+            ...batchEvent,
+            events: batchEvent.events.filter(
+              (event) => !isPrecaturChatReactionOnlyEvent(nameSingular, event),
+            ),
+          }
+        : batchEvent;
+
+    if (
+      isAuditLogBatchEvent &&
+      action !== DatabaseEventAction.DESTROYED &&
+      auditBatchEvent.events.length > 0
+    ) {
       promises.push(
         this.entityEventsToDbQueueService.add<WorkspaceEventBatch<T>>(
           CreateEventLogFromInternalEvent.name,
-          batchEvent,
+          auditBatchEvent,
         ),
       );
 
@@ -135,7 +151,7 @@ export class EntityEventsToDbListener {
           WorkspaceEventBatch<ObjectRecordNonDestructiveEvent>
         >(
           UpsertTimelineActivityFromInternalEvent.name,
-          batchEvent as WorkspaceEventBatch<ObjectRecordNonDestructiveEvent>,
+          auditBatchEvent as WorkspaceEventBatch<ObjectRecordNonDestructiveEvent>,
         ),
       );
     }

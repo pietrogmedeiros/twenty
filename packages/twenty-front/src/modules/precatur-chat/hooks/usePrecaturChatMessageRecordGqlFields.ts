@@ -35,6 +35,7 @@ export const usePrecaturChatMessageRecordGqlFields = () => {
       canForward:
         fieldNames.has('encaminhadaDeMensagemId') &&
         fieldNames.has('encaminhadaDe'),
+      canReact: fieldNames.has('reacoes'),
     };
   }, [objectMetadataItem.fields]);
 };

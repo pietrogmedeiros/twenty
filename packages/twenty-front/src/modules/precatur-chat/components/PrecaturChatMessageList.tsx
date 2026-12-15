@@ -91,6 +91,8 @@ type PrecaturChatMessageListProps = {
   onReply?: (message: PrecaturChatMessage) => void;
   onForward?: (message: PrecaturChatMessage) => void;
   onOpenDirectConversation?: (workspaceMemberId: string) => void;
+  // Sem a função: sem reagir (workspace sem o campo de reações)
+  onToggleReaction?: (message: PrecaturChatMessage, emoji: string) => void;
 };
 
 export const PrecaturChatMessageList = ({
@@ -108,6 +110,7 @@ export const PrecaturChatMessageList = ({
   onReply,
   onForward,
   onOpenDirectConversation,
+  onToggleReaction,
 }: PrecaturChatMessageListProps) => {
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastMessageId = messages.at(-1)?.id;
@@ -146,6 +149,15 @@ export const PrecaturChatMessageList = ({
 
     return () => clearTimeout(timeout);
   }, [highlightedMessageId]);
+
+  // Nome de quem reagiu (pessoa que saiu do CRM fica "Alguém")
+  const getMemberName = (workspaceMemberId: string) => {
+    const workspaceMember = workspaceMembersById.get(workspaceMemberId);
+
+    return isDefined(workspaceMember)
+      ? getPrecaturChatMemberName(workspaceMember)
+      : 'Alguém';
+  };
 
   const jumpToMessage = (messageId: string) => {
     setJumpTarget({ messageId, isFromLink: false });
@@ -383,6 +395,12 @@ export const PrecaturChatMessageList = ({
                   : undefined
               }
               onJumpToMessage={jumpToMessage}
+              onToggleReaction={
+                isDefined(onToggleReaction)
+                  ? (emoji) => onToggleReaction(message, emoji)
+                  : undefined
+              }
+              getMemberName={getMemberName}
             />
             {message.id === lastOwnMessage?.id && seenByNames.length > 0 && (
               <StyledSeenBy>

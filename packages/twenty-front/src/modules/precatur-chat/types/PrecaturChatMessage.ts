@@ -1,4 +1,5 @@
 import { type ObjectRecord } from '@/object-record/types/ObjectRecord';
+import { type PrecaturChatReactions } from '@/precatur-chat/types/PrecaturChatReactions';
 
 // Trecho citado em cima de uma resposta (o servidor monta)
 export type PrecaturChatReplySnapshot = {
@@ -36,6 +37,8 @@ export type PrecaturChatMessage = ObjectRecord & {
   respondeTrecho?: PrecaturChatReplySnapshot | null;
   encaminhadaDeMensagemId?: string | null;
   encaminhadaDe?: PrecaturChatForwardOrigin | null;
+  // Reações (o servidor grava); ausente sem o campo
+  reacoes?: PrecaturChatReactions | null;
   createdBy: {
     source: string;
     workspaceMemberId: string | null;

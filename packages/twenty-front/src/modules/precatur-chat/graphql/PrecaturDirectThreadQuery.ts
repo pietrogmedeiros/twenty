@@ -4,6 +4,7 @@ export const PRECATUR_DIRECT_THREAD_QUERY = gql`
   query PrecaturDirectThread($otherMemberId: UUID!) {
     precaturDirectThread(otherMemberId: $otherMemberId) {
       enabled
+      reactionsEnabled
       conversationId
       otherLastReadAt
       messages {
@@ -12,6 +13,7 @@ export const PRECATUR_DIRECT_THREAD_QUERY = gql`
         authorName
         body
         replySnapshot
+        reactions
         createdAt
       }
     }

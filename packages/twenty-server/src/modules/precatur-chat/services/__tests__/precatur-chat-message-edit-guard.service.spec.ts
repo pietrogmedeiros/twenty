@@ -346,6 +346,45 @@ describe('PrecaturChatMessageEditGuardService', () => {
       ).rejects.toThrow('cannot be edited');
     });
 
+    it('should refuse writing reactions from the browser (only the reaction mutation does)', async () => {
+      const { service } = buildService([recentMessage]);
+
+      await expect(
+        service.validateEdit({
+          authContext: userContext(OTHER_ID),
+          recordIds: ['message-1'],
+          data: { reacoes: { '👍': [OTHER_ID] } },
+        }),
+      ).rejects.toThrow('only change through the reaction mutation');
+    });
+
+    it('should refuse reactions from the generic API for any access type', async () => {
+      const { service } = buildService([recentMessage]);
+
+      await expect(
+        service.validateEdit({
+          authContext: apiKeyContext,
+          recordIds: ['message-1'],
+          data: { reacoes: { '👍': ['x'] } },
+        }),
+      ).rejects.toThrow('only change through the reaction mutation');
+    });
+
+    it('should drop reactions sent on creation by any access type', async () => {
+      const { service } = buildService([]);
+      const records: Record<string, unknown>[] = [
+        { body: 'oi', reacoes: { '👍': ['x'] } },
+      ];
+
+      await service.prepareCreate({
+        authContext: apiKeyContext,
+        records,
+        upsert: true,
+      });
+
+      expect(records[0]).toEqual({ body: 'oi' });
+    });
+
     it('should refuse editing a forwarded message', async () => {
       const { service } = buildService([
         { ...recentMessage, encaminhadaDe: { mensagemId: 'original' } },

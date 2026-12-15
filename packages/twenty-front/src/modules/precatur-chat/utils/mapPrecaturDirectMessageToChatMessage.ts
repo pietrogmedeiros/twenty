@@ -18,6 +18,7 @@ export const mapPrecaturDirectMessageToChatMessage = (
   createdAt: message.createdAt,
   editedAt: null,
   respondeTrecho: message.replySnapshot,
+  reacoes: message.reactions ?? null,
   createdBy: {
     source: 'MANUAL',
     workspaceMemberId: message.authorId,

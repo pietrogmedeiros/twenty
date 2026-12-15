@@ -1,6 +1,8 @@
 import { UseGuards } from '@nestjs/common';
 import { Args, Mutation, Query } from '@nestjs/graphql';
 
+import GraphQLJSON from 'graphql-type-json';
+
 import { msg } from '@lingui/core/macro';
 import { isDefined } from 'twenty-shared/utils';
 
@@ -16,6 +18,7 @@ import { AuthWorkspaceMemberId } from 'src/engine/decorators/auth/auth-workspace
 import { CustomPermissionGuard } from 'src/engine/guards/custom-permission.guard';
 import { NoImpersonationGuard } from 'src/engine/guards/no-impersonation.guard';
 import { WorkspaceAuthGuard } from 'src/engine/guards/workspace-auth.guard';
+import { type PrecaturChatReactions } from 'src/modules/precatur-chat/constants/precatur-chat-reactions.constant';
 import {
   PrecaturDirectConversationsDTO,
   PrecaturDirectMessageDTO,
@@ -111,6 +114,26 @@ export class PrecaturDirectChatResolver {
       workspaceMemberId: requirePerson(workspaceMemberId),
       otherMemberId,
       upTo: new Date(upTo),
+    });
+  }
+
+  // Liga/desliga a reação de quem está logado numa mensagem da conversa com
+  // a outra pessoa; devolve as reações da mensagem
+  @Mutation(() => GraphQLJSON)
+  async togglePrecaturDirectReaction(
+    @AuthWorkspace() workspace: WorkspaceEntity,
+    @AuthWorkspaceMemberId() workspaceMemberId: string | undefined,
+    @Args('otherMemberId', { type: () => UUIDScalarType })
+    otherMemberId: string,
+    @Args('messageId', { type: () => UUIDScalarType }) messageId: string,
+    @Args('emoji', { type: () => String }) emoji: string,
+  ): Promise<PrecaturChatReactions> {
+    return this.precaturDirectChatService.toggleReaction({
+      workspaceId: workspace.id,
+      workspaceMemberId: requirePerson(workspaceMemberId),
+      otherMemberId,
+      messageId,
+      emoji,
     });
   }
 }

@@ -53,6 +53,10 @@ export class PrecaturDirectMessageDTO {
   @Field(() => GraphQLJSON, { nullable: true })
   replySnapshot: Record<string, unknown> | null;
 
+  // Reações ({ "👍": [idDoMembro, ...] }); vazio sem reação
+  @Field(() => GraphQLJSON, { nullable: true })
+  reactions: Record<string, string[]> | null;
+
   @Field(() => Date)
   createdAt: Date;
 }
@@ -64,6 +68,10 @@ export class PrecaturDirectThreadDTO {
 
   @Field(() => UUIDScalarType, { nullable: true })
   conversationId: string | null;
+
+  // Falso enquanto o criar-chat.mjs não criou o campo de reações
+  @Field(() => Boolean)
+  reactionsEnabled: boolean;
 
   // Até quando a outra pessoa leu (para o "visualizado")
   @Field(() => Date, { nullable: true })
