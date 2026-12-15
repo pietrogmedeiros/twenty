@@ -25,20 +25,17 @@ const AUTH_TYPES_ALLOWED_TO_WRITE: WorkspaceAuthContext['type'][] = [
 export const assertPrecaturContractualFeesNotWritten = (
   authContext: Pick<WorkspaceAuthContext, 'type'>,
   records: Record<string, unknown>[],
+  // Na análise: honorariosContratuaisValor; no negócio: analiseHonorariosValor
+  fieldName: string = PRECATUR_HONORARIOS_FIELDS.fees,
 ) => {
   if (AUTH_TYPES_ALLOWED_TO_WRITE.includes(authContext.type)) {
     return;
   }
 
   for (const record of records) {
-    if (
-      Object.prototype.hasOwnProperty.call(
-        record,
-        PRECATUR_HONORARIOS_FIELDS.fees,
-      )
-    ) {
+    if (Object.prototype.hasOwnProperty.call(record ?? {}, fieldName)) {
       throw new CommonQueryRunnerException(
-        `Field ${PRECATUR_HONORARIOS_FIELDS.fees} cannot be written by workflows or AI agents`,
+        `Field ${fieldName} cannot be written by workflows or AI agents`,
         CommonQueryRunnerExceptionCode.INVALID_QUERY_INPUT,
         {
           userFriendlyMessage: msg`Os honorários contratuais (R$) não podem ser gravados por fluxos automáticos ou agentes. Preencha na análise ou envie pela calculadora.`,

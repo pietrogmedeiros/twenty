@@ -37,6 +37,33 @@ describe('assertPrecaturContractualFeesNotWritten', () => {
     ).not.toThrow();
   });
 
+  it('should guard the copy of the fees on the deal the same way', () => {
+    const dealFees = {
+      analiseHonorariosValor: { amountMicros: 1, currencyCode: 'BRL' },
+    };
+
+    expect(() =>
+      assertPrecaturContractualFeesNotWritten(
+        { type: 'application' },
+        [dealFees],
+        'analiseHonorariosValor',
+      ),
+    ).toThrow();
+    expect(() =>
+      assertPrecaturContractualFeesNotWritten(
+        { type: 'user' },
+        [dealFees],
+        'analiseHonorariosValor',
+      ),
+    ).not.toThrow();
+    // O campo da análise não existe no negócio
+    expect(() =>
+      assertPrecaturContractualFeesNotWritten({ type: 'application' }, [
+        dealFees,
+      ]),
+    ).not.toThrow();
+  });
+
   it('should let the pre-analysis integration (API key) and the system write the fees', () => {
     for (const type of ['apiKey', 'system'] as const) {
       expect(() =>
