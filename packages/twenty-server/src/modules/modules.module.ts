@@ -4,6 +4,7 @@ import { CalendarModule } from 'src/modules/calendar/calendar.module';
 import { ConnectedAccountModule } from 'src/modules/connected-account/connected-account.module';
 import { MessagingModule } from 'src/modules/messaging/messaging.module';
 import { PrecaturChatModule } from 'src/modules/precatur-chat/precatur-chat.module';
+import { PrecaturContactDateModule } from 'src/modules/precatur-contact-date/precatur-contact-date.module';
 import { PrecaturDireitoCreditorioModule } from 'src/modules/precatur-direito-creditorio/precatur-direito-creditorio.module';
 import { PrecaturDocumentReminderModule } from 'src/modules/precatur-document-reminders/precatur-document-reminder.module';
 import { PrecaturDocumentsModule } from 'src/modules/precatur-documents/precatur-documents.module';
@@ -22,6 +23,7 @@ import { WorkspaceMemberModule } from 'src/modules/workspace-member/workspace-me
     ConnectedAccountModule,
     OnboardingInviteSuggestionsModule,
     PrecaturChatModule,
+    PrecaturContactDateModule,
     PrecaturDireitoCreditorioModule,
     PrecaturDocumentReminderModule,
     PrecaturDocumentsModule,
