@@ -1,4 +1,5 @@
 import { PRECATUR_STAGE_RULE_APPROVAL_STAGE } from '@/precatur-stage-rules/constants/PrecaturStageRuleApprovalStage';
+import { PRECATUR_STAGE_RULE_ENTRY_ONLY_STAGES } from '@/precatur-stage-rules/constants/PrecaturStageRuleEntryOnlyStages';
 import { PRECATUR_STAGE_RULE_OUTCOME_STAGES } from '@/precatur-stage-rules/constants/PrecaturStageRuleOutcomeStages';
 import { isDefined } from 'twenty-shared/utils';
 
@@ -41,10 +42,13 @@ export const getPrecaturFollowingStageOptions = ({
     return [];
   }
 
+  // Etapa que só vale na entrada não está no caminho (o servidor não a cobra
+  // ao passar por ela)
   return sortedOptions.filter(
     (option) =>
       option.position > currentOption.position &&
-      !PRECATUR_STAGE_RULE_OUTCOME_STAGES.includes(option.value),
+      !PRECATUR_STAGE_RULE_OUTCOME_STAGES.includes(option.value) &&
+      !PRECATUR_STAGE_RULE_ENTRY_ONLY_STAGES.includes(option.value),
   );
 };
 

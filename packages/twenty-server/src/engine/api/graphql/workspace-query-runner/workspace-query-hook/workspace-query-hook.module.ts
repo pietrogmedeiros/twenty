@@ -13,6 +13,7 @@ import { NoteQueryHookModule } from 'src/modules/note/query-hooks/note-query-hoo
 import { PrecaturDealSummaryModule } from 'src/modules/precatur-deal-summary/precatur-deal-summary.module';
 import { PrecaturHonorariosModule } from 'src/modules/precatur-honorarios/precatur-honorarios.module';
 import { PrecaturJuridicoModule } from 'src/modules/precatur-juridico/precatur-juridico.module';
+import { PrecaturSharedFieldsModule } from 'src/modules/precatur-shared-fields/precatur-shared-fields.module';
 import { PrecaturStageRulesModule } from 'src/modules/precatur-stage-rules/precatur-stage-rules.module';
 import { TaskQueryHookModule } from 'src/modules/task/query-hooks/task-query-hook.module';
 import { WorkspaceMemberQueryHookModule } from 'src/modules/workspace-member/query-hooks/workspace-member-query-hook.module';
@@ -31,6 +32,8 @@ import { WorkspaceMemberQueryHookModule } from 'src/modules/workspace-member/que
     PrecaturHonorariosModule,
     // Resumo da Negociação: espelho da análise + trava dos campos espelhados
     PrecaturDealSummaryModule,
+    // Campos de mão dupla negócio ↔ análise (Esfera, Honorários R$)
+    PrecaturSharedFieldsModule,
     TaskQueryHookModule,
     DiscoveryModule,
   ],

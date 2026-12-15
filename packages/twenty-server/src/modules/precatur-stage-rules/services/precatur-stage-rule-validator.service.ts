@@ -32,6 +32,7 @@ import {
   PRECATUR_STAGE_RULE_DEAL_OBJECT_NAME,
   PRECATUR_STAGE_RULE_LINKED_DEAL_KEY,
 } from 'src/modules/precatur-stage-rules/constants/precatur-stage-rule-deal-item.constant';
+import { PRECATUR_STAGE_RULE_ENTRY_ONLY_STAGES } from 'src/modules/precatur-stage-rules/constants/precatur-stage-rule-entry-only-stages.constant';
 import { PRECATUR_STAGE_RULE_OBJECT_NAME } from 'src/modules/precatur-stage-rules/constants/precatur-stage-rule-object-name.constant';
 import { PRECATUR_STAGE_RULE_OUTCOME_STAGES } from 'src/modules/precatur-stage-rules/constants/precatur-stage-rule-outcome-stages.constant';
 import { getPrecaturStagesToValidate } from 'src/modules/precatur-stage-rules/utils/get-precatur-stages-to-validate.util';
@@ -584,6 +585,8 @@ export class PrecaturStageRuleValidatorService {
             : (record[stageField.name] as string | null | undefined),
           targetValue: targetOption.value,
           outcomeStages: PRECATUR_STAGE_RULE_OUTCOME_STAGES,
+          entryOnlyStages: PRECATUR_STAGE_RULE_ENTRY_ONLY_STAGES,
+          isCreate,
         }).flatMap((stage) => requiredFieldNamesByStage.get(stage) ?? []),
       );
 

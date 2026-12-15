@@ -44,6 +44,81 @@ describe('getPrecaturStagesToValidate', () => {
     expect(run('DUE', 'DUE')).toEqual([]);
   });
 
+  describe('entry-only stages (Viabilidade do ente, before Novo Lead)', () => {
+    const dealOptions = [
+      'VIABILIDADE_ENTE',
+      'NOVO_LEAD',
+      'QUALIFICACAO',
+      'JURIDICO_NO_PIPELINE',
+      'PERDIDO',
+    ].map((value, position) => ({ value, position }));
+    const runDeal = (
+      currentValue: string | null,
+      targetValue: string,
+      isCreate = false,
+    ) =>
+      getPrecaturStagesToValidate({
+        options: dealOptions,
+        currentValue,
+        targetValue,
+        outcomeStages,
+        entryOnlyStages: ['VIABILIDADE_ENTE'],
+        isCreate,
+      });
+
+    it('should validate the stage when moving back into it', () => {
+      expect(runDeal('NOVO_LEAD', 'VIABILIDADE_ENTE')).toEqual([
+        'VIABILIDADE_ENTE',
+      ]);
+      expect(runDeal('JURIDICO_NO_PIPELINE', 'VIABILIDADE_ENTE')).toEqual([
+        'VIABILIDADE_ENTE',
+      ]);
+    });
+
+    it('should validate the stage when reopening into it from an outcome', () => {
+      expect(runDeal('PERDIDO', 'VIABILIDADE_ENTE')).toEqual([
+        'VIABILIDADE_ENTE',
+      ]);
+    });
+
+    it('should validate a record created directly in it', () => {
+      // Na criação o validador passa a primeira etapa como atual
+      expect(runDeal('VIABILIDADE_ENTE', 'VIABILIDADE_ENTE', true)).toEqual([
+        'VIABILIDADE_ENTE',
+      ]);
+    });
+
+    it('should not validate an edit that keeps the record in it', () => {
+      expect(runDeal('VIABILIDADE_ENTE', 'VIABILIDADE_ENTE')).toEqual([]);
+    });
+
+    it('should never accumulate it on the way', () => {
+      expect(runDeal(null, 'JURIDICO_NO_PIPELINE')).toEqual([
+        'NOVO_LEAD',
+        'QUALIFICACAO',
+        'JURIDICO_NO_PIPELINE',
+      ]);
+      expect(runDeal('VIABILIDADE_ENTE', 'JURIDICO_NO_PIPELINE', true)).toEqual(
+        ['NOVO_LEAD', 'QUALIFICACAO', 'JURIDICO_NO_PIPELINE'],
+      );
+      expect(runDeal('VIABILIDADE_ENTE', 'QUALIFICACAO')).toEqual([
+        'NOVO_LEAD',
+        'QUALIFICACAO',
+      ]);
+    });
+
+    it('should keep the default behavior without entry-only stages', () => {
+      expect(
+        getPrecaturStagesToValidate({
+          options: dealOptions,
+          currentValue: 'NOVO_LEAD',
+          targetValue: 'VIABILIDADE_ENTE',
+          outcomeStages,
+        }),
+      ).toEqual([]);
+    });
+  });
+
   it('should accumulate from an empty stage', () => {
     expect(run(null, 'DUE')).toEqual([
       'PRE_ANALISE_AUTOMATICA',
