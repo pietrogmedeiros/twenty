@@ -7,10 +7,15 @@ import { usePrecaturChatMemberColor } from '@/precatur-chat/hooks/usePrecaturCha
 import { type PrecaturChatMessage } from '@/precatur-chat/types/PrecaturChatMessage';
 import { formatPrecaturChatTime } from '@/precatur-chat/utils/formatPrecaturChatDay';
 import { getPrecaturChatReactionSummaries } from '@/precatur-chat/utils/getPrecaturChatReactionSummaries';
+import {
+  getPrecaturChatReactionPickerPlacement,
+  type PrecaturChatReactionPickerPlacement,
+} from '@/precatur-chat/utils/getPrecaturChatReactionPickerPlacement';
 import { PrecaturChatForwardIcon } from '@/precatur-chat/components/PrecaturChatForwardIcon';
 import { styled } from '@linaria/react';
 import { type KeyboardEvent, useState } from 'react';
 import { isDefined, getSafeUrl } from 'twenty-shared/utils';
+import { useDebouncedCallback } from 'use-debounce';
 import { Avatar } from 'twenty-ui/data-display';
 import {
   IconArrowBackUp,
@@ -28,6 +33,8 @@ import { themeCssVariables } from 'twenty-ui/theme-constants';
 const MESSAGE_ACTIONS_CLASS_NAME = 'precatur-chat-message-actions';
 // Com o seletor de reação aberto, a barra fica visível
 const MESSAGE_ACTIONS_OPEN_CLASS_NAME = 'precatur-chat-message-actions-open';
+
+const REACTION_PICKER_CLOSE_DELAY_IN_MS = 300;
 
 const StyledRow = styled.div<{ isOwn: boolean }>`
   align-items: flex-end;
@@ -356,6 +363,15 @@ export const PrecaturChatMessageItem = ({
   const forwardOrigin = message.encaminhadaDe;
   const hasBody = isDefined(message.body) && message.body.trim().length > 0;
   const [isReactionPickerOpen, setIsReactionPickerOpen] = useState(false);
+  const [reactionPickerPlacement, setReactionPickerPlacement] =
+    useState<PrecaturChatReactionPickerPlacement>('above');
+  // Sair da mensagem fecha o seletor com uma folga: passar o mouse de raspão
+  // pela borda a caminho do emoji não fecha mais
+  const closeReactionPickerLater = useDebouncedCallback(
+    () => setIsReactionPickerOpen(false),
+    REACTION_PICKER_CLOSE_DELAY_IN_MS,
+  );
+
   const reactionSummaries = getPrecaturChatReactionSummaries({
     reactions: message.reacoes,
     currentWorkspaceMemberId,
@@ -417,7 +433,12 @@ export const PrecaturChatMessageItem = ({
     <StyledRow
       isOwn={isOwn}
       data-precatur-chat-message-id={message.id}
-      onMouseLeave={() => setIsReactionPickerOpen(false)}
+      onMouseEnter={() => closeReactionPickerLater.cancel()}
+      onMouseLeave={() => {
+        if (isReactionPickerOpen) {
+          closeReactionPickerLater();
+        }
+      }}
     >
       <StyledAvatarSlot>
         {!isOwn &&
@@ -644,13 +665,23 @@ export const PrecaturChatMessageItem = ({
                 aria-label="Reagir"
                 aria-haspopup="menu"
                 aria-expanded={isReactionPickerOpen}
-                onClick={() => setIsReactionPickerOpen((isOpen) => !isOpen)}
+                onClick={(event) => {
+                  if (!isReactionPickerOpen) {
+                    setReactionPickerPlacement(
+                      getPrecaturChatReactionPickerPlacement(
+                        event.currentTarget,
+                      ),
+                    );
+                  }
+                  setIsReactionPickerOpen((isOpen) => !isOpen);
+                }}
               >
                 <IconMoodSmile size={16} />
               </StyledActionButton>
             )}
             {isDefined(onToggleReaction) && isReactionPickerOpen && (
               <PrecaturChatReactionPicker
+                placement={reactionPickerPlacement}
                 onSelect={onToggleReaction}
                 onClose={() => setIsReactionPickerOpen(false)}
               />

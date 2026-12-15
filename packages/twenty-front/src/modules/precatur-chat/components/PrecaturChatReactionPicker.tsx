@@ -1,19 +1,24 @@
 import { PRECATUR_CHAT_REACTION_EMOJIS } from '@/precatur-chat/constants/PrecaturChatReactionEmojis';
+import { type PrecaturChatReactionPickerPlacement } from '@/precatur-chat/utils/getPrecaturChatReactionPickerPlacement';
 import { styled } from '@linaria/react';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
-// Fica em cima da barra de ações (que já está por cima do balão)
-const StyledPicker = styled.div`
+// Colado na barra de ações (acima, ou abaixo quando não cabe em cima): sem
+// vão entre os dois, o mouse vai da barra ao emoji sem sair da mensagem
+const StyledPicker = styled.div<{
+  placement: PrecaturChatReactionPickerPlacement;
+}>`
   background: ${themeCssVariables.background.primary};
   border: 1px solid ${themeCssVariables.border.color.medium};
   border-radius: ${themeCssVariables.border.radius.pill};
+  bottom: ${({ placement }) => (placement === 'above' ? '100%' : 'auto')};
   box-shadow: ${themeCssVariables.boxShadow.light};
   display: flex;
   gap: 2px;
   padding: 2px ${themeCssVariables.spacing[1]};
   position: absolute;
   right: 0;
-  top: -36px;
+  top: ${({ placement }) => (placement === 'above' ? 'auto' : '100%')};
   z-index: 2;
 `;
 
@@ -38,15 +43,18 @@ const StyledEmojiButton = styled.button`
 `;
 
 type PrecaturChatReactionPickerProps = {
+  placement?: PrecaturChatReactionPickerPlacement;
   onSelect: (emoji: string) => void;
   onClose: () => void;
 };
 
 export const PrecaturChatReactionPicker = ({
+  placement = 'above',
   onSelect,
   onClose,
 }: PrecaturChatReactionPickerProps) => (
   <StyledPicker
+    placement={placement}
     role="menu"
     aria-label="Escolha uma reação"
     onKeyDown={(event) => {
