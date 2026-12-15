@@ -59,7 +59,10 @@ export const PrecaturChatPendingFileChip = ({
 
   return (
     <StyledPendingFile title={file.name}>
-      {isDefined(previewUrl) && <StyledThumbnail src={previewUrl} alt="" />}
+      {isDefined(previewUrl) && (
+        // Não arrastável: soltar a miniatura na conversa não deve anexar de novo
+        <StyledThumbnail src={previewUrl} alt="" draggable={false} />
+      )}
       <StyledName>{file.name}</StyledName>
       <IconX
         size={12}

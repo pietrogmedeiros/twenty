@@ -7,6 +7,7 @@ import { getPrecaturChatMentionedMemberIds } from '@/precatur-chat/utils/getPrec
 import {
   getPrecaturChatTransferFiles,
   isPrecaturChatFileDrag,
+  shouldPastePrecaturChatFiles,
 } from '@/precatur-chat/utils/getPrecaturChatTransferFiles';
 import { type PartialWorkspaceMember } from '@/settings/roles/types/RoleWithPartialMembers';
 import { useSnackBar } from '@/ui/feedback/snack-bar-manager/hooks/useSnackBar';
@@ -218,6 +219,20 @@ export const PrecaturChatComposer = ({
 
     let dragDepth = 0;
 
+    const resetDrag = () => {
+      dragDepth = 0;
+      setIsDragActive(false);
+    };
+
+    // Se o elemento que recebeu o "dragenter" some no meio do arraste (mensagem
+    // nova chegando, carregamento), o "dragleave" dele não vem: soltar em
+    // qualquer lugar, cancelar ou sair da janela zera o destaque
+    const handleWindowDragLeave = (event: DragEvent) => {
+      if (event.relatedTarget === null) {
+        resetDrag();
+      }
+    };
+
     const handleDragEnter = (event: DragEvent) => {
       if (!isPrecaturChatFileDrag(event.dataTransfer)) {
         return;
@@ -235,8 +250,10 @@ export const PrecaturChatComposer = ({
 
       event.preventDefault();
 
+      // "copy" também sem anexo: com "none" o navegador cancela o soltar e o
+      // aviso da conversa direta nunca apareceria
       if (isDefined(event.dataTransfer)) {
-        event.dataTransfer.dropEffect = canAttach ? 'copy' : 'none';
+        event.dataTransfer.dropEffect = 'copy';
       }
     };
 
@@ -257,10 +274,20 @@ export const PrecaturChatComposer = ({
         return;
       }
 
+      resetDrag();
+
+      const files = getPrecaturChatTransferFiles(event.dataTransfer, {
+        source: 'drop',
+      });
+
+      // Imagem arrastada de dentro da própria página (sem arquivo de verdade):
+      // fica o comportamento normal do navegador
+      if (files.length === 0) {
+        return;
+      }
+
       event.preventDefault();
       event.stopPropagation();
-      dragDepth = 0;
-      setIsDragActive(false);
 
       if (!canAttach) {
         enqueueInfoSnackBar({
@@ -270,7 +297,7 @@ export const PrecaturChatComposer = ({
         return;
       }
 
-      addPendingFiles(getPrecaturChatTransferFiles(event.dataTransfer));
+      addPendingFiles(files);
       textAreaRef.current?.focus();
     };
 
@@ -278,32 +305,39 @@ export const PrecaturChatComposer = ({
     dropTarget.addEventListener('dragover', handleDragOver);
     dropTarget.addEventListener('dragleave', handleDragLeave);
     dropTarget.addEventListener('drop', handleDrop);
+    window.addEventListener('drop', resetDrag);
+    window.addEventListener('dragend', resetDrag);
+    window.addEventListener('dragleave', handleWindowDragLeave);
 
     return () => {
       dropTarget.removeEventListener('dragenter', handleDragEnter);
       dropTarget.removeEventListener('dragover', handleDragOver);
       dropTarget.removeEventListener('dragleave', handleDragLeave);
       dropTarget.removeEventListener('drop', handleDrop);
+      window.removeEventListener('drop', resetDrag);
+      window.removeEventListener('dragend', resetDrag);
+      window.removeEventListener('dragleave', handleWindowDragLeave);
     };
   }, [addPendingFiles, canAttach, dropTargetRef, enqueueInfoSnackBar]);
 
-  // Ctrl+V de print (ou de arquivo copiado no Windows) anexa. Se a área de
-  // transferência também traz texto (célula do Excel, trecho do Word), cola só
-  // o texto, como antes: a imagem que acompanha não é o que a pessoa quer.
+  // Ctrl+V de print (ou de arquivo copiado) anexa; com texto junto, cola só o
+  // texto (regra em shouldPastePrecaturChatFiles)
   const handlePaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
     if (!canAttach) {
       return;
     }
 
-    const hasText = event.clipboardData.getData('text/plain').trim() !== '';
+    const files = getPrecaturChatTransferFiles(event.clipboardData, {
+      source: 'paste',
+      startIndex: pendingFiles.length,
+    });
 
-    if (hasText) {
-      return;
-    }
-
-    const files = getPrecaturChatTransferFiles(event.clipboardData);
-
-    if (files.length === 0) {
+    if (
+      !shouldPastePrecaturChatFiles({
+        text: event.clipboardData.getData('text/plain'),
+        files,
+      })
+    ) {
       return;
     }
 
@@ -382,19 +416,23 @@ export const PrecaturChatComposer = ({
     }
 
     const body = text.trim();
+    // Arquivo solto durante o envio fica para a próxima mensagem
+    const sentFiles = pendingFiles;
     const wasSent = await onSend({
       body,
       mentionedWorkspaceMemberIds: getPrecaturChatMentionedMemberIds(
         body,
         workspaceMembers,
       ),
-      files: pendingFiles,
+      files: sentFiles,
       replyToMessageId: replyTarget?.messageId,
     });
 
     if (wasSent) {
       setText('');
-      setPendingFiles([]);
+      setPendingFiles((currentFiles) =>
+        currentFiles.filter((file) => !sentFiles.includes(file)),
+      );
       closeMentionMenu();
       onCancelReply?.();
       requestAnimationFrame(resizeTextArea);

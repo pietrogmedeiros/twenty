@@ -49,7 +49,7 @@ export const extractFileInfoOrThrow = async ({
     (await detectFileType(file)) ?? {};
 
   if (isDefined(detectedExt) && isDefined(detectedMime)) {
-    // .docx/.xlsx/.pptx que o detector s? reconhece como zip gen?rico
+    // .docx/.xlsx/.pptx que o detector só reconhece como zip genérico
     const fixedMimeType = fixZipBasedOfficeMimeType({
       mimeType: detectedMime,
       filename,
