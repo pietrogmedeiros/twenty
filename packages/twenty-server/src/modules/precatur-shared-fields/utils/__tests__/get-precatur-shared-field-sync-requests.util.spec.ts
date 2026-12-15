@@ -7,7 +7,7 @@ import {
 const pairs = PRECATUR_SHARED_FIELD_PAIRS;
 
 describe('getPrecaturSharedFieldDealSyncRequests', () => {
-  it('should ask to copy the changed shared fields to the analysis', () => {
+  it('should ask to copy the changed shared fields to the analysis, with the value of the event', () => {
     expect(
       getPrecaturSharedFieldDealSyncRequests({
         action: 'updated',
@@ -29,6 +29,7 @@ describe('getPrecaturSharedFieldDealSyncRequests', () => {
         mode: 'dealToAnalysis',
         actorMemberId: 'closer',
         changedFieldNames: new Set(['tags']),
+        sourceValues: { tags: ['ESTADUAL'] },
       },
     ]);
   });
@@ -57,22 +58,25 @@ describe('getPrecaturSharedFieldDealSyncRequests', () => {
     expect(request.changedFieldNames).toEqual(
       new Set(['analiseHonorariosValor']),
     );
+    expect(request.sourceValues).toEqual({
+      analiseHonorariosValor: { amountMicros: 2 },
+    });
   });
 
   it('should ignore other fields and other actions', () => {
-    const event = {
-      properties: {
-        before: { id: 'deal-1', name: 'A' },
-        after: { id: 'deal-1', name: 'B' },
-        diff: { name: {} },
-      },
-    };
-
     expect(
       getPrecaturSharedFieldDealSyncRequests({
         action: 'updated',
         pairs,
-        events: [event],
+        events: [
+          {
+            properties: {
+              before: { id: 'deal-1', name: 'A' },
+              after: { id: 'deal-1', name: 'B' },
+              diff: { name: {} },
+            },
+          },
+        ],
       }),
     ).toEqual([]);
     expect(
@@ -88,28 +92,43 @@ describe('getPrecaturSharedFieldDealSyncRequests', () => {
 });
 
 describe('getPrecaturSharedFieldAnalysisSyncRequests', () => {
-  it('should reconcile preferring the analysis when it is created or restored', () => {
-    for (const action of ['created', 'restored'] as const) {
-      expect(
-        getPrecaturSharedFieldAnalysisSyncRequests({
-          action,
-          pairs,
-          events: [
-            {
-              workspaceMemberId: 'lawyer',
-              properties: { after: { id: 'an-1', negociacaoId: 'deal-1' } },
-            },
-          ],
-        }),
-      ).toEqual([
-        {
-          dealId: 'deal-1',
-          mode: 'preferAnalysis',
-          actorMemberId: 'lawyer',
-          analysisId: 'an-1',
-        },
-      ]);
-    }
+  const event = (after: Record<string, unknown>) => ({
+    workspaceMemberId: 'lawyer',
+    properties: { after },
+  });
+
+  it('should prefer the analysis only when it is created (it comes from the calculator)', () => {
+    expect(
+      getPrecaturSharedFieldAnalysisSyncRequests({
+        action: 'created',
+        pairs,
+        events: [event({ id: 'an-1', negociacaoId: 'deal-1' })],
+      }),
+    ).toEqual([
+      {
+        dealId: 'deal-1',
+        mode: 'preferAnalysis',
+        actorMemberId: 'lawyer',
+        analysisId: 'an-1',
+      },
+    ]);
+  });
+
+  it('should prefer the deal when the analysis is restored', () => {
+    expect(
+      getPrecaturSharedFieldAnalysisSyncRequests({
+        action: 'restored',
+        pairs,
+        events: [event({ id: 'an-1', negociacaoId: 'deal-1' })],
+      }),
+    ).toEqual([
+      {
+        dealId: 'deal-1',
+        mode: 'preferDeal',
+        actorMemberId: 'lawyer',
+        analysisId: 'an-1',
+      },
+    ]);
   });
 
   it('should skip an analysis without a deal', () => {
@@ -117,7 +136,7 @@ describe('getPrecaturSharedFieldAnalysisSyncRequests', () => {
       getPrecaturSharedFieldAnalysisSyncRequests({
         action: 'created',
         pairs,
-        events: [{ properties: { after: { id: 'an-1', negociacaoId: null } } }],
+        events: [event({ id: 'an-1', negociacaoId: null })],
       }),
     ).toEqual([]);
   });
@@ -149,11 +168,12 @@ describe('getPrecaturSharedFieldAnalysisSyncRequests', () => {
         actorMemberId: 'lawyer',
         analysisId: 'an-1',
         changedFieldNames: new Set(['esfera']),
+        sourceValues: { esfera: ['FEDERAL'] },
       },
     ]);
   });
 
-  it('should reconcile both deals when the analysis moves to another deal', () => {
+  it('should prefer the deal on both sides when the analysis is linked or adopted by another deal', () => {
     expect(
       getPrecaturSharedFieldAnalysisSyncRequests({
         action: 'updated',
@@ -165,15 +185,28 @@ describe('getPrecaturSharedFieldAnalysisSyncRequests', () => {
               after: { id: 'an-1', negociacaoId: 'deal-new' },
             },
           },
+          {
+            properties: {
+              // Análise solta adotada por um negócio
+              before: { id: 'an-2', negociacaoId: null },
+              after: { id: 'an-2', negociacaoId: 'deal-3' },
+            },
+          },
         ],
       }),
     ).toEqual([
       { dealId: 'deal-old', mode: 'preferDeal', actorMemberId: undefined },
       {
         dealId: 'deal-new',
-        mode: 'preferAnalysis',
+        mode: 'preferDeal',
         actorMemberId: undefined,
         analysisId: 'an-1',
+      },
+      {
+        dealId: 'deal-3',
+        mode: 'preferDeal',
+        actorMemberId: undefined,
+        analysisId: 'an-2',
       },
     ]);
   });

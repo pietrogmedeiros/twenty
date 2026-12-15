@@ -22,8 +22,8 @@ const run = (
   mode: PrecaturSharedFieldSyncMode,
   changedFieldNames?: string[],
   allowedValues: PrecaturSharedFieldAllowedValues = ALLOWED,
-) =>
-  getPrecaturSharedFieldUpdates({
+) => {
+  const { dealUpdate, analysisUpdate } = getPrecaturSharedFieldUpdates({
     deal,
     analysis,
     pairs: PRECATUR_SHARED_FIELD_PAIRS,
@@ -34,7 +34,39 @@ const run = (
       : undefined,
   });
 
+  return { dealUpdate, analysisUpdate };
+};
+
 describe('getPrecaturSharedFieldUpdates', () => {
+  it('should keep the target and warn when no option of the source exists there', () => {
+    const allowed: PrecaturSharedFieldAllowedValues = {
+      deal: new Map([['tags', new Set([...SPHERES, 'SO_NO_NEGOCIO'])]]),
+      analysis: new Map([['esfera', SPHERES]]),
+    };
+
+    expect(
+      getPrecaturSharedFieldUpdates({
+        deal: { tags: ['SO_NO_NEGOCIO'] },
+        analysis: { esfera: ['FEDERAL'] },
+        pairs: PRECATUR_SHARED_FIELD_PAIRS,
+        mode: 'dealToAnalysis',
+        allowedValues: allowed,
+        changedFieldNames: new Set(['tags']),
+      }),
+    ).toEqual({
+      dealUpdate: {},
+      analysisUpdate: {},
+      warnings: ['tags → esfera: nenhuma opção existe no destino'],
+    });
+  });
+
+  it('should still copy a real clearing (empty source) to the other side', () => {
+    expect(
+      run({ tags: null }, { esfera: ['FEDERAL'] }, 'dealToAnalysis', ['tags'])
+        .analysisUpdate,
+    ).toEqual({ esfera: null });
+  });
+
   it('should copy what the person changed on the deal to the analysis', () => {
     expect(
       run(

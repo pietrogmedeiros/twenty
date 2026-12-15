@@ -3,8 +3,8 @@ import { isDefined } from 'twenty-shared/utils';
 type StageOption = { value: string; position: number };
 
 // Etapas cujas regras valem para a mudança current → target.
-// entryOnlyStages: etapas cobradas só quando são o destino (em qualquer
-// direção, inclusive o registro nascendo nela) e nunca acumuladas no caminho.
+// entryOnlyStages: etapas cobradas só quando um registro existente vai para
+// elas (em qualquer direção; criar não cobra) e nunca acumuladas no caminho.
 // isCreate: o registro está nascendo; currentValue é a primeira etapa.
 export const getPrecaturStagesToValidate = ({
   options,
@@ -27,9 +27,11 @@ export const getPrecaturStagesToValidate = ({
     return [];
   }
 
-  // Entrar na etapa (de qualquer lugar, ou nascendo nela) cobra a regra dela
+  // Registro existente entrando na etapa (de qualquer lugar) cobra a regra
+  // dela. Criar não cobra: o "+" da coluna do Kanban cria o registro na hora,
+  // só com a etapa, e os campos são preenchidos depois.
   if (entryOnlyStages.includes(targetValue)) {
-    return isCreate || currentValue !== targetValue ? [targetValue] : [];
+    return !isCreate && currentValue !== targetValue ? [targetValue] : [];
   }
 
   if (currentValue === targetValue) {

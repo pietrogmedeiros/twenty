@@ -23,6 +23,7 @@ import {
 import { type PrecaturSharedFieldSyncRequest } from 'src/modules/precatur-shared-fields/utils/get-precatur-shared-field-sync-requests.util';
 import {
   getPrecaturSharedFieldUpdates,
+  isSamePrecaturSharedFieldValue,
   type PrecaturSharedFieldAllowedValues,
 } from 'src/modules/precatur-shared-fields/utils/get-precatur-shared-field-updates.util';
 
@@ -42,6 +43,8 @@ type SharedFieldsSetup = {
 @Injectable()
 export class PrecaturSharedFieldsService {
   private readonly logger = new Logger(PrecaturSharedFieldsService.name);
+  // Fim da fila de cada negócio (ver runExclusivePerDeal)
+  private readonly queueByDealId = new Map<string, Promise<void>>();
 
   constructor(
     private readonly globalWorkspaceOrmManager: GlobalWorkspaceOrmManager,
@@ -151,9 +154,11 @@ export class PrecaturSharedFieldsService {
     // estado já acertado pelo anterior
     for (const request of requests) {
       try {
-        await this.globalWorkspaceOrmManager.executeInWorkspaceContext(
-          () => this.syncOne(workspaceId, request, setup),
-          buildPrecaturActorAuthContext(workspaceId, request.actorMemberId),
+        await this.runExclusivePerDeal(request.dealId, () =>
+          this.globalWorkspaceOrmManager.executeInWorkspaceContext(
+            () => this.syncOne(workspaceId, request, setup),
+            buildPrecaturActorAuthContext(workspaceId, request.actorMemberId),
+          ),
         );
       } catch (error) {
         // Um negócio com problema não impede os outros do lote
@@ -211,14 +216,34 @@ export class PrecaturSharedFieldsService {
       return;
     }
 
-    const { dealUpdate, analysisUpdate } = getPrecaturSharedFieldUpdates({
-      deal,
-      analysis: latestAnalysis,
+    // Evento superado: a origem já não tem o valor que o evento trouxe (alguém
+    // mudou de novo, ou a cópia vinda do outro lado chegou antes). O evento
+    // mais novo cuida; copiar agora trocaria os valores entre os lados.
+    const changedFieldNames = this.withoutSupersededFields(
+      request,
+      request.mode === 'dealToAnalysis' ? deal : latestAnalysis,
       pairs,
-      mode: request.mode,
-      allowedValues,
-      changedFieldNames: request.changedFieldNames,
-    });
+    );
+
+    if (isDefined(changedFieldNames) && changedFieldNames.size === 0) {
+      return;
+    }
+
+    const { dealUpdate, analysisUpdate, warnings } =
+      getPrecaturSharedFieldUpdates({
+        deal,
+        analysis: latestAnalysis,
+        pairs,
+        mode: request.mode,
+        allowedValues,
+        changedFieldNames,
+      });
+
+    for (const warning of warnings) {
+      this.logger.warn(
+        `Shared fields: deal ${deal.id} / analysis ${latestAnalysis.id} not copied (${warning})`,
+      );
+    }
 
     if (
       Object.keys(dealUpdate).length === 0 &&
@@ -243,6 +268,69 @@ export class PrecaturSharedFieldsService {
         { id: deal.id },
         { ...dealUpdate, updatedBy: actor },
       );
+    }
+  }
+
+  // Campos do evento cujo valor atual na origem ainda é o que o evento trouxe.
+  // Sem campos/valores no pedido (criada, apagada...): nada a conferir.
+  private withoutSupersededFields(
+    request: PrecaturSharedFieldSyncRequest,
+    sourceRecord: RecordValues,
+    pairs: PrecaturSharedFieldPair[],
+  ): Set<string> | undefined {
+    const { changedFieldNames, sourceValues } = request;
+
+    if (!isDefined(changedFieldNames) || !isDefined(sourceValues)) {
+      return changedFieldNames;
+    }
+
+    const kindByFieldName = new Map(
+      pairs.flatMap(({ dealField, analysisField, kind }) => [
+        [dealField, kind],
+        [analysisField, kind],
+      ]),
+    );
+
+    return new Set(
+      [...changedFieldNames].filter((fieldName) => {
+        const kind = kindByFieldName.get(fieldName);
+
+        return (
+          isDefined(kind) &&
+          isSamePrecaturSharedFieldValue(
+            kind,
+            sourceRecord[fieldName],
+            sourceValues[fieldName],
+          )
+        );
+      }),
+    );
+  }
+
+  // Um negócio por vez neste processo: os listeners do negócio e da análise
+  // rodam em paralelo, e sem a fila os dois lados poderiam se copiar ao mesmo
+  // tempo e trocar os valores. Vale para UM processo; com mais de uma réplica
+  // a conferência de evento superado (withoutSupersededFields) ainda impede o
+  // laço.
+  private async runExclusivePerDeal<T>(
+    dealId: string,
+    task: () => Promise<T>,
+  ): Promise<T> {
+    const previous = this.queueByDealId.get(dealId) ?? Promise.resolve();
+    const run = previous.then(task, task);
+    const tail = run.then(
+      () => undefined,
+      () => undefined,
+    );
+
+    this.queueByDealId.set(dealId, tail);
+
+    try {
+      return await run;
+    } finally {
+      if (this.queueByDealId.get(dealId) === tail) {
+        this.queueByDealId.delete(dealId);
+      }
     }
   }
 

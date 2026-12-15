@@ -81,11 +81,11 @@ describe('getPrecaturStagesToValidate', () => {
       ]);
     });
 
-    it('should validate a record created directly in it', () => {
+    it('should not validate a record created directly in it (Kanban "+")', () => {
       // Na criação o validador passa a primeira etapa como atual
-      expect(runDeal('VIABILIDADE_ENTE', 'VIABILIDADE_ENTE', true)).toEqual([
-        'VIABILIDADE_ENTE',
-      ]);
+      expect(runDeal('VIABILIDADE_ENTE', 'VIABILIDADE_ENTE', true)).toEqual([]);
+      // Mesmo que a primeira etapa fosse outra
+      expect(runDeal('NOVO_LEAD', 'VIABILIDADE_ENTE', true)).toEqual([]);
     });
 
     it('should not validate an edit that keeps the record in it', () => {

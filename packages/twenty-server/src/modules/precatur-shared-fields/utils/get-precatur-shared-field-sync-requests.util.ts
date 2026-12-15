@@ -31,8 +31,11 @@ export type PrecaturSharedFieldSyncRequest = {
   actorMemberId: string | undefined;
   // Copiar da análise só vale se ela for a mais recente do negócio
   analysisId?: string;
-  // dealToAnalysis / analysisToDeal: campos (da origem) que mudaram
+  // dealToAnalysis / analysisToDeal: campos (da origem) que mudaram e o valor
+  // que eles tinham depois do evento. Se a origem já tem outro valor quando
+  // chega a vez do evento, ele foi superado (um evento mais novo cuida).
   changedFieldNames?: Set<string>;
+  sourceValues?: RecordValues;
 };
 
 // Campos que mudaram: os citados no diff e, por garantia, os que diferem entre
@@ -65,6 +68,17 @@ const getChangedFieldNames = (
 
   return changed;
 };
+
+const pickValues = (
+  record: RecordValues | null | undefined,
+  fieldNames: Set<string>,
+): RecordValues =>
+  Object.fromEntries(
+    [...fieldNames].map((fieldName) => [
+      fieldName,
+      record?.[fieldName] ?? null,
+    ]),
+  );
 
 const getDealId = (record: RecordValues | null | undefined) => {
   const dealId = record?.[PRECATUR_SHARED_FIELDS_ANALYSIS_DEAL_FIELD];
@@ -106,17 +120,21 @@ export const getPrecaturSharedFieldDealSyncRequests = ({
         mode: 'dealToAnalysis' as const,
         actorMemberId: event.workspaceMemberId,
         changedFieldNames,
+        sourceValues: pickValues(event.properties.after, changedFieldNames),
       },
     ];
   });
 };
 
 // Eventos da ANÁLISE:
-// - criada / restaurada → ela pode ter virado a mais recente (preferAnalysis)
-// - ligada a outro negócio → o novo recebe (preferAnalysis), o antigo acerta
-//   com a análise que sobrou (preferDeal)
+// - criada → ela é a mais recente; com os dois lados preenchidos vale ela,
+//   que vem da calculadora (preferAnalysis)
+// - restaurada, ou ligada/adotada por um negócio → vale o negócio; a análise
+//   pode trazer valor velho ou de outro caso (preferDeal)
+// - ligada a outro negócio → o antigo acerta com a que sobrou (preferDeal)
 // - campo compartilhado mudou → copia para o negócio (analysisToDeal)
 // - apagada / destruída → o negócio acerta com a que sobrou (preferDeal)
+// Em todos, o lado vazio recebe do outro.
 export const getPrecaturSharedFieldAnalysisSyncRequests = ({
   action,
   events,
@@ -142,7 +160,7 @@ export const getPrecaturSharedFieldAnalysisSyncRequests = ({
         if (isDefined(dealId)) {
           requests.push({
             dealId,
-            mode: 'preferAnalysis',
+            mode: action === 'created' ? 'preferAnalysis' : 'preferDeal',
             actorMemberId,
             analysisId,
           });
@@ -174,7 +192,7 @@ export const getPrecaturSharedFieldAnalysisSyncRequests = ({
           if (isDefined(currentDealId)) {
             requests.push({
               dealId: currentDealId,
-              mode: 'preferAnalysis',
+              mode: 'preferDeal',
               actorMemberId,
               analysisId,
             });
@@ -194,6 +212,7 @@ export const getPrecaturSharedFieldAnalysisSyncRequests = ({
             actorMemberId,
             analysisId,
             changedFieldNames,
+            sourceValues: pickValues(after, changedFieldNames),
           });
         }
         break;

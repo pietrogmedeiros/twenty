@@ -10,12 +10,12 @@ type RecordValues = Record<string, unknown>;
 // Como acertar os dois lados:
 // - dealToAnalysis / analysisToDeal: uma pessoa mudou um lado; o outro fica
 //   igual (inclusive quando ela apagou o valor)
-// - preferAnalysis: a análise passou a ser a mais recente do negócio (criada,
-//   ligada a ele, restaurada). Lado vazio recebe do outro; os dois preenchidos
-//   e diferentes: vale a análise (vem da calculadora)
-// - preferDeal: a análise mais recente mudou porque outra saiu (apagada,
-//   ligada a outro negócio). Lado vazio recebe do outro; os dois preenchidos e
-//   diferentes: vale o negócio (era o valor em uso)
+// - preferAnalysis: análise CRIADA (vem da calculadora). Lado vazio recebe do
+//   outro; os dois preenchidos e diferentes: vale a análise
+// - preferDeal: a análise mais recente do negócio mudou por outro motivo
+//   (restaurada, ligada/adotada, apagada, ligada a outro negócio). Lado vazio
+//   recebe do outro; os dois preenchidos e diferentes: vale o negócio (era o
+//   valor em uso; a análise pode trazer valor velho ou de outro caso)
 export type PrecaturSharedFieldSyncMode =
   | 'dealToAnalysis'
   | 'analysisToDeal'
@@ -86,6 +86,16 @@ const toComparable = (kind: PrecaturSharedFieldKind, value: unknown) => {
   return currency.amountMicros === null ? 'null' : JSON.stringify(currency);
 };
 
+export const isSamePrecaturSharedFieldValue = (
+  kind: PrecaturSharedFieldKind,
+  valueA: unknown,
+  valueB: unknown,
+): boolean => toComparable(kind, valueA) === toComparable(kind, valueB);
+
+// A origem tem valor, mas nenhuma opção dela existe no destino: não grava
+// (gravar seria apagar o destino) e avisa
+const NO_COMMON_OPTION = Symbol('NO_COMMON_OPTION');
+
 // Valor que o destino deve ter para ficar igual à origem. Seleção: só as
 // opções que o destino tem; o que a origem não consegue representar (opção
 // que só existe no destino) é mantido no destino.
@@ -106,9 +116,15 @@ const toTargetValue = ({
     return toCurrency(sourceValue);
   }
 
-  const copied = toMultiSelectValues(sourceValue).filter(
+  const sourceValues = toMultiSelectValues(sourceValue);
+  const copied = sourceValues.filter(
     (value) => !isDefined(targetAllowed) || targetAllowed.has(value),
   );
+
+  if (sourceValues.length > 0 && copied.length === 0) {
+    return NO_COMMON_OPTION;
+  }
+
   const keptInTarget = isDefined(sourceAllowed)
     ? toMultiSelectValues(targetValue).filter(
         (value) => !sourceAllowed.has(value) && !copied.includes(value),
@@ -120,8 +136,9 @@ const toTargetValue = ({
 };
 
 // O que gravar em cada lado. Só entra o que muda (sem diferença: objetos
-// vazios), por isso a cópia de volta não vira laço. fieldNames: em
+// vazios), por isso a cópia de volta não vira laço. changedFieldNames: em
 // dealToAnalysis/analysisToDeal, os campos (do lado de origem) que mudaram.
+// warnings: cópias puladas (seleção sem opção em comum).
 export const getPrecaturSharedFieldUpdates = ({
   deal,
   analysis,
@@ -136,9 +153,14 @@ export const getPrecaturSharedFieldUpdates = ({
   mode: PrecaturSharedFieldSyncMode;
   allowedValues: PrecaturSharedFieldAllowedValues;
   changedFieldNames?: ReadonlySet<string>;
-}): { dealUpdate: RecordValues; analysisUpdate: RecordValues } => {
+}): {
+  dealUpdate: RecordValues;
+  analysisUpdate: RecordValues;
+  warnings: string[];
+} => {
   const dealUpdate: RecordValues = {};
   const analysisUpdate: RecordValues = {};
+  const warnings: string[] = [];
 
   for (const { dealField, analysisField, kind } of pairs) {
     const dealValue = deal[dealField];
@@ -169,34 +191,41 @@ export const getPrecaturSharedFieldUpdates = ({
         break;
     }
 
-    if (direction === 'toAnalysis') {
-      const value = toTargetValue({
-        kind,
-        sourceValue: dealValue,
-        targetValue: analysisValue,
-        sourceAllowed: dealAllowed,
-        targetAllowed: analysisAllowed,
-      });
-
-      if (toComparable(kind, value) !== toComparable(kind, analysisValue)) {
-        analysisUpdate[analysisField] = value;
-      }
+    if (direction === null) {
+      continue;
     }
 
-    if (direction === 'toDeal') {
-      const value = toTargetValue({
-        kind,
-        sourceValue: analysisValue,
-        targetValue: dealValue,
-        sourceAllowed: analysisAllowed,
-        targetAllowed: dealAllowed,
-      });
+    const [sourceValue, targetValue, sourceAllowed, targetAllowed] =
+      direction === 'toAnalysis'
+        ? [dealValue, analysisValue, dealAllowed, analysisAllowed]
+        : [analysisValue, dealValue, analysisAllowed, dealAllowed];
+    const value = toTargetValue({
+      kind,
+      sourceValue,
+      targetValue,
+      sourceAllowed,
+      targetAllowed,
+    });
 
-      if (toComparable(kind, value) !== toComparable(kind, dealValue)) {
-        dealUpdate[dealField] = value;
-      }
+    if (value === NO_COMMON_OPTION) {
+      warnings.push(
+        direction === 'toAnalysis'
+          ? `${dealField} → ${analysisField}: nenhuma opção existe no destino`
+          : `${analysisField} → ${dealField}: nenhuma opção existe no destino`,
+      );
+      continue;
+    }
+
+    if (isSamePrecaturSharedFieldValue(kind, value, targetValue)) {
+      continue;
+    }
+
+    if (direction === 'toAnalysis') {
+      analysisUpdate[analysisField] = value;
+    } else {
+      dealUpdate[dealField] = value;
     }
   }
 
-  return { dealUpdate, analysisUpdate };
+  return { dealUpdate, analysisUpdate, warnings };
 };
