@@ -20,7 +20,7 @@ import { getPrecaturChatThreadKey } from '@/precatur-chat/utils/getPrecaturChatT
 import { useSnackBar } from '@/ui/feedback/snack-bar-manager/hooks/useSnackBar';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { styled } from '@linaria/react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AppPath } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
@@ -71,6 +71,7 @@ export const PrecaturChatThread = ({
   highlightedMessageId,
   onTargetRecordLabelResolved,
 }: PrecaturChatThreadProps) => {
+  const threadRef = useRef<HTMLDivElement>(null);
   const target = { targetObjectNameSingular, targetRecordId };
 
   const currentWorkspaceMember = useAtomStateValue(currentWorkspaceMemberState);
@@ -205,7 +206,7 @@ export const PrecaturChatThread = ({
   };
 
   return (
-    <StyledThread>
+    <StyledThread ref={threadRef}>
       <PrecaturChatMessageList
         messages={messages}
         readStates={readStates}
@@ -231,6 +232,7 @@ export const PrecaturChatThread = ({
         onSend={handleSend}
         replyTarget={replyTarget}
         onCancelReply={() => setReplyTarget(null)}
+        dropTargetRef={threadRef}
       />
       {isDefined(messageToForward) && (
         <PrecaturChatForwardPicker

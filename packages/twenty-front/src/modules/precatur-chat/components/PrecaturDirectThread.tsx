@@ -13,7 +13,7 @@ import { mapPrecaturDirectMessageToChatMessage } from '@/precatur-chat/utils/map
 import { useSnackBar } from '@/ui/feedback/snack-bar-manager/hooks/useSnackBar';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { styled } from '@linaria/react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import { isDefined } from 'twenty-shared/utils';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
@@ -41,6 +41,7 @@ export const PrecaturDirectThread = ({
   otherMemberId,
   otherMemberName,
 }: PrecaturDirectThreadProps) => {
+  const threadRef = useRef<HTMLDivElement>(null);
   const currentWorkspaceMember = useAtomStateValue(currentWorkspaceMemberState);
   const currentWorkspaceMembers = useAtomStateValue(
     currentWorkspaceMembersState,
@@ -139,7 +140,7 @@ export const PrecaturDirectThread = ({
   };
 
   return (
-    <StyledThread>
+    <StyledThread ref={threadRef}>
       <PrecaturChatMessageList
         messages={chatMessages}
         readStates={readStates}
@@ -167,6 +168,7 @@ export const PrecaturDirectThread = ({
         onCancelReply={() => setReplyTarget(null)}
         canAttach={false}
         placeholder={`Mensagem para ${otherMemberName}`}
+        dropTargetRef={threadRef}
       />
     </StyledThread>
   );

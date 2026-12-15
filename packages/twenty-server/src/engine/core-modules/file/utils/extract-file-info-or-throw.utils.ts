@@ -12,6 +12,7 @@ import {
 import { detectPdf } from '@file-type/pdf';
 import { TWENTY_MIME_POLICY } from 'src/engine/core-modules/file/constants/twenty-mime-policy.constant';
 import { buildFileInfo } from 'src/engine/core-modules/file/utils/build-file-info.utils';
+import { fixZipBasedOfficeMimeType } from 'src/engine/core-modules/file/utils/fix-zip-based-office-mime-type.utils';
 
 const fileTypeParser = new FileTypeParser({
   customDetectors: [detectPdf],
@@ -48,6 +49,16 @@ export const extractFileInfoOrThrow = async ({
     (await detectFileType(file)) ?? {};
 
   if (isDefined(detectedExt) && isDefined(detectedMime)) {
+    // .docx/.xlsx/.pptx que o detector só reconhece como zip genérico
+    const fixedMimeType = fixZipBasedOfficeMimeType({
+      mimeType: detectedMime,
+      filename,
+    });
+
+    if (fixedMimeType !== detectedMime) {
+      return { mimeType: fixedMimeType, ext: declaredExt.toLowerCase() };
+    }
+
     return {
       mimeType: detectedMime,
       ext: detectedExt,
