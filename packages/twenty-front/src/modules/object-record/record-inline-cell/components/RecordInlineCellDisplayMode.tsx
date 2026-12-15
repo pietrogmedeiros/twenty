@@ -8,9 +8,13 @@ import {
   type RecordInlineCellContextProps,
 } from '@/object-record/record-inline-cell/components/RecordInlineCellContext';
 import { RecordInlineCellButton } from '@/object-record/record-inline-cell/components/RecordInlineCellEditButton';
+import { usePrecaturFieldCopyText } from '@/precatur-fields/hooks/usePrecaturFieldCopyText';
 import { useLingui } from '@lingui/react/macro';
 import { useContext } from 'react';
+import { isDefined } from 'twenty-shared/utils';
+import { IconCopy } from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
+import { useCopyToClipboard } from '~/hooks/useCopyToClipboard';
 
 const StyledRecordInlineCellNormalModeOuterContainer = styled.div<
   Pick<
@@ -65,6 +69,26 @@ const StyledEmptyField = styled.div`
   height: 20px;
 `;
 
+const RecordInlineCellCopyButton = () => {
+  const { t } = useLingui();
+  const copyText = usePrecaturFieldCopyText();
+  const { copyToClipboard } = useCopyToClipboard();
+
+  if (!isDefined(copyText)) {
+    return null;
+  }
+
+  return (
+    // O clique copia e não chega ao card (não abre a edição nem o registro)
+    <div onClick={(event) => event.stopPropagation()}>
+      <RecordInlineCellButton
+        Icon={IconCopy}
+        onClick={() => copyToClipboard(copyText, t`Text copied to clipboard`)}
+      />
+    </div>
+  );
+};
+
 export const RecordInlineCellDisplayMode = ({
   children,
   onClick,
@@ -107,6 +131,11 @@ export const RecordInlineCellDisplayMode = ({
 
   const isFieldInputOnly = useIsFieldInputOnly();
 
+  // Precatur: copiar só passando o mouse, sem abrir a edição (vale também
+  // para campo só de leitura, como os espelhados da análise). O texto só é
+  // calculado com o mouse em cima (não pesa nos cards do kanban)
+  const showCopyButton = isHovered && !editModeContentOnly && !isForbidden;
+
   // Com o nome do campo já visível ao lado (painel do card), o vazio é só "—";
   // sem o nome (kanban, calendário), o placeholder continua sendo o nome do campo.
   const emptyPlaceHolder = isMultiline ? '—' : (label ?? t`Empty`);
@@ -132,6 +161,7 @@ export const RecordInlineCellDisplayMode = ({
           ) : null}
         </StyledRecordInlineCellNormalModeInnerContainer>
       </StyledRecordInlineCellNormalModeOuterContainer>
+      {showCopyButton && <RecordInlineCellCopyButton />}
       {showEditButton && (
         <RecordInlineCellButton Icon={buttonIcon} onClick={onClick} />
       )}

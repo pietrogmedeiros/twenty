@@ -1,3 +1,4 @@
+import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
 import { metadataStoreState } from '@/metadata-store/states/metadataStoreState';
 import { type FlatObjectMetadataItem } from '@/metadata-store/types/FlatObjectMetadataItem';
 import { type FlatView } from '@/metadata-store/types/FlatView';
@@ -9,13 +10,21 @@ import { type FlatViewGroup } from '@/metadata-store/types/FlatViewGroup';
 import { type FlatViewSort } from '@/metadata-store/types/FlatViewSort';
 import { createAtomSelector } from '@/ui/utilities/state/jotai/utils/createAtomSelector';
 import { type ViewWithRelations } from '@/views/types/ViewWithRelations';
+import { isUnlistedViewOfAnotherUser } from '@/views/utils/isUnlistedViewOfAnotherUser';
 import { resolveViewNamePlaceholders } from '@/views/utils/resolveViewNamePlaceholders';
 
 export const viewsSelector = createAtomSelector<ViewWithRelations[]>({
   key: 'viewsSelector',
   get: ({ get }) => {
     const allFlatViews = get(metadataStoreState, 'views').current as FlatView[];
-    const flatViews = allFlatViews.filter((view) => view.isActive);
+    const currentUserWorkspaceId = get(
+      currentWorkspaceMemberState,
+    )?.userWorkspaceId;
+    const flatViews = allFlatViews.filter(
+      (view) =>
+        view.isActive &&
+        !isUnlistedViewOfAnotherUser({ view, currentUserWorkspaceId }),
+    );
     const flatObjectMetadataItems = get(
       metadataStoreState,
       'objectMetadataItems',

@@ -13,7 +13,8 @@ export type PrecaturDealSummaryFieldKind =
   | 'text'
   | 'number'
   | 'currency'
-  | 'richText';
+  | 'richText'
+  | 'multiSelect';
 
 export type PrecaturDealSummaryMirrorField = {
   analysisField: string;
@@ -54,6 +55,13 @@ export const PRECATUR_DEAL_SUMMARY_MIRROR_FIELDS: readonly PrecaturDealSummaryMi
       analysisField: 'pendenciasProvidenciar',
       dealField: 'analisePendencias',
       kind: 'richText',
+    },
+    // Tag que o jurídico marca quando falta algo do comercial: aparece no
+    // card do Kanban do comercial; quem tira é o advogado, na análise
+    {
+      analysisField: 'pendenciaComercial',
+      dealField: 'analisePendenciaComercial',
+      kind: 'multiSelect',
     },
   ];
 

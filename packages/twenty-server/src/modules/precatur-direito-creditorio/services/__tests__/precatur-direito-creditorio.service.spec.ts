@@ -2,6 +2,7 @@ import {
   CommonQueryRunnerException,
   CommonQueryRunnerExceptionCode,
 } from 'src/engine/api/common/common-query-runners/errors/common-query-runner.exception';
+import { type WorkspaceManyOrAllFlatEntityMapsCacheService } from 'src/engine/metadata-modules/flat-entity/services/workspace-many-or-all-flat-entity-maps-cache.service';
 import { type GlobalWorkspaceOrmManager } from 'src/engine/twenty-orm/global-workspace-datasource/global-workspace-orm.manager';
 import { type PrecaturChatSystemMessageService } from 'src/modules/precatur-chat/services/precatur-chat-system-message.service';
 import { PrecaturDireitoCreditorioService } from 'src/modules/precatur-direito-creditorio/services/precatur-direito-creditorio.service';
@@ -61,6 +62,7 @@ const setup = () => {
     } as unknown as GlobalWorkspaceOrmManager,
     chat as unknown as PrecaturChatSystemMessageService,
     validator as unknown as PrecaturStageRuleValidatorService,
+    {} as WorkspaceManyOrAllFlatEntityMapsCacheService,
   );
 
   return { service, repositories, chat, validator };

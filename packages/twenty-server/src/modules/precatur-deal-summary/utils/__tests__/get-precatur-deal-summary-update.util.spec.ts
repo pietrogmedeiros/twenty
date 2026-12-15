@@ -7,6 +7,7 @@ const EMPTY_DEAL = {
   analiseValorAtualizado: { amountMicros: null, currencyCode: 'BRL' },
   analiseHonorariosPercentual: null,
   analisePendencias: { blocknote: null, markdown: null },
+  analisePendenciaComercial: null,
 };
 
 describe('getPrecaturDealSummaryUpdate', () => {
@@ -25,6 +26,7 @@ describe('getPrecaturDealSummaryUpdate', () => {
           blocknote: '[{"type":"paragraph"}]',
           markdown: 'Certidão de casamento',
         },
+        pendenciaComercial: ['PENDENCIA_COMERCIAL'],
       }),
     ).toEqual({
       analiseAnoOrcamentario: '2027',
@@ -39,6 +41,7 @@ describe('getPrecaturDealSummaryUpdate', () => {
         blocknote: '[{"type":"paragraph"}]',
         markdown: 'Certidão de casamento',
       },
+      analisePendenciaComercial: ['PENDENCIA_COMERCIAL'],
     });
   });
 
@@ -126,5 +129,29 @@ describe('getPrecaturDealSummaryUpdate', () => {
         { anoPagadorEnte: 'sem ano' },
       ),
     ).toEqual({ analiseAnoPagadorEnte: null });
+  });
+
+  it('should mirror the commercial-pending tag and clear it when removed', () => {
+    const tagged = {
+      ...EMPTY_DEAL,
+      analisePendenciaComercial: ['PENDENCIA_COMERCIAL'],
+    };
+
+    // Mesmas etiquetas em outra ordem/repetidas: nada a gravar
+    expect(
+      getPrecaturDealSummaryUpdate(tagged, {
+        pendenciaComercial: ['PENDENCIA_COMERCIAL', 'PENDENCIA_COMERCIAL'],
+      }),
+    ).toEqual({});
+    // Advogado tirou a tag ([] ou null): o negócio fica sem
+    expect(
+      getPrecaturDealSummaryUpdate(tagged, { pendenciaComercial: [] }),
+    ).toEqual({ analisePendenciaComercial: null });
+    expect(
+      getPrecaturDealSummaryUpdate(
+        { ...EMPTY_DEAL, analisePendenciaComercial: [] },
+        { pendenciaComercial: null },
+      ),
+    ).toEqual({});
   });
 });

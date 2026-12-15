@@ -9,6 +9,7 @@ import { isFieldEmails } from '@/object-record/record-field/ui/types/guards/isFi
 import { isFieldLinks } from '@/object-record/record-field/ui/types/guards/isFieldLinks';
 import { isFieldPhones } from '@/object-record/record-field/ui/types/guards/isFieldPhones';
 import { useRecordFieldValue } from '@/object-record/record-store/hooks/useRecordFieldValue';
+import { usePrecaturFieldCopyText } from '@/precatur-fields/hooks/usePrecaturFieldCopyText';
 import { t } from '@lingui/core/macro';
 import { useContext } from 'react';
 import { FieldMetadataSettingsOnClickAction } from 'twenty-shared/types';
@@ -28,12 +29,27 @@ export const useGetSecondaryRecordTableCellButton = () => {
     FieldPhonesValue | FieldEmailsValue | FieldLinksValue | undefined
   >(recordId, fieldDefinition.metadata.fieldName, fieldDefinition);
 
+  // Precatur: texto, número e moeda também ganham o botão de copiar ao passar
+  // o mouse (telefone, e-mail e link já tinham, com a ação deles)
+  const precaturCopyText = usePrecaturFieldCopyText();
+
   if (
-    (!isFieldPhones(fieldDefinition) &&
-      !isFieldLinks(fieldDefinition) &&
-      !isEmailField) ||
-    !isDefined(fieldValue)
+    !isFieldPhones(fieldDefinition) &&
+    !isFieldLinks(fieldDefinition) &&
+    !isEmailField
   ) {
+    return isDefined(precaturCopyText)
+      ? [
+          {
+            onClick: () =>
+              copyToClipboard(precaturCopyText, t`Text copied to clipboard`),
+            Icon: IconCopy,
+          },
+        ]
+      : [];
+  }
+
+  if (!isDefined(fieldValue)) {
     return [];
   }
 

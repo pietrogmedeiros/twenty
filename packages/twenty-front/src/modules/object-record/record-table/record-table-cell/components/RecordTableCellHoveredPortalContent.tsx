@@ -5,7 +5,13 @@ import { useIsFieldInputOnly } from '@/object-record/record-field/ui/hooks/useIs
 import { RECORD_TABLE_ROW_HEIGHT } from '@/object-record/record-table/constants/RecordTableRowHeight';
 import { useRecordTableRowContextOrThrow } from '@/object-record/record-table/contexts/RecordTableRowContext';
 import { RecordTableCellDisplayMode } from '@/object-record/record-table/record-table-cell/components/RecordTableCellDisplayMode';
+import { RecordTableCellButtons } from '@/object-record/record-table/record-table-cell/components/RecordTableCellButtons';
 import { RecordTableCellEditButton } from '@/object-record/record-table/record-table-cell/components/RecordTableCellEditButton';
+import { usePrecaturFieldCopyText } from '@/precatur-fields/hooks/usePrecaturFieldCopyText';
+import { useLingui } from '@lingui/react/macro';
+import { isDefined } from 'twenty-shared/utils';
+import { IconCopy } from 'twenty-ui/icon';
+import { useCopyToClipboard } from '~/hooks/useCopyToClipboard';
 import { RecordTableCellEditMode } from '@/object-record/record-table/record-table-cell/components/RecordTableCellEditMode';
 import { RecordTableCellFieldInput } from '@/object-record/record-table/record-table-cell/components/RecordTableCellFieldInput';
 
@@ -68,6 +74,18 @@ export const RecordTableCellHoveredPortalContent = () => {
 
   const showInteractiveStyle = !isReadOnly || (isFirstColumn && showButton);
 
+  // Precatur: campo só de leitura (ex.: espelhado da análise) não tem lápis,
+  // mas ganha o botão de copiar ao passar o mouse
+  const { t } = useLingui();
+  const { copyToClipboard } = useCopyToClipboard();
+  const precaturCopyText = usePrecaturFieldCopyText();
+  const showCopyOnlyButton =
+    !showButton &&
+    isReadOnly &&
+    !isFirstColumn &&
+    !isMobile &&
+    isDefined(precaturCopyText);
+
   const { rowIndex } = useRecordTableRowContextOrThrow();
 
   const isRecordTableRowActive = useAtomComponentFamilyStateValue(
@@ -92,6 +110,17 @@ export const RecordTableCellHoveredPortalContent = () => {
         )}
       </FieldFocusStaticFocusedProvider>
       {showButton && <RecordTableCellEditButton />}
+      {showCopyOnlyButton && (
+        <RecordTableCellButtons
+          buttons={[
+            {
+              Icon: IconCopy,
+              onClick: () =>
+                copyToClipboard(precaturCopyText, t`Text copied to clipboard`),
+            },
+          ]}
+        />
+      )}
     </StyledRecordTableCellHoveredPortalContent>
   );
 };

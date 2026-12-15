@@ -3,10 +3,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { isDefined } from 'twenty-shared/utils';
 import { In } from 'typeorm';
 
-import { getFlatFieldsFromFlatObjectMetadata } from 'src/engine/api/graphql/workspace-schema-builder/utils/get-flat-fields-for-flat-object-metadata.util';
 import { WorkspaceManyOrAllFlatEntityMapsCacheService } from 'src/engine/metadata-modules/flat-entity/services/workspace-many-or-all-flat-entity-maps-cache.service';
-import { findFlatEntityByIdInFlatEntityMaps } from 'src/engine/metadata-modules/flat-entity/utils/find-flat-entity-by-id-in-flat-entity-maps.util';
-import { buildObjectIdByNameMaps } from 'src/engine/metadata-modules/flat-object-metadata/utils/build-object-id-by-name-maps.util';
 import { GlobalWorkspaceOrmManager } from 'src/engine/twenty-orm/global-workspace-datasource/global-workspace-orm.manager';
 import {
   buildPrecaturActor,
@@ -20,6 +17,7 @@ import {
   PRECATUR_DEAL_SUMMARY_MIRROR_FIELDS,
   type PrecaturDealSummaryMirrorField,
 } from 'src/modules/precatur-deal-summary/constants/precatur-deal-summary.constants';
+import { getPrecaturActiveFieldNames } from 'src/modules/precatur-deal-summary/utils/get-precatur-active-field-names.util';
 import { getPrecaturDealSummaryUpdate } from 'src/modules/precatur-deal-summary/utils/get-precatur-deal-summary-update.util';
 
 type RecordValues = Record<string, unknown> & { id: string };
@@ -42,42 +40,17 @@ export class PrecaturDealSummaryService {
   private async getAvailableMirrorFields(
     workspaceId: string,
   ): Promise<PrecaturDealSummaryMirrorField[]> {
-    const { flatObjectMetadataMaps, flatFieldMetadataMaps } =
-      await this.flatEntityMapsCacheService.getOrRecomputeManyOrAllFlatEntityMaps(
-        {
-          workspaceId,
-          flatMapsKeys: ['flatObjectMetadataMaps', 'flatFieldMetadataMaps'],
-        },
-      );
-    const { idByNameSingular } = buildObjectIdByNameMaps(
-      flatObjectMetadataMaps,
+    const activeFieldNames = await getPrecaturActiveFieldNames(
+      this.flatEntityMapsCacheService,
+      workspaceId,
+      [
+        PRECATUR_DEAL_SUMMARY_DEAL_OBJECT_NAME,
+        PRECATUR_DEAL_SUMMARY_ANALYSIS_OBJECT_NAME,
+      ],
     );
-
-    const activeFieldNames = (objectName: string) => {
-      const objectId = idByNameSingular[objectName];
-      const objectMetadata = isDefined(objectId)
-        ? findFlatEntityByIdInFlatEntityMaps({
-            flatEntityId: objectId,
-            flatEntityMaps: flatObjectMetadataMaps,
-          })
-        : undefined;
-
-      return new Set(
-        isDefined(objectMetadata)
-          ? getFlatFieldsFromFlatObjectMetadata(
-              objectMetadata,
-              flatFieldMetadataMaps,
-            )
-              .filter((field) => field.isActive)
-              .map((field) => field.name)
-          : [],
-      );
-    };
-
-    const dealFields = activeFieldNames(PRECATUR_DEAL_SUMMARY_DEAL_OBJECT_NAME);
-    const analysisFields = activeFieldNames(
-      PRECATUR_DEAL_SUMMARY_ANALYSIS_OBJECT_NAME,
-    );
+    const dealFields = activeFieldNames[PRECATUR_DEAL_SUMMARY_DEAL_OBJECT_NAME];
+    const analysisFields =
+      activeFieldNames[PRECATUR_DEAL_SUMMARY_ANALYSIS_OBJECT_NAME];
 
     return PRECATUR_DEAL_SUMMARY_MIRROR_FIELDS.filter(
       ({ analysisField, dealField }) =>

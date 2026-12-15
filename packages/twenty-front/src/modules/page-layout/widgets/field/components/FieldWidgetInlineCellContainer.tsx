@@ -32,17 +32,15 @@ export const FieldWidgetInlineCellContainer = () => {
 
   const { setIsFocused } = useFieldFocus();
 
+  // Precatur: campo só de leitura também registra o mouse (o botão de copiar
+  // aparece; a edição continua bloqueada pelo readonly)
   const handleContainerMouseEnter = () => {
-    if (!readonly) {
-      setIsFocused(true);
-    }
+    setIsFocused(true);
     onMouseEnter?.();
   };
 
   const handleContainerMouseLeave = () => {
-    if (!readonly) {
-      setIsFocused(false);
-    }
+    setIsFocused(false);
     onMouseLeave?.();
   };
 
