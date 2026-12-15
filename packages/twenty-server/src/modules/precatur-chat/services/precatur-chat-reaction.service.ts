@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 
 import { msg } from '@lingui/core/macro';
 import { isDefined } from 'twenty-shared/utils';
@@ -7,22 +7,39 @@ import {
   CommonQueryRunnerException,
   CommonQueryRunnerExceptionCode,
 } from 'src/engine/api/common/common-query-runners/errors/common-query-runner.exception';
+import { DatabaseEventAction } from 'src/engine/api/graphql/graphql-query-runner/enums/database-event-action';
 import { isUserAuthContext } from 'src/engine/core-modules/auth/guards/is-user-auth-context.guard';
-import { type WorkspaceAuthContext } from 'src/engine/core-modules/auth/types/workspace-auth-context.type';
+import { type RawAuthContext } from 'src/engine/core-modules/auth/types/raw-auth-context.type';
+import {
+  type UserWorkspaceAuthContext,
+  type WorkspaceAuthContext,
+} from 'src/engine/core-modules/auth/types/workspace-auth-context.type';
+import { ThrottlerService } from 'src/engine/core-modules/throttler/throttler.service';
 import { WorkspaceManyOrAllFlatEntityMapsCacheService } from 'src/engine/metadata-modules/flat-entity/services/workspace-many-or-all-flat-entity-maps-cache.service';
 import { PermissionsException } from 'src/engine/metadata-modules/permissions/permissions.exception';
 import { GlobalWorkspaceOrmManager } from 'src/engine/twenty-orm/global-workspace-datasource/global-workspace-orm.manager';
 import { getWorkspaceContext } from 'src/engine/twenty-orm/storage/orm-workspace-context.storage';
 import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
+import { formatTwentyOrmEventToDatabaseBatchEvent } from 'src/engine/twenty-orm/utils/format-twenty-orm-event-to-database-batch-event.util';
 import { resolveRolePermissionConfig } from 'src/engine/twenty-orm/utils/resolve-role-permission-config.util';
 import { PRECATUR_CHAT_MESSAGE_OBJECT_NAME } from 'src/modules/precatur-chat/constants/precatur-chat-object-names.constant';
 import {
+  PRECATUR_CHAT_REACTION_LIMIT,
+  PRECATUR_CHAT_REACTION_WINDOW_IN_MS,
   PRECATUR_CHAT_REACTIONS_FIELD_NAME,
   type PrecaturChatReactions,
 } from 'src/modules/precatur-chat/constants/precatur-chat-reactions.constant';
-import { getPrecaturObjectFieldNames } from 'src/modules/precatur-chat/utils/get-precatur-object-field-names.util';
-import { isPrecaturChatReactionEmoji } from 'src/modules/precatur-chat/utils/toggle-precatur-chat-reaction.util';
-import { writePrecaturChatReactionToggle } from 'src/modules/precatur-chat/utils/write-precatur-chat-reaction-toggle.util';
+import {
+  getPrecaturObjectMetadataContext,
+  type PrecaturObjectMetadataContext,
+} from 'src/modules/precatur-chat/utils/get-precatur-object-metadata-context.util';
+import { togglePrecaturChatReactionAtomically } from 'src/modules/precatur-chat/utils/toggle-precatur-chat-reaction-atomically.util';
+import {
+  isPrecaturChatReactionEmoji,
+  togglePrecaturChatReaction,
+} from 'src/modules/precatur-chat/utils/toggle-precatur-chat-reaction.util';
+
+type MessageRecord = { id: string } & Record<string, unknown>;
 
 const throwInvalid = (
   message: string,
@@ -37,12 +54,15 @@ const throwInvalid = (
 
 // Precatur: reações nas mensagens do chat por registro. Quem consegue LER a
 // mensagem (com as permissões da própria função) pode reagir; a gravação é do
-// servidor e mexe só no campo de reações.
+// servidor, numa instrução só, e mexe só no campo de reações.
 @Injectable()
 export class PrecaturChatReactionService {
+  private readonly logger = new Logger(PrecaturChatReactionService.name);
+
   constructor(
     private readonly globalWorkspaceOrmManager: GlobalWorkspaceOrmManager,
     private readonly flatEntityMapsCacheService: WorkspaceManyOrAllFlatEntityMapsCacheService,
+    private readonly throttlerService: ThrottlerService,
   ) {}
 
   async toggleReaction({
@@ -70,42 +90,124 @@ export class PrecaturChatReactionService {
 
     const workspaceId = authContext.workspace.id;
 
-    const fieldNames = await getPrecaturObjectFieldNames(
+    const metadataContext = await getPrecaturObjectMetadataContext(
       this.flatEntityMapsCacheService,
       workspaceId,
       PRECATUR_CHAT_MESSAGE_OBJECT_NAME,
     );
 
-    if (!fieldNames.has(PRECATUR_CHAT_REACTIONS_FIELD_NAME)) {
+    if (
+      !isDefined(metadataContext) ||
+      !metadataContext.fieldNames.has(PRECATUR_CHAT_REACTIONS_FIELD_NAME)
+    ) {
       return throwInvalid(
         'Chat reactions field not found in workspace',
         msg`As reações ainda não foram ativadas neste CRM.`,
       );
     }
 
+    // Limite por pessoa (ninguém enche a tela dos outros de eventos)
+    await this.throttlerService.tokenBucketThrottleOrThrow(
+      `precatur-chat-reaction:${workspaceId}:${authContext.workspaceMemberId.toLowerCase()}`,
+      1,
+      PRECATUR_CHAT_REACTION_LIMIT,
+      PRECATUR_CHAT_REACTION_WINDOW_IN_MS,
+    );
+
     if (!(await this.canReadMessage(authContext, messageId))) {
       return this.throwNotFound();
     }
 
-    const reactions =
-      await this.globalWorkspaceOrmManager.executeInWorkspaceContext(
-        () =>
-          writePrecaturChatReactionToggle({
-            globalWorkspaceOrmManager: this.globalWorkspaceOrmManager,
-            workspaceId,
-            objectNameSingular: PRECATUR_CHAT_MESSAGE_OBJECT_NAME,
-            messageId,
-            emoji,
-            workspaceMemberId: authContext.workspaceMemberId,
-          }),
-        buildSystemAuthContext(workspaceId),
-      );
+    const reactions = await togglePrecaturChatReactionAtomically({
+      globalWorkspaceOrmManager: this.globalWorkspaceOrmManager,
+      workspaceId,
+      flatObjectMetadata: metadataContext.flatObjectMetadata,
+      messageId,
+      emoji,
+      workspaceMemberId: authContext.workspaceMemberId,
+    });
 
     if (!isDefined(reactions)) {
       return this.throwNotFound();
     }
 
+    // A reação já está gravada: falha no aviso de tempo real não desfaz nada
+    try {
+      await this.emitUpdateEvent({
+        authContext,
+        metadataContext,
+        messageId,
+        emoji,
+        reactions,
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Reação gravada sem aviso de tempo real (${error instanceof Error ? error.message : String(error)})`,
+      );
+    }
+
     return reactions;
+  }
+
+  // O SQL direto não passa pelo ORM, que é quem avisa as telas abertas: o
+  // evento de atualização é emitido aqui, pelo mesmo emissor e no mesmo
+  // formato do ORM (antes/depois). O "antes" é o "depois" com a reação
+  // desfeita (ligar/desligar a mesma reação volta ao estado anterior).
+  private async emitUpdateEvent({
+    authContext,
+    metadataContext,
+    messageId,
+    emoji,
+    reactions,
+  }: {
+    authContext: UserWorkspaceAuthContext;
+    metadataContext: PrecaturObjectMetadataContext;
+    messageId: string;
+    emoji: string;
+    reactions: PrecaturChatReactions;
+  }): Promise<void> {
+    const workspaceId = authContext.workspace.id;
+
+    await this.globalWorkspaceOrmManager.executeInWorkspaceContext(async () => {
+      const repository =
+        await this.globalWorkspaceOrmManager.getRepository<MessageRecord>(
+          workspaceId,
+          PRECATUR_CHAT_MESSAGE_OBJECT_NAME,
+          { shouldBypassPermissionChecks: true },
+        );
+      const stored = await repository.findOne({ where: { id: messageId } });
+
+      if (!isDefined(stored)) {
+        return;
+      }
+
+      const after = {
+        ...stored,
+        [PRECATUR_CHAT_REACTIONS_FIELD_NAME]: reactions,
+      };
+      const before = {
+        ...stored,
+        [PRECATUR_CHAT_REACTIONS_FIELD_NAME]: togglePrecaturChatReaction(
+          reactions,
+          emoji,
+          authContext.workspaceMemberId,
+        ),
+      };
+      const dataSource =
+        await this.globalWorkspaceOrmManager.getGlobalWorkspaceDataSource();
+
+      dataSource.eventEmitterService.emitDatabaseBatchEvent(
+        formatTwentyOrmEventToDatabaseBatchEvent({
+          action: DatabaseEventAction.UPDATED,
+          objectMetadataItem: metadataContext.flatObjectMetadata,
+          flatFieldMetadataMaps: metadataContext.flatFieldMetadataMaps,
+          workspaceId,
+          recordsAfter: [after],
+          recordsBefore: [before],
+          authContext: authContext as RawAuthContext,
+        }),
+      );
+    }, buildSystemAuthContext(workspaceId));
   }
 
   // A mesma leitura que a tela faria: função da pessoa (e as regras por

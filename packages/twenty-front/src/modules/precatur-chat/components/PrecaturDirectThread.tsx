@@ -119,10 +119,23 @@ export const PrecaturDirectThread = ({
     });
   };
 
+  // Clique repetido no mesmo emoji enquanto o primeiro não voltou: ignora
+  const [pendingReactionKeys, setPendingReactionKeys] = useState<
+    ReadonlySet<string>
+  >(() => new Set());
+
   const handleToggleReaction = async (
     message: PrecaturChatMessage,
     emoji: string,
   ) => {
+    const pendingKey = `${message.id}:${emoji}`;
+
+    if (pendingReactionKeys.has(pendingKey)) {
+      return;
+    }
+
+    setPendingReactionKeys((previous) => new Set(previous).add(pendingKey));
+
     try {
       await toggleReaction(message.id, emoji);
     } catch (error) {
@@ -131,6 +144,14 @@ export const PrecaturDirectThread = ({
           error instanceof Error
             ? `Não foi possível reagir: ${error.message}`
             : 'Não foi possível reagir à mensagem',
+      });
+    } finally {
+      setPendingReactionKeys((previous) => {
+        const next = new Set(previous);
+
+        next.delete(pendingKey);
+
+        return next;
       });
     }
   };

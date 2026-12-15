@@ -23,6 +23,7 @@ import {
   PRECATUR_CHAT_PREVIOUS_VERSIONS_FIELD_NAME,
 } from 'src/modules/precatur-chat/constants/precatur-chat-edit-window.constant';
 import { PRECATUR_CHAT_MESSAGE_OBJECT_NAME } from 'src/modules/precatur-chat/constants/precatur-chat-object-names.constant';
+import { PRECATUR_CHAT_REACTIONS_FIELD_NAME } from 'src/modules/precatur-chat/constants/precatur-chat-reactions.constant';
 import {
   PRECATUR_CHAT_FORWARDED_FROM_FIELD_NAME,
   PRECATUR_CHAT_FORWARDED_FROM_ID_FIELD_NAME,
@@ -71,6 +72,12 @@ export class PrecaturChatMessageEditGuardService {
     records: Record<string, unknown>[];
     upsert: boolean | undefined;
   }): Promise<void> {
+    // Reações só pela mutation própria, para qualquer tipo de acesso (chave
+    // de API e integrações também): o que vier pela API genérica é descartado
+    for (const record of records) {
+      delete record[PRECATUR_CHAT_REACTIONS_FIELD_NAME];
+    }
+
     if (authContext.type !== 'user') {
       return;
     }
@@ -209,6 +216,22 @@ export class PrecaturChatMessageEditGuardService {
     recordIds: string[] | null;
     data: Record<string, unknown>;
   }): Promise<void> {
+    // Reações só pela mutation própria, para qualquer tipo de acesso
+    if (
+      Object.prototype.hasOwnProperty.call(
+        data,
+        PRECATUR_CHAT_REACTIONS_FIELD_NAME,
+      )
+    ) {
+      throw new CommonQueryRunnerException(
+        'Chat message reactions can only change through the reaction mutation',
+        CommonQueryRunnerExceptionCode.INVALID_QUERY_INPUT,
+        {
+          userFriendlyMessage: msg`As reações só mudam pelo botão Reagir.`,
+        },
+      );
+    }
+
     if (authContext.type !== 'user') {
       return;
     }

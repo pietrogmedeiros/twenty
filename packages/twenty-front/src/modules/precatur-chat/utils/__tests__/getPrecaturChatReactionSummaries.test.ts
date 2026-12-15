@@ -47,4 +47,30 @@ describe('getPrecaturChatReactionSummaries', () => {
       }),
     ).toEqual([{ emoji: '❤️', count: 1, isMine: false, names: ['Alguém'] }]);
   });
+
+  it('should ignore malformed stored values instead of breaking', () => {
+    for (const reactions of [
+      { '👍': 5 },
+      [null],
+      'abc',
+      42,
+      { '👍': [null, 7, '', ANA.toUpperCase(), ANA] },
+    ]) {
+      expect(() =>
+        getPrecaturChatReactionSummaries({
+          reactions,
+          currentWorkspaceMemberId: ME,
+          getMemberName,
+        }),
+      ).not.toThrow();
+    }
+
+    expect(
+      getPrecaturChatReactionSummaries({
+        reactions: { '👍': [null, 7, '', ANA.toUpperCase(), ANA] },
+        currentWorkspaceMemberId: ME,
+        getMemberName,
+      }),
+    ).toEqual([{ emoji: '👍', count: 1, isMine: false, names: ['Ana'] }]);
+  });
 });

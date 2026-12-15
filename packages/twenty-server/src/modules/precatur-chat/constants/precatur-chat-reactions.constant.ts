@@ -17,3 +17,7 @@ export const PRECATUR_CHAT_REACTION_EMOJIS: readonly string[] = [
 ];
 
 export type PrecaturChatReactions = Record<string, string[]>;
+
+// Até 60 reações por minuto por pessoa (chat por registro e conversa direta)
+export const PRECATUR_CHAT_REACTION_LIMIT = 60;
+export const PRECATUR_CHAT_REACTION_WINDOW_IN_MS = 60 * 1000;

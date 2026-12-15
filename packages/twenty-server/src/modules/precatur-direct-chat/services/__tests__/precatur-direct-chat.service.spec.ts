@@ -8,7 +8,7 @@ import { refusePrecaturDirectChatGenericAccess } from 'src/modules/precatur-dire
 import { PrecaturDirectChatService } from 'src/modules/precatur-direct-chat/services/precatur-direct-chat.service';
 import { getPrecaturDirectPair } from 'src/modules/precatur-direct-chat/utils/get-precatur-direct-pair.util';
 
-const WORKSPACE_ID = 'workspace-id';
+const WORKSPACE_ID = '0e3f7a52-0000-4000-8000-0000000000aa';
 const ANA = 'aaaaaaaa-0000-4000-8000-000000000001';
 const BRUNO = 'bbbbbbbb-0000-4000-8000-000000000002';
 const CARLA = 'cccccccc-0000-4000-8000-000000000003';
@@ -25,9 +25,16 @@ const throttlerService = {
 const mockFieldNames = { current: new Set(['body', 'reacoes']) };
 
 jest.mock(
-  'src/modules/precatur-chat/utils/get-precatur-object-field-names.util',
+  'src/modules/precatur-chat/utils/get-precatur-object-metadata-context.util',
   () => ({
-    getPrecaturObjectFieldNames: jest.fn(async () => mockFieldNames.current),
+    getPrecaturObjectMetadataContext: jest.fn(async () => ({
+      flatObjectMetadata: {
+        nameSingular: 'mensagemDireta',
+        applicationUniversalIdentifier: 'custom-application',
+      },
+      flatFieldMetadataMaps: {},
+      fieldNames: mockFieldNames.current,
+    })),
   }),
 );
 
@@ -365,7 +372,7 @@ describe('PrecaturDirectChatService.markAsRead', () => {
 });
 
 describe('PrecaturDirectChatService.toggleReaction', () => {
-  const conversation = (own: string, other: string) => {
+  const conversationOf = (own: string, other: string) => {
     const pair = pairOf(own, other);
 
     return {
@@ -375,101 +382,120 @@ describe('PrecaturDirectChatService.toggleReaction', () => {
     };
   };
 
-  const buildReactionService = (storedReactions: unknown) => {
+  // A mensagem é da conversa ANA × BRUNO. O "banco" simulado aplica o mesmo
+  // filtro do UPDATE (id da mensagem E conversa do par).
+  const buildReactionService = ({
+    conversations = [conversationOf(ANA, BRUNO)],
+    storedReactions = {} as Record<string, string[]>,
+    throttle = jest.fn().mockResolvedValue(1),
+  } = {}) => {
     const message = {
       id: 'message-1',
-      conversaDiretaId: conversation(ANA, BRUNO).id,
+      conversaDiretaId: conversationOf(ANA, BRUNO).id,
       reacoes: storedReactions,
     };
-    const mensagemDireta = {
-      findOne: jest.fn(async ({ where }: { where: Record<string, unknown> }) =>
-        where.id === message.id &&
-        where.conversaDiretaId === message.conversaDiretaId
-          ? message
-          : null,
-      ),
-      update: jest.fn().mockResolvedValue(undefined),
-    };
+    const query = jest.fn(async (_sql: string, parameters: string[]) => {
+      const [messageId, emoji, memberId, conversationId] = parameters;
+
+      if (
+        messageId !== message.id ||
+        conversationId !== message.conversaDiretaId
+      ) {
+        return [];
+      }
+
+      const current = message.reacoes[emoji] ?? [];
+
+      message.reacoes = {
+        ...message.reacoes,
+        [emoji]: current.includes(memberId)
+          ? current.filter((id) => id !== memberId)
+          : [...current, memberId],
+      };
+
+      return [{ reacoes: message.reacoes }];
+    });
     const conversaDireta = {
       find: jest.fn(
         async ({
           where,
         }: {
           where: { membroAId: string; membroBId: string };
-        }) => {
-          const existing = conversation(ANA, BRUNO);
-
-          return where.membroAId === existing.membroAId &&
-            where.membroBId === existing.membroBId
-            ? [existing]
-            : [];
-        },
+        }) =>
+          conversations.filter(
+            (conversation) =>
+              conversation.membroAId === where.membroAId &&
+              conversation.membroBId === where.membroBId,
+          ),
       ),
-    };
-    const repositories: Record<string, unknown> = {
-      conversaDireta,
-      mensagemDireta,
-    };
-    const lockQueries: string[] = [];
-    const lockQueryRunner = {
-      connect: jest.fn(),
-      release: jest.fn(),
-      query: jest.fn(async (sql: string) => {
-        lockQueries.push(sql);
-
-        return sql.includes('pg_try_advisory_lock') ? [{ locked: true }] : [];
-      }),
     };
     const service = new PrecaturDirectChatService(
       {
         executeInWorkspaceContext: (callback: () => unknown) => callback(),
-        getRepository: jest.fn(
-          async (_workspaceId: string, objectName: string) =>
-            repositories[objectName],
-        ),
-        getGlobalWorkspaceDataSource: jest.fn().mockResolvedValue({
-          createQueryRunner: () => lockQueryRunner,
-        }),
+        getRepository: jest.fn(async () => conversaDireta),
+        getGlobalWorkspaceDataSource: jest.fn().mockResolvedValue({ query }),
       } as unknown as GlobalWorkspaceOrmManager,
       twentyConfigService,
-      throttlerService,
+      {
+        tokenBucketThrottleOrThrow: throttle,
+      } as unknown as ThrottlerService,
       flatEntityMapsCacheService,
     );
 
-    return { service, mensagemDireta, lockQueries, lockQueryRunner };
+    return { service, query, throttle };
   };
 
   beforeEach(() => {
     mockFieldNames.current = new Set(['body', 'reacoes']);
   });
 
-  it('should add the reaction of the logged person while holding the message lock', async () => {
-    const { service, mensagemDireta, lockQueries, lockQueryRunner } =
-      buildReactionService({
-        '👍': [BRUNO],
-      });
+  it('should toggle the reaction in one statement filtered by the pair conversation', async () => {
+    const { service, query, throttle } = buildReactionService({
+      storedReactions: { '👍': [BRUNO] },
+    });
 
     const reactions = await service.toggleReaction({
       workspaceId: WORKSPACE_ID,
-      workspaceMemberId: ANA,
+      workspaceMemberId: ANA.toUpperCase(),
       otherMemberId: BRUNO,
       messageId: 'message-1',
       emoji: '👍',
     });
 
     expect(reactions).toEqual({ '👍': [BRUNO, ANA] });
-    expect(mensagemDireta.update).toHaveBeenCalledWith(
-      { id: 'message-1' },
-      { reacoes: { '👍': [BRUNO, ANA] } },
+    expect(query).toHaveBeenCalledTimes(1);
+
+    const [sql, parameters, , options] = query.mock.calls[0] as unknown as [
+      string,
+      string[],
+      unknown,
+      { shouldBypassPermissionChecks: boolean },
+    ];
+
+    expect(sql).toContain('UPDATE "workspace_');
+    expect(sql).toContain('"_mensagemDireta" AS "t"');
+    expect(sql).toContain('"t"."conversaDiretaId" = $4::uuid');
+    // Id do membro sempre em minúsculo
+    expect(parameters).toEqual([
+      'message-1',
+      '👍',
+      ANA,
+      conversationOf(ANA, BRUNO).id,
+    ]);
+    expect(options).toEqual({ shouldBypassPermissionChecks: true });
+    expect(throttle).toHaveBeenCalledWith(
+      `precatur-direct-reaction:${WORKSPACE_ID}:${ANA}`,
+      1,
+      60,
+      60000,
     );
-    // Trava pega antes e solta depois; a conexão volta para o pool
-    expect(lockQueries[0]).toContain('pg_try_advisory_lock');
-    expect(lockQueries[lockQueries.length - 1]).toContain('pg_advisory_unlock');
-    expect(lockQueryRunner.release).toHaveBeenCalledTimes(1);
   });
 
   it('should not reach a message of another conversation', async () => {
-    const { service, mensagemDireta } = buildReactionService({});
+    // CARLA tem conversa própria com o BRUNO e tenta a mensagem da ANA
+    const { service, query } = buildReactionService({
+      conversations: [conversationOf(ANA, BRUNO), conversationOf(CARLA, BRUNO)],
+    });
 
     await expect(
       service.toggleReaction({
@@ -480,11 +506,30 @@ describe('PrecaturDirectChatService.toggleReaction', () => {
         emoji: '👍',
       }),
     ).rejects.toThrow('Direct message not found for reaction');
-    expect(mensagemDireta.update).not.toHaveBeenCalled();
+    // O UPDATE rodou com a conversa da CARLA e não achou a mensagem
+    expect(query).toHaveBeenCalledTimes(1);
+    expect((query.mock.calls[0] as unknown as [string, string[]])[1][3]).toBe(
+      conversationOf(CARLA, BRUNO).id,
+    );
+  });
+
+  it('should not touch the database without a conversation of the pair', async () => {
+    const { service, query } = buildReactionService({ conversations: [] });
+
+    await expect(
+      service.toggleReaction({
+        workspaceId: WORKSPACE_ID,
+        workspaceMemberId: ANA,
+        otherMemberId: BRUNO,
+        messageId: 'message-1',
+        emoji: '👍',
+      }),
+    ).rejects.toThrow('Direct message not found for reaction');
+    expect(query).not.toHaveBeenCalled();
   });
 
   it('should refuse an emoji outside the list', async () => {
-    const { service, mensagemDireta } = buildReactionService({});
+    const { service, query } = buildReactionService();
 
     await expect(
       service.toggleReaction({
@@ -495,12 +540,29 @@ describe('PrecaturDirectChatService.toggleReaction', () => {
         emoji: '💩',
       }),
     ).rejects.toThrow('Direct reaction emoji not allowed');
-    expect(mensagemDireta.update).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it('should stop at the rate limit before writing', async () => {
+    const { service, query } = buildReactionService({
+      throttle: jest.fn().mockRejectedValue(new Error('Limit reached')),
+    });
+
+    await expect(
+      service.toggleReaction({
+        workspaceId: WORKSPACE_ID,
+        workspaceMemberId: ANA,
+        otherMemberId: BRUNO,
+        messageId: 'message-1',
+        emoji: '👍',
+      }),
+    ).rejects.toThrow('Limit reached');
+    expect(query).not.toHaveBeenCalled();
   });
 
   it('should refuse while the workspace has no reactions field', async () => {
     mockFieldNames.current = new Set(['body']);
-    const { service } = buildReactionService({});
+    const { service, query } = buildReactionService();
 
     await expect(
       service.toggleReaction({
@@ -511,5 +573,6 @@ describe('PrecaturDirectChatService.toggleReaction', () => {
         emoji: '👍',
       }),
     ).rejects.toThrow('Direct reactions field not found in workspace');
+    expect(query).not.toHaveBeenCalled();
   });
 });

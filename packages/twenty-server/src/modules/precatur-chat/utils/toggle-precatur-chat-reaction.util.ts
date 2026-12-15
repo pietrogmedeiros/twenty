@@ -26,12 +26,15 @@ export const normalizePrecaturChatReactions = (
       continue;
     }
 
+    // Ids em minúsculo: o mesmo membro nunca conta duas vezes
     const uniqueMemberIds = [
       ...new Set(
-        memberIds.filter(
-          (memberId): memberId is string =>
-            typeof memberId === 'string' && memberId.length > 0,
-        ),
+        memberIds
+          .filter(
+            (memberId): memberId is string =>
+              typeof memberId === 'string' && memberId.length > 0,
+          )
+          .map((memberId) => memberId.toLowerCase()),
       ),
     ];
 

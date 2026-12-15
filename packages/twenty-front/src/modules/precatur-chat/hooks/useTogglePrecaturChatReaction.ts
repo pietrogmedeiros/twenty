@@ -22,6 +22,10 @@ export const useTogglePrecaturChatReaction = (
     TOGGLE_PRECATUR_CHAT_REACTION_MUTATION,
     { client: apolloCoreClient },
   );
+  // Clique repetido no mesmo emoji enquanto o primeiro não voltou: ignora
+  const [pendingKeys, setPendingKeys] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const [reactionsByMessageId, setReactionsByMessageId] = useState<
     Map<string, PrecaturChatReactions>
   >(() => new Map());
@@ -33,6 +37,14 @@ export const useTogglePrecaturChatReaction = (
 
   const toggleReaction = useCallback(
     async (message: PrecaturChatMessage, emoji: string) => {
+      const pendingKey = `${message.id}:${emoji}`;
+
+      if (pendingKeys.has(pendingKey)) {
+        return;
+      }
+
+      setPendingKeys((previous) => new Set(previous).add(pendingKey));
+
       try {
         const { data } = await toggleMutation({
           variables: { messageId: message.id, emoji },
@@ -51,9 +63,17 @@ export const useTogglePrecaturChatReaction = (
               ? `Não foi possível reagir: ${error.message}`
               : 'Não foi possível reagir à mensagem',
         });
+      } finally {
+        setPendingKeys((previous) => {
+          const next = new Set(previous);
+
+          next.delete(pendingKey);
+
+          return next;
+        });
       }
     },
-    [enqueueErrorSnackBar, toggleMutation],
+    [enqueueErrorSnackBar, pendingKeys, toggleMutation],
   );
 
   const messagesWithReactions = useMemo(

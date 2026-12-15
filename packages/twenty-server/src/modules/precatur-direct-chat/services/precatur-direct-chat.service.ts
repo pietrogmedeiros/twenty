@@ -19,16 +19,18 @@ import {
   type PrecaturActorMember,
 } from 'src/modules/precatur-actor/utils/build-precatur-actor.util';
 import {
+  PRECATUR_CHAT_REACTION_LIMIT,
+  PRECATUR_CHAT_REACTION_WINDOW_IN_MS,
   PRECATUR_CHAT_REACTIONS_FIELD_NAME,
   type PrecaturChatReactions,
 } from 'src/modules/precatur-chat/constants/precatur-chat-reactions.constant';
 import { buildPrecaturChatReplySnapshot } from 'src/modules/precatur-chat/utils/build-precatur-chat-reply-forward.util';
-import { getPrecaturObjectFieldNames } from 'src/modules/precatur-chat/utils/get-precatur-object-field-names.util';
+import { getPrecaturObjectMetadataContext } from 'src/modules/precatur-chat/utils/get-precatur-object-metadata-context.util';
+import { togglePrecaturChatReactionAtomically } from 'src/modules/precatur-chat/utils/toggle-precatur-chat-reaction-atomically.util';
 import {
   isPrecaturChatReactionEmoji,
   normalizePrecaturChatReactions,
 } from 'src/modules/precatur-chat/utils/toggle-precatur-chat-reaction.util';
-import { writePrecaturChatReactionToggle } from 'src/modules/precatur-chat/utils/write-precatur-chat-reaction-toggle.util';
 import {
   PRECATUR_DIRECT_CONVERSATION_OBJECT_NAME,
   PRECATUR_DIRECT_CONVERSATIONS_LIMIT,
@@ -431,12 +433,29 @@ export class PrecaturDirectChatService {
       );
     }
 
-    if (!(await this.hasReactionsField(workspaceId))) {
+    const metadataContext = await getPrecaturObjectMetadataContext(
+      this.flatEntityMapsCacheService,
+      workspaceId,
+      PRECATUR_DIRECT_MESSAGE_OBJECT_NAME,
+    );
+
+    if (
+      !isDefined(metadataContext) ||
+      !metadataContext.fieldNames.has(PRECATUR_CHAT_REACTIONS_FIELD_NAME)
+    ) {
       throwInvalid(
         'Direct reactions field not found in workspace',
         msg`As reações ainda não foram ativadas neste CRM.`,
       );
     }
+
+    // Limite por pessoa, o mesmo do chat por registro
+    await this.throttlerService.tokenBucketThrottleOrThrow(
+      `precatur-direct-reaction:${workspaceId}:${workspaceMemberId.toLowerCase()}`,
+      1,
+      PRECATUR_CHAT_REACTION_LIMIT,
+      PRECATUR_CHAT_REACTION_WINDOW_IN_MS,
+    );
 
     const pair = this.getPair(workspaceMemberId, otherMemberId);
 
@@ -446,17 +465,23 @@ export class PrecaturDirectChatService {
         pair,
       );
 
-      const reactions = isDefined(conversation)
-        ? await writePrecaturChatReactionToggle({
-            globalWorkspaceOrmManager: this.globalWorkspaceOrmManager,
-            workspaceId,
-            objectNameSingular: PRECATUR_DIRECT_MESSAGE_OBJECT_NAME,
-            messageId,
-            emoji,
-            workspaceMemberId,
-            extraWhere: { conversaDiretaId: conversation.id },
-          })
-        : null;
+      // Conversa direta não sai em tempo real (a outra pessoa vê na próxima
+      // atualização automática): não há evento a emitir
+      const reactions =
+        isDefined(conversation) && isDefined(metadataContext)
+          ? await togglePrecaturChatReactionAtomically({
+              globalWorkspaceOrmManager: this.globalWorkspaceOrmManager,
+              workspaceId,
+              flatObjectMetadata: metadataContext.flatObjectMetadata,
+              messageId,
+              emoji,
+              workspaceMemberId,
+              conversation: {
+                columnName: 'conversaDiretaId',
+                id: conversation.id,
+              },
+            })
+          : null;
 
       if (!isDefined(reactions)) {
         return throwInvalid(
@@ -471,12 +496,14 @@ export class PrecaturDirectChatService {
 
   private async hasReactionsField(workspaceId: string): Promise<boolean> {
     return (
-      await getPrecaturObjectFieldNames(
-        this.flatEntityMapsCacheService,
-        workspaceId,
-        PRECATUR_DIRECT_MESSAGE_OBJECT_NAME,
-      )
-    ).has(PRECATUR_CHAT_REACTIONS_FIELD_NAME);
+      (
+        await getPrecaturObjectMetadataContext(
+          this.flatEntityMapsCacheService,
+          workspaceId,
+          PRECATUR_DIRECT_MESSAGE_OBJECT_NAME,
+        )
+      )?.fieldNames.has(PRECATUR_CHAT_REACTIONS_FIELD_NAME) === true
+    );
   }
 
   // Lido até a última mensagem que a pessoa viu (não até "agora": uma

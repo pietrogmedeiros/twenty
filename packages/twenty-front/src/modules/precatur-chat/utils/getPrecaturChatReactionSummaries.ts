@@ -1,5 +1,5 @@
 import { PRECATUR_CHAT_REACTION_EMOJIS } from '@/precatur-chat/constants/PrecaturChatReactionEmojis';
-import { type PrecaturChatReactions } from '@/precatur-chat/types/PrecaturChatReactions';
+import { normalizePrecaturChatReactions } from '@/precatur-chat/utils/normalizePrecaturChatReactions';
 
 export type PrecaturChatReactionSummary = {
   emoji: string;
@@ -15,12 +15,15 @@ export const getPrecaturChatReactionSummaries = ({
   currentWorkspaceMemberId,
   getMemberName,
 }: {
-  reactions: PrecaturChatReactions | null | undefined;
+  // JSON cru do banco: normalizado aqui (valor malformado não quebra a tela)
+  reactions: unknown;
   currentWorkspaceMemberId: string | undefined;
   getMemberName: (workspaceMemberId: string) => string;
-}): PrecaturChatReactionSummary[] =>
-  PRECATUR_CHAT_REACTION_EMOJIS.flatMap(({ emoji }) => {
-    const memberIds = [...new Set(reactions?.[emoji] ?? [])];
+}): PrecaturChatReactionSummary[] => {
+  const normalizedReactions = normalizePrecaturChatReactions(reactions);
+
+  return PRECATUR_CHAT_REACTION_EMOJIS.flatMap(({ emoji }) => {
+    const memberIds = normalizedReactions[emoji] ?? [];
 
     if (memberIds.length === 0) {
       return [];
@@ -43,3 +46,4 @@ export const getPrecaturChatReactionSummaries = ({
       },
     ];
   });
+};

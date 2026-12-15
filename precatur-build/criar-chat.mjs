@@ -18,12 +18,22 @@
 //   2b. Tira "Mensagens de chat"/"Leituras de chat" do menu lateral
 //   3. Adiciona a aba "Chat" (widget CHAT, tela cheia) na página de registro dos objetos alvo
 // Exige a imagem com o tipo de widget CHAT (branch feat/precatur-chat).
+//
+// --so-campos: só cria os campos que faltam nos objetos que já existem (ex.:
+//   campo novo de uma versão nova do chat). Não cria objeto nem mexe em
+//   permissões, menu ou abas. Ex.: node criar-chat.mjs https://crm... --so-campos
+// Nos dois modos, campo que já existe com o mesmo nome e outro tipo é
+// avisado (e conta como falha), sem alterar nada.
 
-const BASE_URL = process.argv[2] ?? 'http://localhost:3000';
+const ONLY_FIELDS = process.argv.includes('--so-campos');
+const POSITIONAL_ARGS = process.argv
+  .slice(2)
+  .filter((argument) => !argument.startsWith('--'));
+const BASE_URL = POSITIONAL_ARGS[0] ?? 'http://localhost:3000';
 const ENDPOINT = `${BASE_URL}/metadata`;
 const API_KEY = process.env.TWENTY_API_KEY;
 const TARGET_OBJECTS = (
-  process.argv[3] ??
+  POSITIONAL_ARGS[1] ??
   'negociacao,precatorio,analiseJuridica,processoAdministrativo,pagamento,acompanhamentoPosCompra,direitoCreditorio,oportunidadeSalvador'
 )
   .split(',')
@@ -165,7 +175,7 @@ const OBJECTS_QUERY = `query {
     edges { node {
       id
       nameSingular
-      fields(paging: { first: 500 }) { edges { node { name } } }
+      fields(paging: { first: 500 }) { edges { node { name type } } }
     } }
   }
 }`;
@@ -175,6 +185,9 @@ const loadObjects = async () =>
     id: edge.node.id,
     nameSingular: edge.node.nameSingular,
     fieldNames: new Set(edge.node.fields.edges.map((field) => field.node.name)),
+    fieldTypes: new Map(
+      edge.node.fields.edges.map((field) => [field.node.name, field.node.type]),
+    ),
   }));
 
 if (!API_KEY) {
@@ -189,6 +202,13 @@ let objects = await loadObjects();
 
 for (const spec of OBJECTS) {
   let existing = objects.find((o) => o.nameSingular === spec.object.nameSingular);
+
+  if (!existing && ONLY_FIELDS) {
+    log.falhos.push(
+      `objeto ${spec.object.nameSingular} não existe: rode sem --so-campos para criar`,
+    );
+    continue;
+  }
 
   if (!existing) {
     try {
@@ -211,7 +231,15 @@ for (const spec of OBJECTS) {
 
   for (const [name, label, type] of spec.fields) {
     if (existing.fieldNames.has(name)) {
-      log.pulados.push(`${spec.object.nameSingular}.${name} (já existe)`);
+      const existingType = existing.fieldTypes?.get(name);
+
+      if (existingType !== undefined && existingType !== type) {
+        log.falhos.push(
+          `${spec.object.nameSingular}.${name} já existe com o tipo ${existingType} (esperado ${type}): confira antes de usar`,
+        );
+      } else {
+        log.pulados.push(`${spec.object.nameSingular}.${name} (já existe)`);
+      }
       continue;
     }
     try {
@@ -235,6 +263,22 @@ for (const spec of OBJECTS) {
       log.falhos.push(`${spec.object.nameSingular}.${name}: ${error.message}`);
     }
   }
+}
+
+const printSummary = () => {
+  console.log('\n════ RESUMO ════');
+  console.log(`Criados: ${log.criados.length}`);
+  log.criados.forEach((item) => console.log('  ✔ ' + item));
+  console.log(`Pulados: ${log.pulados.length}`);
+  log.pulados.forEach((item) => console.log('  ≈ ' + item));
+  console.log(`Falhos: ${log.falhos.length}`);
+  log.falhos.forEach((item) => console.log('  ✘ ' + item));
+};
+
+if (ONLY_FIELDS) {
+  console.log('Modo --so-campos: permissões, menu e abas não foram tocados.');
+  printSummary();
+  process.exit(log.falhos.length ? 2 : 0);
 }
 
 // ─── 2. Permissões: roles por setor precisam escrever no chat ──────────────
@@ -469,11 +513,5 @@ for (const objectName of TARGET_OBJECTS) {
   }
 }
 
-console.log('\n════ RESUMO ════');
-console.log(`Criados: ${log.criados.length}`);
-log.criados.forEach((item) => console.log('  ✔ ' + item));
-console.log(`Pulados: ${log.pulados.length}`);
-log.pulados.forEach((item) => console.log('  ≈ ' + item));
-console.log(`Falhos: ${log.falhos.length}`);
-log.falhos.forEach((item) => console.log('  ✘ ' + item));
+printSummary();
 process.exit(log.falhos.length ? 2 : 0);
