@@ -95,3 +95,9 @@ está com o Victor (`melhorias_crm_local.html`).
 | # | Script | O que faz | Quando | Tipo |
 |---|---|---|---|---|
 | 27 | `twenty_local_quickview_negociacao.py` | **Precatório e Análise Jurídica à vista na Negociação.** No topo da coluna da esquerda (acima da lista de campos), dois cartões: "Precatório" (a seta abre os campos dele) e "Análise Jurídica" (a seta abre só Ano orçamentário, Previsão Alfred, Valor líquido (pré-análise), Pendências e Honorários contratuais % e R$). Só exibe, não copia dado. A lista fica na visão "Análise na Negociação" (tipo `FIELDS_WIDGET`, não aparece no seletor de visões) ligada ao bloco por `configuration.viewId`; para mudar, edite `CAMPOS_ANALISE` e rode `desfazer` + `aplicar`. O `desfazer` recusa se o layout mudou na tela depois do `aplicar` (`desfazer forcar` desfaz assim mesmo) e só dá o registro por encerrado se tudo deu certo. Sem o código desta branch, o cartão da análise abre todos os campos (não quebra). | **depois do código** (antes dele, o cartão abre todos os campos) | API |
+
+### Rodada de 15/12 (área de Parceiros do App Precatur)
+
+| # | Script | O que faz | Quando | Tipo |
+|---|---|---|---|---|
+| 28 | `twenty_local_parceiros.py` | **Negócios enviados por parceiros.** O parceiro cadastra o precatório no App Precatur, que cria a Negociação já em "Jurídico" (o servidor espelha na Análise em "Pré Análise Automática"). O script cria a tag "Parceiros" (`parceiros`, lista múltipla, roxa) na Negociação e na Análise e o campo "Parceiro" (`parceiroNome`, texto), que o app preenche. A tag aparece em todos os Kanbans dos dois objetos e no painel do negócio, ao lado de "Recuperado". O modo `webhook <url>/api/parceiros/webhook/twenty <segredo>` cadastra o webhook que leva o andamento ao app (o mesmo segredo vai em `TWENTY_WEBHOOK_SECRET` no backend do app). **Aplicado no PRD em 15/12** (falta o webhook). | antes do deploy do app | API |
