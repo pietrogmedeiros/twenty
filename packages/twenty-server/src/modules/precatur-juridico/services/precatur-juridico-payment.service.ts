@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 
 import { isNonEmptyString } from '@sniptt/guards';
 import { isDefined } from 'twenty-shared/utils';
-import { In } from 'typeorm';
 
 import { GlobalWorkspaceOrmManager } from 'src/engine/twenty-orm/global-workspace-datasource/global-workspace-orm.manager';
 import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
@@ -13,14 +12,10 @@ import {
   PRECATUR_JURIDICO_PAYMENT_TO_ASSIGNOR_TYPE,
 } from 'src/modules/precatur-juridico/constants/precatur-juridico.constants';
 import {
-  type PrecaturJuridicoCurrency,
   type PrecaturJuridicoDeal,
   type PrecaturJuridicoPayment,
 } from 'src/modules/precatur-juridico/types/precatur-juridico.types';
 import { buildPrecaturJuridicoSystemActor } from 'src/modules/precatur-juridico/utils/build-precatur-juridico-system-actor.util';
-
-const hasAmount = (currency: PrecaturJuridicoCurrency | null | undefined) =>
-  isDefined(currency?.amountMicros) && Number(currency.amountMicros) > 0;
 
 @Injectable()
 export class PrecaturJuridicoPaymentService {
@@ -30,7 +25,11 @@ export class PrecaturJuridicoPaymentService {
 
   // Pagamento criado (ou ligado) pela negociação: completa o que estiver
   // vazio com os dados do negócio. Nunca sobrescreve o que o usuário digitou.
-  // Devolve true quando gravou alguma coisa.
+  // Devolve true quando gravou alguma coisa. O título é o nome do negócio, sem
+  // o prefixo "Pagamento ao cedente" (Financeiro, 16/12/2026). Os valores
+  // (Valor = Valor cedente, Valor de aquisição = Valor desembolso), os dados
+  // bancários e os dados do cedente vêm do espelho do negócio
+  // (precatur-payment-mirror).
   async fillFromDeal(workspaceId: string, paymentId: string) {
     return this.globalWorkspaceOrmManager.executeInWorkspaceContext(
       async () => {
@@ -63,13 +62,6 @@ export class PrecaturJuridicoPaymentService {
           return false;
         }
 
-        // O que o cedente recebe é o "Valor Cedente" (10/12/2026); os outros
-        // valores só entram se ele estiver vazio
-        const dealAmount =
-          [deal.valorCedente, deal.valorAquisicaoReal, deal.valorOfertado].find(
-            hasAmount,
-          ) ?? null;
-
         const update: Partial<PrecaturJuridicoPayment> = {
           ...(!isDefined(payment.precatorioId) && isDefined(deal.precatorioId)
             ? { precatorioId: deal.precatorioId }
@@ -80,20 +72,8 @@ export class PrecaturJuridicoPaymentService {
           ...(!isNonEmptyString(payment.status)
             ? { status: PRECATUR_JURIDICO_PAYMENT_DEFAULT_STATUS }
             : {}),
-          ...(!hasAmount(payment.valor) && isDefined(dealAmount)
-            ? {
-                valor: {
-                  amountMicros: dealAmount.amountMicros,
-                  currencyCode: dealAmount.currencyCode ?? 'BRL',
-                },
-              }
-            : {}),
-          ...(!isNonEmptyString(payment.dadosBancariosCedente) &&
-          isNonEmptyString(deal.dadosBancarios)
-            ? { dadosBancariosCedente: deal.dadosBancarios }
-            : {}),
           ...(!isNonEmptyString(payment.name)
-            ? { name: `Pagamento ao cedente — ${deal.name ?? 'Negociação'}` }
+            ? { name: deal.name ?? 'Negociação' }
             : {}),
         };
 
@@ -111,9 +91,10 @@ export class PrecaturJuridicoPaymentService {
 
   // Negócio entrou em "Fechado": abre o pagamento ao cedente (Previsto), um
   // por negócio. Reabrir e fechar de novo não duplica; pagamento ao cedente já
-  // criado à mão para o negócio também conta. O resto (valor = Valor Cedente,
-  // dados bancários, precatório, nome) vem do fillFromDeal, chamado pelo
-  // evento de criação do pagamento (PrecaturJuridicoListener).
+  // criado à mão para o negócio também conta. O resto vem dos eventos de
+  // criação do pagamento: precatório e nome pelo fillFromDeal
+  // (PrecaturJuridicoListener); valores, dados bancários e dados do cedente
+  // pelo espelho do negócio (PrecaturPaymentMirrorListener).
   async openForClosedDeal(workspaceId: string, dealId: string) {
     return this.globalWorkspaceOrmManager.executeInWorkspaceContext(
       async () => {
@@ -141,45 +122,6 @@ export class PrecaturJuridicoPaymentService {
 
         return created.id;
       },
-      buildSystemAuthContext(workspaceId),
-    );
-  }
-
-  // Dados bancários do negócio mudaram: completa os pagamentos ao cedente dele
-  // que ainda estão vazios (fillFromDeal nunca sobrescreve)
-  async fillDealPayments(workspaceId: string, dealId: string) {
-    const payments = await this.findAssignorPayments(workspaceId, [dealId]);
-
-    for (const payment of payments) {
-      await this.fillFromDeal(workspaceId, payment.id);
-    }
-  }
-
-  // Negócios (dos informados) que já têm pagamento ao cedente: a partir daí os
-  // dados bancários do negócio ficam travados (trava dos dados bancários)
-  async findDealsWithAssignorPayment(workspaceId: string, dealIds: string[]) {
-    const payments = await this.findAssignorPayments(workspaceId, dealIds);
-
-    return new Set(
-      payments
-        .map((payment) => payment.negociacaoId)
-        .filter((dealId): dealId is string => isDefined(dealId)),
-    );
-  }
-
-  private async findAssignorPayments(workspaceId: string, dealIds: string[]) {
-    if (dealIds.length === 0) {
-      return [];
-    }
-
-    return this.globalWorkspaceOrmManager.executeInWorkspaceContext(
-      async () =>
-        (await this.getPaymentRepository(workspaceId)).find({
-          where: {
-            negociacaoId: In(dealIds),
-            tipo: PRECATUR_JURIDICO_PAYMENT_TO_ASSIGNOR_TYPE,
-          },
-        }),
       buildSystemAuthContext(workspaceId),
     );
   }
