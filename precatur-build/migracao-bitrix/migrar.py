@@ -378,7 +378,8 @@ def montar_deal(d, ctx):
         valor = moeda(uf("valor_cedente")) or moeda(uf("contra_proposta")) or moeda(uf("proposta_inicial"))
         ids["pagamento"] = novo_id()
         recs["pagamentos"].append(_sem_nulos({
-            "id": ids["pagamento"], "name": f"Pagamento ao cedente - {titulo}"[:200], "createdAt": criado,
+            # Título = nome do negócio, sem o prefixo "Pagamento ao cedente - " (Financeiro, 16/12/2026)
+            "id": ids["pagamento"], "name": titulo[:200], "createdAt": criado,
             "tipo": "PAGAMENTO_AO_CEDENTE", "status": destino["pagamento"], "valor": valor, "valorAquisicao": valor,
             "precatorioId": ids["precatorio"], "negociacaoId": ids["negociacao"],
             "dataEfetiva": data(d.get("CLOSEDATE")) if destino["pagamento"] == "PAGO" else None,
