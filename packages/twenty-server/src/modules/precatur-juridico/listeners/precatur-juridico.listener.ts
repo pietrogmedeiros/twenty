@@ -219,17 +219,6 @@ export class PrecaturJuridicoListener {
         );
       }
 
-      // Dados bancários preenchidos: completam o pagamento ao cedente que ainda
-      // estiver sem conta (nunca sobrescrevem o que o Financeiro gravou)
-      if (isDefined(event.properties.diff?.dadosBancarios)) {
-        await this.run(async () => {
-          await this.precaturJuridicoPaymentService.fillDealPayments(
-            payload.workspaceId,
-            after.id,
-          );
-        });
-      }
-
       if (
         !stageChanged ||
         after.status !== PRECATUR_JURIDICO_DEAL_STAGE_VALUE

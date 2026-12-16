@@ -57,9 +57,11 @@ export const PRECATUR_JURIDICO_ANALYSIS_FINAL_STATUSES: readonly string[] = [
 // finalizada, o aceite marcado e os documentos da regra da Due anexados
 // (PrecaturJuridicoDueTriggerService), seja qual for o último a acontecer.
 export const PRECATUR_JURIDICO_DEAL_ACCEPTANCE_FIELD_NAME = 'aceite';
-// Travados a partir do Fechado (vão para o pagamento ao cedente, que nasce no
-// Fechado); depois disso só o Financeiro corrige, no pagamento
-export const PRECATUR_JURIDICO_DEAL_BANK_DATA_FIELD_NAME = 'dadosBancarios';
+// Dados bancários: até 16/12/2026 travavam no negócio quando o pagamento ao
+// cedente nascia. Agora seguem a regra do Valor Cedente (módulo
+// precatur-payment-mirror): espelhados no pagamento até ele ser pago; depois
+// de pago, travam no negócio e o Financeiro corrige no pagamento (volta ao
+// negócio).
 export const PRECATUR_JURIDICO_ANALYSIS_STAGE_FIELD_NAME = 'status';
 
 // Campos criados por precatur-build/criar-espelho-juridico.mjs

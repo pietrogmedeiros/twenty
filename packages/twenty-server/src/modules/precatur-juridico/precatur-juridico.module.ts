@@ -9,7 +9,6 @@ import { PrecaturJuridicoUpdateManyPreQueryHook } from 'src/modules/precatur-jur
 import { PrecaturJuridicoUpdateOnePreQueryHook } from 'src/modules/precatur-juridico/query-hooks/precatur-juridico.update-one.pre-query-hook';
 import { PrecaturDocumentsModule } from 'src/modules/precatur-documents/precatur-documents.module';
 import { PrecaturJuridicoCommercialLossService } from 'src/modules/precatur-juridico/services/precatur-juridico-commercial-loss.service';
-import { PrecaturJuridicoBankDataGateService } from 'src/modules/precatur-juridico/services/precatur-juridico-bank-data-gate.service';
 import { PrecaturJuridicoPaymentService } from 'src/modules/precatur-juridico/services/precatur-juridico-payment.service';
 import { PrecaturJuridicoPostPurchaseService } from 'src/modules/precatur-juridico/services/precatur-juridico-post-purchase.service';
 import { PrecaturJuridicoGateService } from 'src/modules/precatur-juridico/services/precatur-juridico-gate.service';
@@ -32,7 +31,6 @@ import { PrecaturStageRulesModule } from 'src/modules/precatur-stage-rules/preca
   providers: [
     PrecaturJuridicoService,
     PrecaturJuridicoGateService,
-    PrecaturJuridicoBankDataGateService,
     PrecaturJuridicoPostPurchaseService,
     PrecaturJuridicoPaymentService,
     PrecaturJuridicoCommercialLossService,

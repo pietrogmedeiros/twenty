@@ -214,7 +214,6 @@ describe('PrecaturJuridicoListener — author of the automation', () => {
     };
     const paymentService = {
       openForClosedDeal: jest.fn().mockResolvedValue('payment-id'),
-      fillDealPayments: jest.fn().mockResolvedValue(undefined),
     };
     const listener = new PrecaturJuridicoListener(
       {
@@ -552,22 +551,5 @@ describe('PrecaturJuridicoListener — author of the automation', () => {
     );
 
     expect(juridicoService.startDueWhenReady).not.toHaveBeenCalled();
-  });
-
-  it('should complete the assignor payment when the bank data is filled', async () => {
-    const { listener, paymentService } = setupJuridico();
-
-    await listener.handleDealUpdatedEvent(
-      dealUpdated(
-        { id: 'deal-id', status: 'FECHADO', dadosBancarios: null },
-        { id: 'deal-id', status: 'FECHADO', dadosBancarios: 'Banco 001' },
-        { dadosBancarios: { before: null, after: 'Banco 001' } },
-      ),
-    );
-
-    expect(paymentService.fillDealPayments).toHaveBeenCalledWith(
-      WORKSPACE_ID,
-      'deal-id',
-    );
   });
 });

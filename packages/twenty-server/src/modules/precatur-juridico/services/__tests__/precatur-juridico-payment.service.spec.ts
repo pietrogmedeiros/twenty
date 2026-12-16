@@ -74,26 +74,20 @@ describe('PrecaturJuridicoPaymentService', () => {
         precatorioId: 'precatorio-id',
         tipo: 'PAGAMENTO_AO_CEDENTE',
         status: 'PREVISTO',
-        valor: { amountMicros: 58_000_000_000, currencyCode: 'BRL' },
-        dadosBancariosCedente: 'Banco 001, ag. 1234, cc 5678-9',
       },
     );
   });
 
-  it('should fall back to the offered value and name the payment when empty', async () => {
+  it('should name the payment after the deal, without prefix, when empty', async () => {
     const { service, repositories } = setup({
       payment: { ...NEW_PAYMENT, name: '' },
-      deal: { ...DEAL, valorAquisicaoReal: null },
     });
 
     await service.fillFromDeal(WORKSPACE_ID, NEW_PAYMENT.id);
 
     expect(repositories.pagamento.update).toHaveBeenCalledWith(
       { id: 'payment-id' },
-      expect.objectContaining({
-        valor: { amountMicros: 60_000_000_000, currencyCode: 'BRL' },
-        name: 'Pagamento ao cedente — Maria Exemplo',
-      }),
+      expect.objectContaining({ name: 'Maria Exemplo' }),
     );
   });
 
@@ -129,7 +123,7 @@ describe('PrecaturJuridicoPaymentService', () => {
     expect(repositories.pagamento.update).not.toHaveBeenCalled();
   });
 
-  it('should pay the Valor Cedente when the deal has it', async () => {
+  it('should leave the payment value to the deal mirror', async () => {
     const { service, repositories } = setup({
       deal: {
         ...DEAL,
@@ -139,12 +133,9 @@ describe('PrecaturJuridicoPaymentService', () => {
 
     await service.fillFromDeal(WORKSPACE_ID, NEW_PAYMENT.id);
 
-    expect(repositories.pagamento.update).toHaveBeenCalledWith(
-      { id: 'payment-id' },
-      expect.objectContaining({
-        valor: { amountMicros: 45_000_000_000, currencyCode: 'BRL' },
-      }),
-    );
+    const [[, update]] = repositories.pagamento.update.mock.calls;
+
+    expect(update).not.toHaveProperty('valor');
   });
 
   describe('openForClosedDeal', () => {
@@ -189,38 +180,6 @@ describe('PrecaturJuridicoPaymentService', () => {
       ).resolves.toBeNull();
 
       expect(repositories.pagamento.save).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('bank data', () => {
-    it('should complete the empty assignor payments of the deal', async () => {
-      const { service, repositories } = setup();
-      repositories.pagamento.find.mockResolvedValue([
-        { ...NEW_PAYMENT, tipo: 'PAGAMENTO_AO_CEDENTE' },
-      ]);
-
-      await service.fillDealPayments(WORKSPACE_ID, DEAL.id);
-
-      expect(repositories.pagamento.update).toHaveBeenCalledWith(
-        { id: 'payment-id' },
-        expect.objectContaining({
-          dadosBancariosCedente: 'Banco 001, ag. 1234, cc 5678-9',
-        }),
-      );
-    });
-
-    it('should list only the deals that already have a payment to the assignor', async () => {
-      const { service, repositories } = setup();
-      repositories.pagamento.find.mockResolvedValue([
-        { ...NEW_PAYMENT, negociacaoId: 'deal-a' },
-      ]);
-
-      await expect(
-        service.findDealsWithAssignorPayment(WORKSPACE_ID, [
-          'deal-a',
-          'deal-b',
-        ]),
-      ).resolves.toEqual(new Set(['deal-a']));
     });
   });
 });

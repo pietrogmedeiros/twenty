@@ -5,7 +5,6 @@ import { type UpdateOneResolverArgs } from 'src/engine/api/graphql/workspace-res
 
 import { WorkspaceQueryHook } from 'src/engine/api/graphql/workspace-query-runner/workspace-query-hook/decorators/workspace-query-hook.decorator';
 import { type WorkspaceAuthContext } from 'src/engine/core-modules/auth/types/workspace-auth-context.type';
-import { PrecaturJuridicoBankDataGateService } from 'src/modules/precatur-juridico/services/precatur-juridico-bank-data-gate.service';
 import { PrecaturJuridicoGateService } from 'src/modules/precatur-juridico/services/precatur-juridico-gate.service';
 import { PrecaturMigrationModeService } from 'src/modules/precatur-migration-mode/services/precatur-migration-mode.service';
 
@@ -14,7 +13,6 @@ export class PrecaturJuridicoUpdateOnePreQueryHook implements WorkspacePreQueryH
   constructor(
     private readonly precaturMigrationModeService: PrecaturMigrationModeService,
     private readonly precaturJuridicoGateService: PrecaturJuridicoGateService,
-    private readonly precaturJuridicoBankDataGateService: PrecaturJuridicoBankDataGateService,
   ) {}
 
   async execute(
@@ -30,11 +28,6 @@ export class PrecaturJuridicoUpdateOnePreQueryHook implements WorkspacePreQueryH
       ))
     ) {
       await this.precaturJuridicoGateService.validateStageChange({
-        authContext,
-        recordIds: [payload.id],
-        data: payload.data,
-      });
-      await this.precaturJuridicoBankDataGateService.validateBankDataChange({
         authContext,
         recordIds: [payload.id],
         data: payload.data,
