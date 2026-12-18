@@ -16,6 +16,7 @@ import { RecordIndexViewFieldsSSESyncEffect } from '@/object-record/record-index
 import { useHandleIndexIdentifierClick } from '@/object-record/record-index/hooks/useHandleIndexIdentifierClick';
 import { useRecordIndexFieldMetadataDerivedStates } from '@/object-record/record-index/hooks/useRecordIndexFieldMetadataDerivedStates';
 import { useRecordIndexIdFromCurrentContextStore } from '@/object-record/record-index/hooks/useRecordIndexIdFromCurrentContextStore';
+import { PrecaturCurrentRecordIndexEffect } from '@/precatur-record-show-return/components/PrecaturCurrentRecordIndexEffect';
 import { RECORD_INDEX_DRAG_SELECT_BOUNDARY_CLASS } from '@/ui/utilities/drag-select/constants/RecordIndecDragSelectBoundaryClass';
 import { PageCardLayout } from '@/ui/layout/page/components/PageCardLayout';
 import { PageTitle } from '@/ui/utilities/page-title/components/PageTitle';
@@ -117,6 +118,7 @@ export const RecordIndexContainerGater = () => {
           </RecordComponentInstanceContextsWrapper>
           <RecordIndexLoadBaseOnContextStoreEffect />
           <RecordIndexViewFieldsSSESyncEffect />
+          <PrecaturCurrentRecordIndexEffect recordIndexId={recordIndexId} />
         </ViewComponentInstanceContext.Provider>
       </RecordIndexContextProvider>
     </>
