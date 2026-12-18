@@ -3,6 +3,9 @@ import { recordFieldInputIsFieldInErrorComponentState } from '@/object-record/re
 import { recordFieldInputLayoutDirectionComponentState } from '@/object-record/record-field/ui/states/recordFieldInputLayoutDirectionComponentState';
 import { recordFieldInputLayoutDirectionLoadingComponentState } from '@/object-record/record-field/ui/states/recordFieldInputLayoutDirectionLoadingComponentState';
 import { RecordInlineCellContext } from '@/object-record/record-inline-cell/components/RecordInlineCellContext';
+import { PrecaturStageMoveDraftContext } from '@/precatur-stage-move/contexts/PrecaturStageMoveDraftContext';
+import { RootStackingContextZIndices } from '@/ui/layout/constants/RootStackingContextZIndices';
+import { ClickOutsideListenerContext } from '@/ui/utilities/pointer-event/contexts/ClickOutsideListenerContext';
 import { OverlayContainer } from '@/ui/layout/overlay/components/OverlayContainer';
 import { useAvailableComponentInstanceIdOrThrow } from '@/ui/utilities/state/component-state/hooks/useAvailableComponentInstanceIdOrThrow';
 import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
@@ -64,6 +67,14 @@ export const RecordInlineCellEditMode = ({
     },
   };
 
+  // Precatur: dentro do pop-up de mudança de etapa (um modal), o editor vai
+  // para a camada acima do modal; nos outros lugares fica como no Twenty
+  // e leva a marca que o modal ignora no "clique fora" (como as listas do
+  // Twenty dentro de modal), senão escolher uma opção fecharia o pop-up
+  const isInsidePrecaturStageMove =
+    useContext(PrecaturStageMoveDraftContext) !== null;
+  const { excludedClickOutsideId } = useContext(ClickOutsideListenerContext);
+
   const recordFieldInputIsFieldInError = useAtomComponentStateValue(
     recordFieldInputIsFieldInErrorComponentState,
   );
@@ -98,7 +109,18 @@ export const RecordInlineCellEditMode = ({
         {createPortal(
           <OverlayContainer
             ref={refs.setFloating}
-            style={floatingStyles}
+            style={
+              isInsidePrecaturStageMove
+                ? {
+                    ...floatingStyles,
+                    zIndex:
+                      RootStackingContextZIndices.DropdownPortalAboveModal,
+                  }
+                : floatingStyles
+            }
+            data-click-outside-id={
+              isInsidePrecaturStageMove ? excludedClickOutsideId : undefined
+            }
             borderRadius="sm"
             hasDangerBorder={recordFieldInputIsFieldInError}
           >
