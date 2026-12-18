@@ -1,18 +1,20 @@
 import { currentRecordFilterGroupsComponentState } from '@/object-record/record-filter-group/states/currentRecordFilterGroupsComponentState';
+import { anyFieldFilterValueComponentState } from '@/object-record/record-filter/states/anyFieldFilterValueComponentState';
 import { currentRecordFiltersComponentState } from '@/object-record/record-filter/states/currentRecordFiltersComponentState';
 import { currentRecordSortsComponentState } from '@/object-record/record-sort/states/currentRecordSortsComponentState';
 import { getRecordIndexIdFromObjectNamePluralAndViewId } from '@/object-record/utils/getRecordIndexIdFromObjectNamePluralAndViewId';
 import { precaturPendingReturnLocationState } from '@/precatur-record-show-return/states/precaturPendingReturnLocationState';
-import { precaturRecordShowReturnLocationState } from '@/precatur-record-show-return/states/precaturRecordShowReturnLocationState';
+import { getPrecaturValidReturnLocation } from '@/precatur-record-show-return/utils/getPrecaturValidReturnLocation';
+import { isPrecaturReturnPathMatch } from '@/precatur-record-show-return/utils/isPrecaturReturnPathMatch';
 import { type useStore } from 'jotai';
 import { isDefined } from 'twenty-shared/utils';
 
 // Chamado logo depois de o Twenty recarregar a visão salva na lista: se for a
-// volta de um card aberto a partir desta mesma lista, devolve o filtro, os grupos
-// de filtro e a classificação que estavam em uso (inclusive os não salvos).
-// Assim a lista não refaz a busca e a rolagem continua valendo.
-// A lista recarrega a visão mais de uma vez ao montar, então isto vale para
-// todas as recargas dessa visão até o usuário sair da página.
+// volta de um card aberto a partir desta mesma lista e visão, devolve o filtro,
+// os grupos de filtro, a classificação e a busca em uso (inclusive os não
+// salvos). Assim a lista não refaz a busca e a rolagem continua valendo.
+// A lista recarrega a visão mais de uma vez ao montar; isto vale para todas as
+// recargas durante a janela da volta (curta, termina quando o usuário mexe).
 export const applyPrecaturReturnViewState = ({
   store,
   viewId,
@@ -22,16 +24,18 @@ export const applyPrecaturReturnViewState = ({
   viewId: string;
   objectNamePlural: string;
 }) => {
-  const currentPath = `${window.location.pathname}${window.location.search}`;
-  const pendingReturnLocation = store.get(
-    precaturPendingReturnLocationState.atom,
-  );
-  const returnLocation = store.get(precaturRecordShowReturnLocationState.atom);
-
+  // A volta ainda não processada pelo efeito de volta (a lista carregou antes
+  // dele, no mesmo ciclo) tem prioridade sobre a pendente.
+  const returnLocation = getPrecaturValidReturnLocation(store);
   const candidate =
-    isDefined(returnLocation) && returnLocation.path === currentPath
+    isDefined(returnLocation) &&
+    isPrecaturReturnPathMatch({
+      returnLocation,
+      pathname: window.location.pathname,
+      search: window.location.search,
+    })
       ? returnLocation
-      : pendingReturnLocation;
+      : store.get(precaturPendingReturnLocationState.atom);
 
   if (!isDefined(candidate) || !isDefined(candidate.viewState)) {
     return;
@@ -43,12 +47,11 @@ export const applyPrecaturReturnViewState = ({
     viewId,
   );
 
-  // Outra visão foi aberta: a volta não vale mais.
+  // Outra visão (ou o primeiro desenho com a visão anterior): não mexe.
   if (
     viewState.viewId !== viewId ||
     viewState.recordIndexId !== recordIndexId
   ) {
-    store.set(precaturPendingReturnLocationState.atom, null);
     return;
   }
 
@@ -65,5 +68,9 @@ export const applyPrecaturReturnViewState = ({
   store.set(
     currentRecordSortsComponentState.atomFamily(instanceKey),
     viewState.recordSorts,
+  );
+  store.set(
+    anyFieldFilterValueComponentState.atomFamily(instanceKey),
+    viewState.anyFieldFilterValue,
   );
 };

@@ -1,4 +1,5 @@
 import { currentRecordFilterGroupsComponentState } from '@/object-record/record-filter-group/states/currentRecordFilterGroupsComponentState';
+import { anyFieldFilterValueComponentState } from '@/object-record/record-filter/states/anyFieldFilterValueComponentState';
 import { currentRecordFiltersComponentState } from '@/object-record/record-filter/states/currentRecordFiltersComponentState';
 import { currentRecordSortsComponentState } from '@/object-record/record-sort/states/currentRecordSortsComponentState';
 import { precaturCurrentRecordIndexState } from '@/precatur-record-show-return/states/precaturCurrentRecordIndexState';
@@ -6,7 +7,7 @@ import { type PrecaturReturnViewState } from '@/precatur-record-show-return/type
 import { type useStore } from 'jotai';
 import { isDefined } from 'twenty-shared/utils';
 
-// Lê o filtro/classificação em uso na lista que acabou de ser deixada.
+// Lê o filtro/classificação/busca em uso na lista que acabou de ser deixada.
 export const getPrecaturReturnViewStateSnapshot = (
   store: ReturnType<typeof useStore>,
 ): PrecaturReturnViewState | null => {
@@ -28,6 +29,9 @@ export const getPrecaturReturnViewStateSnapshot = (
     ),
     recordSorts: store.get(
       currentRecordSortsComponentState.atomFamily(instanceKey),
+    ),
+    anyFieldFilterValue: store.get(
+      anyFieldFilterValueComponentState.atomFamily(instanceKey),
     ),
   };
 };

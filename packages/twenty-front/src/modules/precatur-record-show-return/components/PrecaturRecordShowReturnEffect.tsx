@@ -2,29 +2,37 @@ import { precaturCurrentPageScrollPositionsState } from '@/precatur-record-show-
 import { precaturPendingReturnLocationState } from '@/precatur-record-show-return/states/precaturPendingReturnLocationState';
 import { precaturPreviousLocationState } from '@/precatur-record-show-return/states/precaturPreviousLocationState';
 import { precaturRecordShowReturnLocationState } from '@/precatur-record-show-return/states/precaturRecordShowReturnLocationState';
+import { getPrecaturHistoryIndex } from '@/precatur-record-show-return/utils/getPrecaturHistoryIndex';
+import { getPrecaturLocationKind } from '@/precatur-record-show-return/utils/getPrecaturLocationKind';
 import { getPrecaturReturnViewStateSnapshot } from '@/precatur-record-show-return/utils/getPrecaturReturnViewStateSnapshot';
+import { getPrecaturValidReturnLocation } from '@/precatur-record-show-return/utils/getPrecaturValidReturnLocation';
+import { isPrecaturObjectWithoutReturn } from '@/precatur-record-show-return/utils/isPrecaturObjectWithoutReturn';
 import { isPrecaturRestorableScrollWrapperId } from '@/precatur-record-show-return/utils/isPrecaturRestorableScrollWrapperId';
-import { restorePrecaturScrollPositions } from '@/precatur-record-show-return/utils/restorePrecaturScrollPositions';
+import { isPrecaturReturnPathMatch } from '@/precatur-record-show-return/utils/isPrecaturReturnPathMatch';
+import { startPrecaturReturnWindow } from '@/precatur-record-show-return/utils/startPrecaturReturnWindow';
 import { useStore } from 'jotai';
 import { useEffect } from 'react';
-import { matchPath, useLocation } from 'react-router-dom';
-import { AppPath } from 'twenty-shared/types';
+import { useLocation } from 'react-router-dom';
 import { isDefined } from 'twenty-shared/utils';
 
-// Lembra de onde o usuário veio ao abrir um card em tela cheia (Ctrl+Enter no
-// painel lateral, link, abrir em página) e devolve a rolagem da lista ao voltar,
-// pelo botão Fechar do card ou pelo Voltar do navegador.
+// Lembra de qual lista o usuário abriu um card em tela cheia (Ctrl+Enter no
+// painel lateral, link do card, abrir em página) e, na volta a essa lista (X,
+// Esc, Voltar do navegador ou "Negociações /"), devolve filtro e rolagem.
+//
+// - a volta nasce só quando se entra num card vindo de uma lista;
+// - andar entre cards (setas, registros ligados) e F5 no card a mantêm;
+// - um desvio para outra página (Proposta, Configurações) que volta para o
+//   mesmo card também a mantém; chegar a outro card por outro caminho a apaga;
+// - chegar a qualquer lista consome a volta (devolve se for a de origem).
 export const PrecaturRecordShowReturnEffect = () => {
-  const location = useLocation();
+  const { pathname, search } = useLocation();
   const store = useStore();
 
-  const currentPath = `${location.pathname}${location.search}`;
-  const isRecordShowPage = isDefined(
-    matchPath(AppPath.RecordShowPage, location.pathname),
-  );
+  const currentPath = `${pathname}${search}`;
+  const locationKind = getPrecaturLocationKind(pathname);
 
   useEffect(() => {
-    if (isRecordShowPage) {
+    if (locationKind !== 'record-index') {
       return;
     }
 
@@ -54,65 +62,77 @@ export const PrecaturRecordShowReturnEffect = () => {
     return () => {
       document.removeEventListener('scroll', handleScroll, { capture: true });
     };
-  }, [currentPath, isRecordShowPage, store]);
+  }, [currentPath, locationKind, store]);
 
   useEffect(() => {
     const previousLocation = store.get(precaturPreviousLocationState.atom);
+    const returnLocation = getPrecaturValidReturnLocation(store);
 
     store.set(precaturPreviousLocationState.atom, {
       path: currentPath,
-      isRecordShowPage,
+      kind: locationKind,
+      historyIndex: getPrecaturHistoryIndex(),
     });
 
-    if (isRecordShowPage) {
+    if (locationKind === 'other') {
       store.set(precaturPendingReturnLocationState.atom, null);
-
-      // Só a entrada vinda de uma lista define a volta. Andar entre cards
-      // (setas, registros ligados) ou um F5 no card mantém a volta original.
-      if (isDefined(previousLocation) && !previousLocation.isRecordShowPage) {
-        const isComingFromRecordIndexPage = isDefined(
-          matchPath(
-            AppPath.RecordIndexPage,
-            previousLocation.path.split('?')[0],
-          ),
-        );
-
-        store.set(precaturRecordShowReturnLocationState.atom, {
-          path: previousLocation.path,
-          scrollPositions: store.get(
-            precaturCurrentPageScrollPositionsState.atom,
-          ),
-          viewState: isComingFromRecordIndexPage
-            ? getPrecaturReturnViewStateSnapshot(store)
-            : null,
-        });
-      }
-
       return;
     }
 
-    const returnLocation = store.get(
-      precaturRecordShowReturnLocationState.atom,
-    );
-
-    if (!isDefined(returnLocation)) {
+    if (locationKind === 'record-show') {
       store.set(precaturPendingReturnLocationState.atom, null);
+
+      if (isPrecaturObjectWithoutReturn(pathname)) {
+        store.set(precaturRecordShowReturnLocationState.atom, null);
+        return;
+      }
+
+      if (previousLocation?.kind === 'record-index') {
+        store.set(precaturRecordShowReturnLocationState.atom, {
+          version: 2,
+          path: previousLocation.path,
+          historyIndex: previousLocation.historyIndex,
+          lastRecordShowPath: currentPath,
+          scrollPositions: store.get(
+            precaturCurrentPageScrollPositionsState.atom,
+          ),
+          viewState: getPrecaturReturnViewStateSnapshot(store),
+        });
+        return;
+      }
+
+      const shouldKeepReturnLocation =
+        isDefined(returnLocation) &&
+        (!isDefined(previousLocation) ||
+          previousLocation.kind === 'record-show' ||
+          returnLocation.lastRecordShowPath === currentPath);
+
+      store.set(
+        precaturRecordShowReturnLocationState.atom,
+        shouldKeepReturnLocation
+          ? { ...returnLocation, lastRecordShowPath: currentPath }
+          : null,
+      );
       return;
     }
 
     store.set(precaturRecordShowReturnLocationState.atom, null);
 
-    if (returnLocation.path !== currentPath) {
+    if (
+      !isDefined(returnLocation) ||
+      !isPrecaturReturnPathMatch({ returnLocation, pathname, search })
+    ) {
       store.set(precaturPendingReturnLocationState.atom, null);
       return;
     }
 
-    // A lista consome a volta a cada vez que recarrega a visão (pode ter sido
-    // antes deste efeito, no mesmo ciclo, ou depois). Vale até a próxima troca de página.
     store.set(precaturPendingReturnLocationState.atom, returnLocation);
 
-    return restorePrecaturScrollPositions(returnLocation.scrollPositions);
-  }, [currentPath, isRecordShowPage, store]);
+    return startPrecaturReturnWindow({
+      scrollPositions: returnLocation.scrollPositions,
+      onEnd: () => store.set(precaturPendingReturnLocationState.atom, null),
+    });
+  }, [currentPath, locationKind, pathname, search, store]);
 
   return null;
 };

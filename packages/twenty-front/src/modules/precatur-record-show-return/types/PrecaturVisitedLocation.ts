@@ -1,4 +1,7 @@
+import { type PrecaturLocationKind } from '@/precatur-record-show-return/types/PrecaturLocationKind';
+
 export type PrecaturVisitedLocation = {
   path: string;
-  isRecordShowPage: boolean;
+  kind: PrecaturLocationKind;
+  historyIndex: number | null;
 };
