@@ -7,6 +7,7 @@ import { type RecordGroupDefinition } from '@/object-record/record-group/types/R
 import { getFieldMetadataItemGqlFieldName } from '@/object-metadata/utils/getFieldMetadataItemGqlFieldName';
 import { recordIndexRecordIdsByGroupComponentFamilyState } from '@/object-record/record-index/states/recordIndexRecordIdsByGroupComponentFamilyState';
 import { useUpsertRecordsInStore } from '@/object-record/record-store/hooks/useUpsertRecordsInStore';
+import { useOpenPrecaturStageMoveModal } from '@/precatur-stage-move/hooks/useOpenPrecaturStageMoveModal';
 import { recordStoreFamilyState } from '@/object-record/record-store/states/recordStoreFamilyState';
 import { type ObjectRecord } from '@/object-record/types/ObjectRecord';
 import { useSnackBar } from '@/ui/feedback/snack-bar-manager/hooks/useSnackBar';
@@ -18,8 +19,9 @@ import { sortByProperty } from '~/utils/array/sortByProperty';
 
 export const useUpdateDroppedRecordOnBoard = () => {
   const store = useStore();
-  const { updateOneRecord, selectFieldMetadataItem } =
+  const { updateOneRecord, selectFieldMetadataItem, objectMetadataItem } =
     useContext(RecordBoardContext);
+  const { openPrecaturStageMoveModalOnError } = useOpenPrecaturStageMoveModal();
 
   const recordIndexRecordIdsByGroupCallbackFamilyState =
     useAtomComponentFamilyStateCallbackState(
@@ -180,7 +182,7 @@ export const useUpdateDroppedRecordOnBoard = () => {
         ],
       });
 
-      const restoreBoardBeforeDrop = (error: Error) => {
+      const restoreBoardBeforeDrop = async (error: Error) => {
         store.set(
           recordIndexRecordIdsByGroupCallbackFamilyState(initialRecordGroupId),
           initialRecordGroupIdsBeforeDrop,
@@ -197,7 +199,24 @@ export const useUpdateDroppedRecordOnBoard = () => {
           partialRecords: [initialRecord as ObjectRecord],
         });
 
-        enqueueErrorSnackBar({ apolloError: error });
+        // Precatur: barrado por campo obrigatório, o pop-up pede o que falta
+        // e conclui a mudança (com a mesma posição no destino)
+        const isModalOpened = movingInsideSameRecordGroup
+          ? false
+          : await openPrecaturStageMoveModalOnError({
+              error,
+              objectNameSingular: objectMetadataItem.nameSingular,
+              recordId,
+              stageFieldName: recordGroupColumnName,
+              stageValue: targetRecordGroupValue,
+              extraInput: isDefined(newPosition)
+                ? { position: newPosition }
+                : undefined,
+            });
+
+        if (!isModalOpened) {
+          enqueueErrorSnackBar({ apolloError: error });
+        }
       };
 
       Promise.resolve(
@@ -212,6 +231,8 @@ export const useUpdateDroppedRecordOnBoard = () => {
     },
     [
       enqueueErrorSnackBar,
+      objectMetadataItem.nameSingular,
+      openPrecaturStageMoveModalOnError,
       recordGroupDefinitions,
       recordIndexRecordIdsByGroupCallbackFamilyState,
       selectFieldMetadataItem,

@@ -16,6 +16,7 @@ import { currentRecordSortsComponentState } from '@/object-record/record-sort/st
 import { useRecordIndexContextOrThrow } from '@/object-record/record-index/contexts/RecordIndexContext';
 import { useRecordTableContextOrThrow } from '@/object-record/record-table/contexts/RecordTableContext';
 import { selectedRowIdsComponentSelector } from '@/object-record/record-table/states/selectors/selectedRowIdsComponentSelector';
+import { useOpenPrecaturStageMoveModal } from '@/precatur-stage-move/hooks/useOpenPrecaturStageMoveModal';
 import { useModal } from '@/ui/layout/modal/hooks/useModal';
 import { useAtomComponentFamilyStateCallbackState } from '@/ui/utilities/state/jotai/hooks/useAtomComponentFamilyStateCallbackState';
 import { useAtomComponentSelectorCallbackState } from '@/ui/utilities/state/jotai/hooks/useAtomComponentSelectorCallbackState';
@@ -29,6 +30,7 @@ export const useProcessTableWithGroupRecordDrop = () => {
     useRecordTableContextOrThrow();
 
   const { updateOneRecord } = useUpdateOneRecord();
+  const { openPrecaturStageMoveModalOnError } = useOpenPrecaturStageMoveModal();
 
   const { openModal } = useModal();
 
@@ -114,6 +116,21 @@ export const useProcessTableWithGroupRecordDrop = () => {
               position,
               [recordGroupColumnName]: destinationRecordGroup.value,
             },
+          }).catch(async (error: unknown) => {
+            // Precatur: barrado por campo obrigatório, o pop-up pede o que
+            // falta e conclui a mudança; outra recusa segue como antes
+            const isModalOpened = await openPrecaturStageMoveModalOnError({
+              error,
+              objectNameSingular,
+              recordId,
+              stageFieldName: recordGroupColumnName,
+              stageValue: destinationRecordGroup.value,
+              extraInput: { position },
+            });
+
+            if (!isModalOpened) {
+              throw error;
+            }
           });
         },
       });
@@ -129,6 +146,7 @@ export const useProcessTableWithGroupRecordDrop = () => {
       recordIdsByGroupFamilyState,
       recordIndexGroupFieldMetadataItem?.id,
       openModal,
+      openPrecaturStageMoveModalOnError,
       updateOneRecord,
     ],
   );
