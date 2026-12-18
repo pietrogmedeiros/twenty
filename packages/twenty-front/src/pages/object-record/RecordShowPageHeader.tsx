@@ -1,6 +1,7 @@
 import { getObjectMetadataIdentifierFields } from '@/object-metadata/utils/getObjectMetadataIdentifierFields';
 import { ObjectRecordShowPageBreadcrumb } from '@/object-record/record-show/components/ObjectRecordShowPageBreadcrumb';
 import { useRecordShowPagePagination } from '@/object-record/record-show/hooks/useRecordShowPagePagination';
+import { PrecaturRecordShowCloseButton } from '@/precatur-record-show-return/components/PrecaturRecordShowCloseButton';
 import { PageCardHeader } from '@/ui/layout/page/components/PageCardHeader';
 
 export const RecordShowPageHeader = ({
@@ -23,12 +24,15 @@ export const RecordShowPageHeader = ({
   return (
     <PageCardHeader
       breadcrumb={
-        <ObjectRecordShowPageBreadcrumb
-          objectNameSingular={objectNameSingular}
-          objectRecordId={objectRecordId}
-          objectLabel={objectMetadataItem.labelPlural}
-          labelIdentifierFieldMetadataItem={labelIdentifierFieldMetadataItem}
-        />
+        <>
+          <PrecaturRecordShowCloseButton />
+          <ObjectRecordShowPageBreadcrumb
+            objectNameSingular={objectNameSingular}
+            objectRecordId={objectRecordId}
+            objectLabel={objectMetadataItem.labelPlural}
+            labelIdentifierFieldMetadataItem={labelIdentifierFieldMetadataItem}
+          />
+        </>
       }
       actionButton={children}
     />
