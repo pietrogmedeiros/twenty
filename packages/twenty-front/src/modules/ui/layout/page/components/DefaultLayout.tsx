@@ -9,6 +9,7 @@ import { AppNavigationDrawer } from '@/navigation/components/AppNavigationDrawer
 import { MobileNavigationBar } from '@/navigation/components/MobileNavigationBar';
 import { PageDragDropProvider } from '@/navigation-menu-item/display/dnd/providers/PageDragDropProvider';
 import { PrecaturCallModal } from '@/precatur-call/components/PrecaturCallModal';
+import { PrecaturNotificationAlertsEffect } from '@/precatur-notifications/components/PrecaturNotificationAlertsEffect';
 import { useShowFullscreen } from '@/ui/layout/fullscreen/hooks/useShowFullscreen';
 import { useIsMobile } from '@/ui/utilities/responsive/hooks/useIsMobile';
 import { styled } from '@linaria/react';
@@ -88,6 +89,7 @@ export const DefaultLayout = () => {
               <PageDragDropProvider>
                 <KeyboardShortcutMenu />
                 <PrecaturCallModal />
+                <PrecaturNotificationAlertsEffect />
                 {useShowFullScreen ? null : (
                   <StyledNavigationDrawerWrapper>
                     <AppNavigationDrawer />

@@ -1,6 +1,9 @@
+import { PrecaturNotificationBellMountedEffect } from '@/precatur-notifications/components/PrecaturNotificationBellMountedEffect';
 import { PrecaturNotificationPanel } from '@/precatur-notifications/components/PrecaturNotificationPanel';
+import { PRECATUR_NOTIFICATIONS_DROPDOWN_ID } from '@/precatur-notifications/constants/PrecaturNotificationsDropdownId';
 import { usePrecaturNotifications } from '@/precatur-notifications/hooks/usePrecaturNotifications';
 import { type PrecaturNotification } from '@/precatur-notifications/types/PrecaturNotification';
+import { isSafePrecaturNotificationPath } from '@/precatur-notifications/utils/isSafePrecaturNotificationPath';
 import { Dropdown } from '@/ui/layout/dropdown/components/Dropdown';
 import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent';
 import { useCloseDropdown } from '@/ui/layout/dropdown/hooks/useCloseDropdown';
@@ -11,7 +14,6 @@ import { isDefined } from 'twenty-shared/utils';
 import { IconBell } from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
-const PRECATUR_NOTIFICATIONS_DROPDOWN_ID = 'precatur-notifications-dropdown';
 const PANEL_WIDTH_IN_PIXELS = 380;
 
 const StyledUnreadBadge = styled.span`
@@ -46,44 +48,44 @@ export const PrecaturNotificationNavigationItem = () => {
 
     closeDropdown(PRECATUR_NOTIFICATIONS_DROPDOWN_ID);
 
-    if (
-      isDefined(notification.caminho) &&
-      notification.caminho.startsWith('/')
-    ) {
+    if (isSafePrecaturNotificationPath(notification.caminho)) {
       navigate(notification.caminho);
     }
   };
 
   return (
-    <Dropdown
-      dropdownId={PRECATUR_NOTIFICATIONS_DROPDOWN_ID}
-      dropdownPlacement="right-start"
-      clickableComponent={
-        <NavigationDrawerItem
-          label="Notificações"
-          Icon={IconBell}
-          alwaysShowRightOptions={unreadCount > 0}
-          rightOptions={
-            unreadCount > 0 ? (
-              <StyledUnreadBadge>
-                {unreadCount > 99 ? '99+' : unreadCount}
-              </StyledUnreadBadge>
-            ) : undefined
-          }
-        />
-      }
-      dropdownComponents={
-        <DropdownContent widthInPixels={PANEL_WIDTH_IN_PIXELS}>
-          <PrecaturNotificationPanel
-            notifications={notifications}
-            unreadCount={unreadCount}
-            onOpen={handleOpen}
-            onMarkAllAsRead={() => {
-              markAsRead(null).catch(() => undefined);
-            }}
+    <>
+      <PrecaturNotificationBellMountedEffect />
+      <Dropdown
+        dropdownId={PRECATUR_NOTIFICATIONS_DROPDOWN_ID}
+        dropdownPlacement="right-start"
+        clickableComponent={
+          <NavigationDrawerItem
+            label="Notificações"
+            Icon={IconBell}
+            alwaysShowRightOptions={unreadCount > 0}
+            rightOptions={
+              unreadCount > 0 ? (
+                <StyledUnreadBadge>
+                  {unreadCount > 99 ? '99+' : unreadCount}
+                </StyledUnreadBadge>
+              ) : undefined
+            }
           />
-        </DropdownContent>
-      }
-    />
+        }
+        dropdownComponents={
+          <DropdownContent widthInPixels={PANEL_WIDTH_IN_PIXELS}>
+            <PrecaturNotificationPanel
+              notifications={notifications}
+              unreadCount={unreadCount}
+              onOpen={handleOpen}
+              onMarkAllAsRead={() => {
+                markAsRead(null).catch(() => undefined);
+              }}
+            />
+          </DropdownContent>
+        }
+      />
+    </>
   );
 };
