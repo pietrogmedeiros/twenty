@@ -5,12 +5,15 @@ import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/use
 import { useAtomFamilySelectorValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilySelectorValue';
 import { viewFromViewIdFamilySelector } from '@/views/states/selectors/viewFromViewIdFamilySelector';
 import { useIsFeatureEnabled } from '@/workspace/hooks/useIsFeatureEnabled';
+import { applyPrecaturReturnViewState } from '@/precatur-record-show-return/utils/applyPrecaturReturnViewState';
+import { useStore } from 'jotai';
 import { useEffect, useState } from 'react';
 import { isDefined } from 'twenty-shared/utils';
 import { FeatureFlagKey } from '~/generated-metadata/graphql';
 
 export const RecordIndexLoadBaseOnContextStoreEffect = () => {
   const { loadRecordIndexStates } = useLoadRecordIndexStates();
+  const store = useStore();
   const contextStoreCurrentViewId = useAtomComponentStateValue(
     contextStoreCurrentViewIdComponentState,
   );
@@ -41,6 +44,13 @@ export const RecordIndexLoadBaseOnContextStoreEffect = () => {
 
     if (isDefined(view)) {
       loadRecordIndexStates(view, objectMetadataItem);
+      // Precatur: na volta de um card aberto em tela cheia, devolve o filtro e
+      // a classificação não salvos que a linha acima acabou de trocar pelos da visão.
+      applyPrecaturReturnViewState({
+        store,
+        viewId: view.id,
+        objectNamePlural: objectMetadataItem.namePlural,
+      });
       setLoadedViewKey(currentViewLoadKey);
     }
   }, [
@@ -48,6 +58,7 @@ export const RecordIndexLoadBaseOnContextStoreEffect = () => {
     loadRecordIndexStates,
     loadedViewKey,
     objectMetadataItem,
+    store,
     view,
   ]);
 

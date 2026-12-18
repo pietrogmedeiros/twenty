@@ -25,11 +25,14 @@ const StyledColumn = styled.div`
     ${RECORD_BOARD_COLUMN_WIDTH_CSS_VARIABLE_NAME},
     ${RECORD_BOARD_COLUMN_WIDTH}px
   );
+  min-height: 0;
   min-width: var(
     ${RECORD_BOARD_COLUMN_WIDTH_CSS_VARIABLE_NAME},
     ${RECORD_BOARD_COLUMN_WIDTH}px
   );
   padding: ${themeCssVariables.spacing[2]};
+  padding-bottom: 0px;
+  padding-right: 0px;
   padding-top: 0px;
   position: relative;
 `;
