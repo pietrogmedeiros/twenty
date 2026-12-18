@@ -88,6 +88,15 @@ export const useTriggerRecordBoardInitialQuery = () => {
 
         if (shouldResetScroll) {
           scrollWrapperHTMLElement?.scrollTo({ top: 0, left: 0 });
+
+          // Precatur: each column has its own vertical scroll.
+          scrollWrapperHTMLElement
+            ?.querySelectorAll<HTMLElement>(
+              '[data-record-board-column-scroll="true"]',
+            )
+            .forEach((columnScrollElement) =>
+              columnScrollElement.scrollTo({ top: 0 }),
+            );
         }
       };
 

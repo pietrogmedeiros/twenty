@@ -5,7 +5,7 @@ import { getRecordsFromRecordConnection } from '@/object-record/cache/utils/getR
 import { RECORD_BOARD_FETCH_MORE_THROTTLING_WAIT_TIME_IN_MILLISECONDS_TO_AVOID_REACT_FREEZE } from '@/object-record/record-board/constants/RecordBoardFetchMoreThrottlingWaitTimeInMillisecondsToAvoidReactFreeze';
 import { RECORD_BOARD_QUERY_PAGE_SIZE } from '@/object-record/record-board/constants/RecordBoardQueryPageSize';
 
-import { recordBoardCurrentGroupByQueryOffsetComponentState } from '@/object-record/record-board/states/recordBoardCurrentGroupByQueryOffsetComponentState';
+import { recordBoardColumnFetchMoreTriggerInViewComponentFamilyState } from '@/object-record/record-board/states/recordBoardColumnFetchMoreTriggerInViewComponentFamilyState';
 import { recordBoardIsFetchingMoreComponentState } from '@/object-record/record-board/states/recordBoardIsFetchingMoreComponentState';
 import { recordBoardShouldFetchMoreInColumnComponentFamilyState } from '@/object-record/record-board/states/recordBoardShouldFetchMoreInColumnComponentFamilyState';
 import { recordGroupDefinitionsComponentSelector } from '@/object-record/record-group/states/selectors/recordGroupDefinitionsComponentSelector';
@@ -23,7 +23,6 @@ import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/use
 import { isNonEmptyArray } from '@sniptt/guards';
 import { isDefined } from 'twenty-shared/utils';
 import { computeRecordGroupOptionsFilter } from '@/object-record/record-group/utils/computeRecordGroupOptionsFilter';
-import { sortByProperty } from '~/utils/array/sortByProperty';
 import { sleep } from '~/utils/sleep';
 
 export const useTriggerRecordBoardFetchMore = () => {
@@ -47,9 +46,9 @@ export const useTriggerRecordBoardFetchMore = () => {
 
   const { upsertRecordsInStore } = useUpsertRecordsInStore();
 
-  const recordBoardCurrentGroupByQueryOffsetCallbackState =
-    useAtomComponentStateCallbackState(
-      recordBoardCurrentGroupByQueryOffsetComponentState,
+  const recordBoardColumnFetchMoreTriggerInViewFamilyCallbackState =
+    useAtomComponentFamilyStateCallbackState(
+      recordBoardColumnFetchMoreTriggerInViewComponentFamilyState,
     );
 
   const { executeRecordIndexGroupsRecordsLazyGroupBy } =
@@ -80,127 +79,120 @@ export const useTriggerRecordBoardFetchMore = () => {
 
     store.set(recordBoardIsFetchingMore, true);
 
-    const currentOffset = store.get(
-      recordBoardCurrentGroupByQueryOffsetCallbackState,
-    );
+    // Precatur: each column scrolls on its own, so only the columns whose
+    // bottom is in view are fetched, each from the number of cards it already
+    // shows. Columns at the same offset share one query.
+    const recordGroupDefinitionsByOffset = new Map<
+      number,
+      typeof recordGroupDefinitions
+    >();
 
-    const newOffset = currentOffset + RECORD_BOARD_QUERY_PAGE_SIZE;
-
-    const recordGroupValuesThatShouldBeFetched = recordGroupDefinitions
-      .filter((recordGroupDefinition) => {
-        return store.get(
+    for (const recordGroupDefinition of recordGroupDefinitions) {
+      const shouldFetchColumn =
+        store.get(
           recordBoardShouldFetchMoreInColumnFamilyCallbackState(
             recordGroupDefinition.id,
           ),
+        ) &&
+        store.get(
+          recordBoardColumnFetchMoreTriggerInViewFamilyCallbackState(
+            recordGroupDefinition.id,
+          ),
         );
-      })
-      .map((recordGroupDefinition) => recordGroupDefinition.value);
 
-    if (!isNonEmptyArray(recordGroupValuesThatShouldBeFetched)) {
-      cleanStateBeforeExit();
+      if (!shouldFetchColumn) {
+        continue;
+      }
 
-      return;
+      const offset = (
+        store.get(
+          recordIndexRecordIdsByGroupCallbackState(recordGroupDefinition.id),
+        ) as string[]
+      ).length;
+
+      recordGroupDefinitionsByOffset.set(offset, [
+        ...(recordGroupDefinitionsByOffset.get(offset) ?? []),
+        recordGroupDefinition,
+      ]);
     }
-
-    const recordGroupOptionsFilter = computeRecordGroupOptionsFilter({
-      recordGroupFieldMetadata: recordIndexGroupFieldMetadataItem,
-      recordGroupValues: recordGroupValuesThatShouldBeFetched,
-    });
-
-    const recordIndexGroupsRecordsGroupByLazyQueryResult =
-      await executeRecordIndexGroupsRecordsLazyGroupBy({
-        variables: {
-          offsetForRecords: newOffset,
-          filter: {
-            ...combinedFilters,
-            ...recordGroupOptionsFilter,
-          },
-        },
-      }).catch(() => null);
-
-    if (!isDefined(recordIndexGroupsRecordsGroupByLazyQueryResult)) {
-      cleanStateBeforeExit();
-
-      return;
-    }
-
-    store.set(recordBoardCurrentGroupByQueryOffsetCallbackState, newOffset);
 
     const queryFieldName =
       getGroupByQueryResultGqlFieldName(objectMetadataItem);
 
-    const groups =
-      recordIndexGroupsRecordsGroupByLazyQueryResult.data?.[queryFieldName];
-
-    if (!isDefined(groups)) {
-      cleanStateBeforeExit();
-
-      return;
-    }
-
-    const sortedRecordGroupDefinitions = recordGroupDefinitions.toSorted(
-      sortByProperty('position'),
-    );
-
-    for (const recordGroupDefinition of sortedRecordGroupDefinitions) {
-      const foundGroupInResult = groups.find(
-        (recordGroup: any) =>
-          (recordGroup.groupByDimensionValues[0] as string) ===
-          recordGroupDefinition.value,
-      );
-
-      if (!isDefined(foundGroupInResult)) {
-        store.set(
-          recordBoardShouldFetchMoreInColumnFamilyCallbackState(
-            recordGroupDefinition.id,
-          ),
-          false,
-        );
-        continue;
-      }
-
-      const newRecords = getRecordsFromRecordConnection({
-        recordConnection: foundGroupInResult,
+    for (const [
+      offset,
+      recordGroupDefinitionsToFetch,
+    ] of recordGroupDefinitionsByOffset) {
+      const recordGroupOptionsFilter = computeRecordGroupOptionsFilter({
+        recordGroupFieldMetadata: recordIndexGroupFieldMetadataItem,
+        recordGroupValues: recordGroupDefinitionsToFetch.map(
+          (recordGroupDefinition) => recordGroupDefinition.value,
+        ),
       });
 
-      if (!isNonEmptyArray(newRecords)) {
-        store.set(
-          recordBoardShouldFetchMoreInColumnFamilyCallbackState(
-            recordGroupDefinition.id,
-          ),
-          false,
-        );
-        continue;
+      const recordIndexGroupsRecordsGroupByLazyQueryResult =
+        await executeRecordIndexGroupsRecordsLazyGroupBy({
+          variables: {
+            offsetForRecords: offset,
+            filter: {
+              ...combinedFilters,
+              ...recordGroupOptionsFilter,
+            },
+          },
+        }).catch(() => null);
+
+      const groups =
+        recordIndexGroupsRecordsGroupByLazyQueryResult?.data?.[queryFieldName];
+
+      if (!isDefined(groups)) {
+        break;
       }
 
-      const currentRecordIds = store.get(
-        recordIndexRecordIdsByGroupCallbackState(recordGroupDefinition.id),
-      ) as string[];
-
-      const newRecordIds = currentRecordIds.concat(
-        newRecords.map((record) => record.id),
-      );
-
-      store.set(
-        recordIndexRecordIdsByGroupCallbackState(recordGroupDefinition.id),
-        newRecordIds,
-      );
-
-      upsertRecordsInStore({ partialRecords: newRecords });
-
-      if (newRecords.length < RECORD_BOARD_QUERY_PAGE_SIZE) {
-        store.set(
+      for (const recordGroupDefinition of recordGroupDefinitionsToFetch) {
+        const shouldFetchMoreInColumnCallbackState =
           recordBoardShouldFetchMoreInColumnFamilyCallbackState(
             recordGroupDefinition.id,
-          ),
-          false,
+          );
+
+        const recordIdsCallbackState = recordIndexRecordIdsByGroupCallbackState(
+          recordGroupDefinition.id,
         );
-      } else {
+
+        const foundGroupInResult = groups.find(
+          (recordGroup: any) =>
+            (recordGroup.groupByDimensionValues[0] as string) ===
+            recordGroupDefinition.value,
+        );
+
+        const newRecords = isDefined(foundGroupInResult)
+          ? getRecordsFromRecordConnection({
+              recordConnection: foundGroupInResult,
+            })
+          : [];
+
+        // Re-read: a card may have been moved while the query was running.
+        const latestRecordIds = store.get(recordIdsCallbackState) as string[];
+
+        const latestRecordIdSet = new Set(latestRecordIds);
+
+        const newRecordIds = newRecords
+          .map((record) => record.id)
+          .filter((recordId) => !latestRecordIdSet.has(recordId));
+
+        // Nothing new (end of the column, or only cards already shown): stop
+        // asking, otherwise the same page would be requested again and again.
+        if (!isNonEmptyArray(newRecordIds)) {
+          store.set(shouldFetchMoreInColumnCallbackState, false);
+          continue;
+        }
+
+        upsertRecordsInStore({ partialRecords: newRecords });
+
+        store.set(recordIdsCallbackState, latestRecordIds.concat(newRecordIds));
+
         store.set(
-          recordBoardShouldFetchMoreInColumnFamilyCallbackState(
-            recordGroupDefinition.id,
-          ),
-          true,
+          shouldFetchMoreInColumnCallbackState,
+          newRecords.length >= RECORD_BOARD_QUERY_PAGE_SIZE,
         );
       }
 
@@ -218,7 +210,7 @@ export const useTriggerRecordBoardFetchMore = () => {
     executeRecordIndexGroupsRecordsLazyGroupBy,
     recordIndexRecordIdsByGroupCallbackState,
     recordBoardIsFetchingMore,
-    recordBoardCurrentGroupByQueryOffsetCallbackState,
+    recordBoardColumnFetchMoreTriggerInViewFamilyCallbackState,
     recordBoardShouldFetchMoreInColumnFamilyCallbackState,
     combinedFilters,
     recordIndexGroupFieldMetadataItem,
