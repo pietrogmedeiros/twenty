@@ -1,3 +1,4 @@
+import { isImpersonatingState } from '@/auth/states/isImpersonatingState';
 import { usePrecaturNotificationAlertPreferences } from '@/precatur-notifications/hooks/usePrecaturNotificationAlertPreferences';
 import {
   playPrecaturNotificationSound,
@@ -7,6 +8,7 @@ import {
   isPrecaturDesktopNotificationSupported,
   showPrecaturDesktopNotification,
 } from '@/precatur-notifications/utils/showPrecaturDesktopNotification';
+import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { styled } from '@linaria/react';
 import { useState } from 'react';
 import { Toggle } from 'twenty-ui/input';
@@ -65,6 +67,8 @@ export const PrecaturNotificationAlertSettings = () => {
   const [permission, setPermission] =
     useState<NotificationPermission>(getInitialPermission);
   const isDesktopSupported = isPrecaturDesktopNotificationSupported();
+  // Personificando, a preferência seria gravada como da outra pessoa
+  const isImpersonating = useAtomStateValue(isImpersonatingState);
 
   const handleSoundChange = (isSoundEnabled: boolean) => {
     updatePreferences({ isSoundEnabled });
@@ -104,6 +108,10 @@ export const PrecaturNotificationAlertSettings = () => {
       onClick: () => undefined,
     });
   };
+
+  if (isImpersonating) {
+    return null;
+  }
 
   return (
     <StyledSettings>

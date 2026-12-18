@@ -6,7 +6,7 @@ import { PRECATUR_NOTIFICATION_ALERT_GROUP_THRESHOLD } from '@/precatur-notifica
 import { PRECATUR_NOTIFICATION_ALERT_HIDDEN_TAB_GRACE_IN_MS } from '@/precatur-notifications/constants/PrecaturNotificationAlertHiddenTabGraceInMs';
 import { PRECATUR_NOTIFICATION_ALERT_WINDOW_IN_MS } from '@/precatur-notifications/constants/PrecaturNotificationAlertWindowInMs';
 import { PRECATUR_NOTIFICATIONS_DROPDOWN_ID } from '@/precatur-notifications/constants/PrecaturNotificationsDropdownId';
-import { useClosePrecaturNotificationSnackBar } from '@/precatur-notifications/hooks/useClosePrecaturNotificationSnackBar';
+import { usePrecaturNotificationSnackBarQueue } from '@/precatur-notifications/hooks/usePrecaturNotificationSnackBarQueue';
 import { usePrecaturNotificationAlertPreferences } from '@/precatur-notifications/hooks/usePrecaturNotificationAlertPreferences';
 import { usePrecaturNotifications } from '@/precatur-notifications/hooks/usePrecaturNotifications';
 import { isPrecaturNotificationBellMountedState } from '@/precatur-notifications/states/isPrecaturNotificationBellMountedState';
@@ -56,13 +56,25 @@ export const PrecaturNotificationAlertsEffect = () => {
   const workspaceMemberId = currentWorkspaceMember?.id;
   // Admin personificando alguém não recebe os avisos da pessoa
   const isImpersonating = useAtomStateValue(isImpersonatingState);
-  const { isEnabled, notifications, markAsRead } = usePrecaturNotifications({
+  const {
+    isEnabled,
+    notifications,
+    markAsRead,
+    refetch: refetchNotifications,
+  } = usePrecaturNotifications({
     shouldPoll: true,
     skip: !isDefined(workspaceMemberId),
   });
+  // Quem é a pessoa da lista. Se mudar sem recarregar a página (fim de
+  // personificação feito em outra aba), o cache ainda tem a lista da outra
+  // pessoa: só volta a avisar depois de buscar a lista nova
+  const alertIdentity = `${workspaceMemberId ?? ''}:${isImpersonating}`;
+  const [confirmedAlertIdentity, setConfirmedAlertIdentity] =
+    useState(alertIdentity);
   const { preferences } = usePrecaturNotificationAlertPreferences();
   const { enqueueInfoSnackBar } = useSnackBar();
-  const closeSnackBar = useClosePrecaturNotificationSnackBar();
+  const { closeSnackBarByDedupeKey: closeSnackBar, getFreeSnackBarSlotCount } =
+    usePrecaturNotificationSnackBarQueue();
   const { openDropdown } = useOpenDropdown();
   const navigate = useNavigate();
   const store = useStore();
@@ -116,9 +128,13 @@ export const PrecaturNotificationAlertsEffect = () => {
       const iconSize = theme.icon.size.md;
       const iconColor = theme.snackBar.info.color;
 
+      // Agrupa a partir de 3, ou antes se não couberem na fila de balões
+      // (senão expulsariam outro aviso da tela, como um erro ainda não lido)
       if (
         notificationsToShow.length >=
-        PRECATUR_NOTIFICATION_ALERT_GROUP_THRESHOLD
+          PRECATUR_NOTIFICATION_ALERT_GROUP_THRESHOLD ||
+        (notificationsToShow.length > 1 &&
+          notificationsToShow.length > getFreeSnackBarSlotCount())
       ) {
         const lastNotification =
           notificationsToShow[notificationsToShow.length - 1];
@@ -179,6 +195,7 @@ export const PrecaturNotificationAlertsEffect = () => {
     [
       closeSnackBar,
       enqueueInfoSnackBar,
+      getFreeSnackBarSlotCount,
       isBellMounted,
       openNotification,
       openNotificationsPanel,
@@ -273,7 +290,7 @@ export const PrecaturNotificationAlertsEffect = () => {
       !isEnabled ||
       isImpersonating ||
       !isDefined(workspaceMemberId) ||
-      notifications.length === 0
+      alertIdentity !== confirmedAlertIdentity
     ) {
       return;
     }
@@ -281,8 +298,13 @@ export const PrecaturNotificationAlertsEffect = () => {
     const nowInMs = Date.now();
     const isVisible = isPageVisible();
 
+    // Mesmo sem nenhuma notificação: a aba da frente sempre dá sinal de vida
     if (isVisible) {
       writePrecaturNotificationVisibleTabHeartbeat(workspaceMemberId, nowInMs);
+    }
+
+    if (notifications.length === 0) {
+      return;
     }
 
     // Com outra aba do CRM na frente, a escondida deixa as recém-chegadas
@@ -307,12 +329,26 @@ export const PrecaturNotificationAlertsEffect = () => {
       .catch(() => undefined);
   }, [
     alertCheckTick,
+    alertIdentity,
+    confirmedAlertIdentity,
     deliverAlerts,
     isEnabled,
     isImpersonating,
     notifications,
     workspaceMemberId,
   ]);
+
+  useEffect(() => {
+    if (alertIdentity === confirmedAlertIdentity) {
+      return;
+    }
+
+    refetchNotifications()
+      .catch(() => undefined)
+      .finally(() => {
+        setConfirmedAlertIdentity(alertIdentity);
+      });
+  }, [alertIdentity, confirmedAlertIdentity, refetchNotifications]);
 
   useEffect(() => {
     const intervalId = window.setInterval(() => {

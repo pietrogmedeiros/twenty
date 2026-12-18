@@ -48,5 +48,6 @@ export const usePrecaturNotifications = ({
     notifications: result?.items ?? [],
     unreadCount: result?.unreadCount ?? 0,
     markAsRead,
+    refetch,
   };
 };

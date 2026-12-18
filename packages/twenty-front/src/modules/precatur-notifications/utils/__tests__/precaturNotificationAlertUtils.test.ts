@@ -1,6 +1,10 @@
 import { type PrecaturNotification } from '@/precatur-notifications/types/PrecaturNotification';
 import { claimPrecaturNotificationsToAlert } from '@/precatur-notifications/utils/claimPrecaturNotificationsToAlert';
 import { isSafePrecaturNotificationPath } from '@/precatur-notifications/utils/isSafePrecaturNotificationPath';
+import {
+  hasOtherVisiblePrecaturNotificationTab,
+  writePrecaturNotificationVisibleTabHeartbeat,
+} from '@/precatur-notifications/utils/precaturNotificationVisibleTabHeartbeat';
 import { parsePrecaturNotificationAlertPreferences } from '@/precatur-notifications/utils/parsePrecaturNotificationAlertPreferences';
 import { selectPrecaturNotificationsToAlert } from '@/precatur-notifications/utils/selectPrecaturNotificationsToAlert';
 import { summarizePrecaturNotificationTitles } from '@/precatur-notifications/utils/summarizePrecaturNotificationTitles';
@@ -194,5 +198,50 @@ describe('parsePrecaturNotificationAlertPreferences', () => {
         isDesktopEnabled: true,
       }),
     ).toEqual({ isSoundEnabled: false, isDesktopEnabled: true });
+  });
+});
+
+describe('visible tab heartbeat', () => {
+  const heartbeatKey = 'precaturNotificationVisibleTabAt:membro-3';
+
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  it('should not count the own tab as another visible tab', () => {
+    writePrecaturNotificationVisibleTabHeartbeat('membro-3', NOW_IN_MS);
+
+    expect(hasOtherVisiblePrecaturNotificationTab('membro-3', NOW_IN_MS)).toBe(
+      false,
+    );
+  });
+
+  it('should count only a fresh heartbeat from another tab', () => {
+    window.localStorage.setItem(
+      heartbeatKey,
+      JSON.stringify({ tabId: 'outra-aba', at: NOW_IN_MS - 10 * 1000 }),
+    );
+    expect(hasOtherVisiblePrecaturNotificationTab('membro-3', NOW_IN_MS)).toBe(
+      true,
+    );
+
+    window.localStorage.setItem(
+      heartbeatKey,
+      JSON.stringify({ tabId: 'outra-aba', at: NOW_IN_MS - 60 * 1000 }),
+    );
+    expect(hasOtherVisiblePrecaturNotificationTab('membro-3', NOW_IN_MS)).toBe(
+      false,
+    );
+  });
+
+  it('should ignore garbage', () => {
+    window.localStorage.setItem(heartbeatKey, 'null');
+    expect(hasOtherVisiblePrecaturNotificationTab('membro-3', NOW_IN_MS)).toBe(
+      false,
+    );
+    window.localStorage.setItem(heartbeatKey, '{quebrado');
+    expect(hasOtherVisiblePrecaturNotificationTab('membro-3', NOW_IN_MS)).toBe(
+      false,
+    );
   });
 });

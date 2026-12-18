@@ -17,11 +17,13 @@ export const unlockPrecaturNotificationSound = async () => {
   }
 
   try {
-    if (!isDefined(audioContext)) {
+    // "closed" não volta mais: cria outro
+    if (!isDefined(audioContext) || audioContext.state === 'closed') {
       audioContext = new window.AudioContext();
     }
 
-    if (audioContext.state === 'suspended') {
+    // "suspended" no Chrome; "interrupted" no Safari (ligação, segundo plano)
+    if (audioContext.state !== 'running') {
       await audioContext.resume();
     }
   } catch {
