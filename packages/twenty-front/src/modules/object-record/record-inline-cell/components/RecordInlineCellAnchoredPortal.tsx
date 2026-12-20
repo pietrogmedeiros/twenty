@@ -17,6 +17,9 @@ import { RecordInlineCellAnchoredPortalContext } from '@/object-record/record-in
 import { RecordInlineCellCloseOnSidePanelOpeningEffect } from '@/object-record/record-inline-cell/components/RecordInlineCellCloseOnSidePanelOpeningEffect';
 import { RECORD_INLINE_CELL_LABEL_WIDTH_IN_PX } from '@/object-record/record-inline-cell/constants/RecordInlineCellLabelWidthInPx';
 import { getRecordFieldInputInstanceId } from '@/object-record/utils/getRecordFieldInputId';
+import { PrecaturStageMoveDraftContext } from '@/precatur-stage-move/contexts/PrecaturStageMoveDraftContext';
+import { usePrecaturStageMoveDraftUpdateRecord } from '@/precatur-stage-move/hooks/usePrecaturStageMoveDraftUpdateRecord';
+import { useContext } from 'react';
 import { createPortal } from 'react-dom';
 import { isDefined } from 'twenty-shared/utils';
 
@@ -94,6 +97,14 @@ export const RecordInlineCellAnchoredPortal = ({
     return [updateEntity, { loading: false }];
   };
 
+  // Precatur: no pop-up de mudança de etapa o registro é um rascunho e o que
+  // muda (limpar o campo, por exemplo) fica nele, sem ir ao servidor
+  const precaturStageMoveDraftContext = useContext(
+    PrecaturStageMoveDraftContext,
+  );
+  const isPrecaturStageMoveDraft =
+    precaturStageMoveDraftContext?.isDraftRecordId(recordId) === true;
+
   if (!isDefined(anchorElement) || !isDefined(recordId)) {
     return null;
   }
@@ -113,7 +124,9 @@ export const RecordInlineCellAnchoredPortal = ({
             showLabel: true,
             labelWidth: RECORD_INLINE_CELL_LABEL_WIDTH_IN_PX,
           }),
-          useUpdateRecord: useUpdateOneObjectRecordMutation,
+          useUpdateRecord: isPrecaturStageMoveDraft
+            ? usePrecaturStageMoveDraftUpdateRecord
+            : useUpdateOneObjectRecordMutation,
           isDisplayModeFixHeight: !isMultilineDisplay,
           displayedMaxRows,
           isRecordFieldReadOnly,

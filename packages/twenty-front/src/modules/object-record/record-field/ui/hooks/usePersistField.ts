@@ -1,5 +1,5 @@
 import { useStore } from 'jotai';
-import { useCallback } from 'react';
+import { useCallback, useContext } from 'react';
 
 import { type FieldDefinition } from '@/object-record/record-field/ui/types/FieldDefinition';
 import {
@@ -55,6 +55,8 @@ import { isFieldText } from '@/object-record/record-field/ui/types/guards/isFiel
 import { isFieldTextValue } from '@/object-record/record-field/ui/types/guards/isFieldTextValue';
 import { useUpsertRecordsInStore } from '@/object-record/record-store/hooks/useUpsertRecordsInStore';
 import { getForeignKeyNameFromRelationFieldName } from '@/object-record/utils/getForeignKeyNameFromRelationFieldName';
+import { PrecaturStageMoveDraftContext } from '@/precatur-stage-move/contexts/PrecaturStageMoveDraftContext';
+import { useOpenPrecaturStageMoveModal } from '@/precatur-stage-move/hooks/useOpenPrecaturStageMoveModal';
 import { isDefined } from 'twenty-shared/utils';
 import { isDeeplyEqual } from '~/utils/isDeeplyEqual';
 
@@ -74,6 +76,11 @@ export const usePersistField = ({
   const store = useStore();
   const { upsertRecordsInStore } = useUpsertRecordsInStore();
 
+  // Precatur: dentro do pop-up "falta preencher" a edição vai para o rascunho
+  const precaturStageMoveDraft = useContext(PrecaturStageMoveDraftContext);
+  // Precatur: etapa recusada por campos obrigatórios abre o pop-up
+  const { openPrecaturStageMoveModalOnError } = useOpenPrecaturStageMoveModal();
+
   const persistField = useCallback(
     async ({
       recordId,
@@ -84,6 +91,18 @@ export const usePersistField = ({
       fieldDefinition: FieldDefinition<FieldMetadata>;
       valueToPersist: unknown;
     }) => {
+      if (
+        isDefined(precaturStageMoveDraft) &&
+        precaturStageMoveDraft.isDraftRecordId(recordId)
+      ) {
+        precaturStageMoveDraft.persistDraftField({
+          recordId,
+          fieldDefinition,
+          valueToPersist,
+        });
+        return;
+      }
+
       const fieldIsRelationManyToOne =
         isFieldRelationManyToOne(
           fieldDefinition as FieldDefinition<FieldRelationMetadata>,
@@ -269,13 +288,31 @@ export const usePersistField = ({
           return;
         }
 
-        updateOneRecord({
+        const updatePromise = updateOneRecord({
           objectNameSingular: objectMetadataItem.nameSingular,
           idToUpdate: recordId,
           updateOneRecordInput: {
             [fieldName]: valueToPersist,
           },
         });
+
+        // Precatur: troca de etapa barrada por campo obrigatório abre o
+        // pop-up; qualquer outra recusa segue como antes
+        if (fieldIsSelect) {
+          updatePromise.catch(async (error: unknown) => {
+            const isModalOpened = await openPrecaturStageMoveModalOnError({
+              error,
+              objectNameSingular: objectMetadataItem.nameSingular,
+              recordId,
+              stageFieldName: fieldName,
+              stageValue: valueToPersist,
+            });
+
+            if (!isModalOpened) {
+              throw error;
+            }
+          });
+        }
 
         store.set(
           recordStoreFamilySelector.selectorFamily({ recordId, fieldName }),
@@ -294,6 +331,8 @@ export const usePersistField = ({
     [
       objectMetadataItem?.nameSingular,
       objectMetadataItems,
+      openPrecaturStageMoveModalOnError,
+      precaturStageMoveDraft,
       store,
       updateOneRecord,
       upsertRecordsInStore,

@@ -19,6 +19,13 @@ import {
 export const isPrecaturDocumentRuleItem = (ruleItem: string) =>
   ruleItem.startsWith(PRECATUR_DOCUMENT_RULE_PREFIX);
 
+// Documento exigido que ainda não está na pasta: o tipo (valor do campo
+// "tipoDocumento" do anexo) e o rótulo mostrado ao usuário
+export type PrecaturMissingDocument = {
+  documentType: string;
+  label: string;
+};
+
 // Estado civil vem da Negociação; na Análise o validador o copia para o registro.
 // Sem estado civil informado, a certidão não é cobrada.
 const isMarried = (record: Record<string, unknown>) => {
@@ -37,8 +44,9 @@ const hasPositiveCertificate = (record: Record<string, unknown>) =>
       value === PRECATUR_POSITIVE_CERTIFICATE_VALUE,
   );
 
-// Devolve os rótulos dos documentos exigidos que ainda não estão na pasta
-export const getPrecaturMissingDocuments = ({
+// Documentos exigidos que ainda não estão na pasta, na ordem da regra (um por
+// rótulo, como antes)
+export const getPrecaturMissingDocumentItems = ({
   ruleItems,
   record,
   presentDocumentTypes,
@@ -48,8 +56,14 @@ export const getPrecaturMissingDocuments = ({
   record: Record<string, unknown>;
   presentDocumentTypes: Set<string>;
   documentTypeLabelByValue: Map<string, string>;
-}): string[] => {
-  const missing = new Set<string>();
+}): PrecaturMissingDocument[] => {
+  const missing = new Map<string, PrecaturMissingDocument>();
+
+  const add = (documentType: string, label: string) => {
+    if (!missing.has(label)) {
+      missing.set(label, { documentType, label });
+    }
+  };
 
   for (const ruleItem of ruleItems.filter(isPrecaturDocumentRuleItem)) {
     const key = ruleItem.slice(PRECATUR_DOCUMENT_RULE_PREFIX.length);
@@ -59,7 +73,8 @@ export const getPrecaturMissingDocuments = ({
         hasPositiveCertificate(record) &&
         !presentDocumentTypes.has(PRECATUR_FISCAL_MIRROR_DOCUMENT_TYPE)
       ) {
-        missing.add(
+        add(
+          PRECATUR_FISCAL_MIRROR_DOCUMENT_TYPE,
           `${documentTypeLabelByValue.get(PRECATUR_FISCAL_MIRROR_DOCUMENT_TYPE) ?? 'Espelho fiscal'} (há certidão positiva)`,
         );
       }
@@ -71,7 +86,8 @@ export const getPrecaturMissingDocuments = ({
         isMarried(record) &&
         !presentDocumentTypes.has(PRECATUR_CIVIL_CERTIFICATE_DOCUMENT_TYPE)
       ) {
-        missing.add(
+        add(
+          PRECATUR_CIVIL_CERTIFICATE_DOCUMENT_TYPE,
           `${documentTypeLabelByValue.get(PRECATUR_CIVIL_CERTIFICATE_DOCUMENT_TYPE) ?? 'Certidão de casamento'} (cedente casado ou em união estável)`,
         );
       }
@@ -84,7 +100,8 @@ export const getPrecaturMissingDocuments = ({
         record[PRECATUR_HAS_PRECATORIO_NUMBER_KEY] !== false &&
         !presentDocumentTypes.has(PRECATUR_PRECATORIO_PROCESS_DOCUMENT_TYPE)
       ) {
-        missing.add(
+        add(
+          PRECATUR_PRECATORIO_PROCESS_DOCUMENT_TYPE,
           documentTypeLabelByValue.get(
             PRECATUR_PRECATORIO_PROCESS_DOCUMENT_TYPE,
           ) ?? 'Processo do precatório',
@@ -104,15 +121,24 @@ export const getPrecaturMissingDocuments = ({
           PRECATUR_ASSIGNOR_PAYMENT_TYPE &&
         !presentDocumentTypes.has(documentType)
       ) {
-        missing.add(documentTypeLabelByValue.get(documentType) ?? documentType);
+        add(
+          documentType,
+          documentTypeLabelByValue.get(documentType) ?? documentType,
+        );
       }
       continue;
     }
 
     if (!presentDocumentTypes.has(key)) {
-      missing.add(documentTypeLabelByValue.get(key) ?? key);
+      add(key, documentTypeLabelByValue.get(key) ?? key);
     }
   }
 
-  return [...missing];
+  return [...missing.values()];
 };
+
+// Devolve os rótulos dos documentos exigidos que ainda não estão na pasta
+export const getPrecaturMissingDocuments = (
+  args: Parameters<typeof getPrecaturMissingDocumentItems>[0],
+): string[] =>
+  getPrecaturMissingDocumentItems(args).map((document) => document.label);

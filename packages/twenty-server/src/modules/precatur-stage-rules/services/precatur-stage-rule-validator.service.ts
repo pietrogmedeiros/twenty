@@ -24,9 +24,10 @@ import {
 } from 'src/modules/precatur-documents/constants/precatur-documents.constants';
 import { PrecaturDocumentFolderService } from 'src/modules/precatur-documents/services/precatur-document-folder.service';
 import {
-  getPrecaturMissingDocuments,
+  getPrecaturMissingDocumentItems,
   isPrecaturDocumentRuleItem,
 } from 'src/modules/precatur-documents/utils/get-precatur-missing-documents.util';
+import { PRECATUR_STAGE_RULE_ADVISORY_ITEM_PREFIX } from 'src/modules/precatur-stage-rules/constants/precatur-stage-rule-advisory-item-prefix.constant';
 import {
   PRECATUR_STAGE_RULE_DEAL_ITEM_PREFIX,
   PRECATUR_STAGE_RULE_DEAL_OBJECT_NAME,
@@ -35,6 +36,11 @@ import {
 import { PRECATUR_STAGE_RULE_ENTRY_ONLY_STAGES } from 'src/modules/precatur-stage-rules/constants/precatur-stage-rule-entry-only-stages.constant';
 import { PRECATUR_STAGE_RULE_OBJECT_NAME } from 'src/modules/precatur-stage-rules/constants/precatur-stage-rule-object-name.constant';
 import { PRECATUR_STAGE_RULE_OUTCOME_STAGES } from 'src/modules/precatur-stage-rules/constants/precatur-stage-rule-outcome-stages.constant';
+import {
+  type PrecaturStageMoveCheck,
+  type PrecaturStageMoveMissingItem,
+} from 'src/modules/precatur-stage-rules/types/precatur-stage-move-check.type';
+import { getPrecaturStageMoveMissingItemMessageLabel } from 'src/modules/precatur-stage-rules/utils/get-precatur-stage-move-missing-item-message-label.util';
 import { getPrecaturStagesToValidate } from 'src/modules/precatur-stage-rules/utils/get-precatur-stages-to-validate.util';
 import { isPrecaturStageRuleFieldFilled } from 'src/modules/precatur-stage-rules/utils/is-precatur-stage-rule-field-filled.util';
 
@@ -137,7 +143,64 @@ export class PrecaturStageRuleValidatorService {
     }
   }
 
-  async validateStageChange({
+  async validateStageChange(args: {
+    authContext: WorkspaceAuthContext;
+    objectName: string;
+    recordIds: string[] | null;
+    data: RecordValues;
+    isCreate?: boolean;
+  }): Promise<void> {
+    for (const check of await this.evaluateStageChange(args)) {
+      if (check.missingItems.length === 0) {
+        continue;
+      }
+
+      const stageLabel = check.stageLabel;
+      const fieldLabels = check.missingItems
+        .map(getPrecaturStageMoveMissingItemMessageLabel)
+        .join(', ');
+
+      throw new CommonQueryRunnerException(
+        `Missing required fields for stage ${check.stageValue}: ${fieldLabels}`,
+        CommonQueryRunnerExceptionCode.INVALID_QUERY_INPUT,
+        {
+          userFriendlyMessage: msg`Para mover para "${stageLabel}", falta: ${fieldLabels}.`,
+        },
+      );
+    }
+  }
+
+  // O que falta para UM registro existente entrar na etapa, item a item, com
+  // a mesma conta da validação (o pop-up da tela pede cada item). null: o
+  // campo não é de etapa com regra ou a etapa não existe.
+  async checkStageMove({
+    authContext,
+    objectName,
+    recordId,
+    stageFieldName,
+    stageValue,
+  }: {
+    authContext: WorkspaceAuthContext;
+    objectName: string;
+    recordId: string;
+    stageFieldName: string;
+    stageValue: string;
+  }): Promise<PrecaturStageMoveCheck | null> {
+    const checks = await this.evaluateStageChange({
+      authContext,
+      objectName,
+      recordIds: [recordId],
+      data: { [stageFieldName]: stageValue },
+    });
+
+    return (
+      checks.find((check) => check.stageFieldName === stageFieldName) ?? null
+    );
+  }
+
+  // Para cada campo de etapa trocado em "data" que tem regra: o que falta
+  // (somando os registros). Lista vazia: nada a validar.
+  private async evaluateStageChange({
     authContext,
     objectName,
     recordIds,
@@ -149,9 +212,9 @@ export class PrecaturStageRuleValidatorService {
     recordIds: string[] | null;
     data: RecordValues;
     isCreate?: boolean;
-  }): Promise<void> {
+  }): Promise<PrecaturStageMoveCheck[]> {
     if (objectName === PRECATUR_STAGE_RULE_OBJECT_NAME) {
-      return;
+      return [];
     }
 
     const workspaceId = authContext.workspace.id;
@@ -170,7 +233,7 @@ export class PrecaturStageRuleValidatorService {
 
     // Workspace sem o objeto de regras: recurso não ativado, nada a validar
     if (!isDefined(idByNameSingular[PRECATUR_STAGE_RULE_OBJECT_NAME])) {
-      return;
+      return [];
     }
 
     const objectId = idByNameSingular[objectName];
@@ -182,7 +245,7 @@ export class PrecaturStageRuleValidatorService {
       : undefined;
 
     if (!isDefined(objectMetadata)) {
-      return;
+      return [];
     }
 
     const objectFields = getFlatFieldsFromFlatObjectMetadata(
@@ -214,92 +277,97 @@ export class PrecaturStageRuleValidatorService {
     );
 
     if (changedStageFields.length === 0) {
-      return;
+      return [];
     }
 
-    await this.globalWorkspaceOrmManager.executeInWorkspaceContext(async () => {
-      const ruleRepository =
-        await this.globalWorkspaceOrmManager.getRepository<StageRuleRecord>(
-          workspaceId,
-          PRECATUR_STAGE_RULE_OBJECT_NAME,
-          { shouldBypassPermissionChecks: true },
-        );
+    return this.globalWorkspaceOrmManager.executeInWorkspaceContext(
+      async () => {
+        const ruleRepository =
+          await this.globalWorkspaceOrmManager.getRepository<StageRuleRecord>(
+            workspaceId,
+            PRECATUR_STAGE_RULE_OBJECT_NAME,
+            { shouldBypassPermissionChecks: true },
+          );
 
-      // Ordem fixa: com regra duplicada vale a última criada (a tela faz igual)
-      const rules = await ruleRepository.find({
-        where: {
-          objectNameSingular: objectName,
-          stageFieldName: In(changedStageFields.map((field) => field.name)),
-        },
-        order: { createdAt: 'ASC' },
-      });
-
-      if (rules.length === 0) {
-        return;
-      }
-
-      if (!isCreate && !isDefined(recordIds)) {
-        throw new CommonQueryRunnerException(
-          'Stage change with rules requires explicit record ids',
-          CommonQueryRunnerExceptionCode.INVALID_QUERY_INPUT,
-          {
-            userFriendlyMessage: msg`Esta etapa tem campos obrigatórios. Selecione os registros para mudar a etapa.`,
+        // Ordem fixa: com regra duplicada vale a última criada (a tela faz igual)
+        const rules = await ruleRepository.find({
+          where: {
+            objectNameSingular: objectName,
+            stageFieldName: In(changedStageFields.map((field) => field.name)),
           },
-        );
-      }
+          order: { createdAt: 'ASC' },
+        });
 
-      const recordRepository =
-        await this.globalWorkspaceOrmManager.getRepository<RecordValues>(
-          workspaceId,
-          objectName,
-          { shouldBypassPermissionChecks: true },
-        );
+        if (rules.length === 0) {
+          return [];
+        }
 
-      const storedRecords = isCreate
-        ? [{ id: data.id }]
-        : await recordRepository.find({
-            where: { id: In(recordIds ?? []) },
-          });
-      const records = await this.withLinkedDeal({
-        workspaceId,
-        rules,
-        data,
-        hasDealFields: dealFields.length > 0,
-        records: await this.withPrecatorioNumber({
+        if (!isCreate && !isDefined(recordIds)) {
+          throw new CommonQueryRunnerException(
+            'Stage change with rules requires explicit record ids',
+            CommonQueryRunnerExceptionCode.INVALID_QUERY_INPUT,
+            {
+              userFriendlyMessage: msg`Esta etapa tem campos obrigatórios. Selecione os registros para mudar a etapa.`,
+            },
+          );
+        }
+
+        const recordRepository =
+          await this.globalWorkspaceOrmManager.getRepository<RecordValues>(
+            workspaceId,
+            objectName,
+            { shouldBypassPermissionChecks: true },
+          );
+
+        const storedRecords = isCreate
+          ? [{ id: data.id }]
+          : await recordRepository.find({
+              where: { id: In(recordIds ?? []) },
+            });
+        const records = await this.withLinkedDeal({
           workspaceId,
           rules,
           data,
-          records: await this.withDealCivilStatus({
+          hasDealFields: dealFields.length > 0,
+          records: await this.withPrecatorioNumber({
             workspaceId,
             rules,
-            records: storedRecords,
+            data,
+            records: await this.withDealCivilStatus({
+              workspaceId,
+              rules,
+              records: storedRecords,
+            }),
           }),
-        }),
-      });
-
-      const documentTypesByRecordId = await this.getDocumentTypesByRecordId({
-        workspaceId,
-        objectName,
-        rules,
-        records: records.map((record) => mergeRecordWithUpdate(record, data)),
-        isCreate,
-      });
-
-      for (const stageField of changedStageFields) {
-        this.assertRequiredFieldsForStageField({
-          isCreate,
-          documentTypesByRecordId,
-          stageField,
-          rules: rules.filter(
-            (rule) => rule.stageFieldName === stageField.name,
-          ),
-          records,
-          data,
-          objectFields,
-          dealFields,
         });
-      }
-    }, authContext);
+
+        const documentTypesByRecordId = await this.getDocumentTypesByRecordId({
+          workspaceId,
+          objectName,
+          rules,
+          records: records.map((record) => mergeRecordWithUpdate(record, data)),
+          isCreate,
+        });
+
+        return changedStageFields.flatMap((stageField) => {
+          const check = this.collectMissingItemsForStageField({
+            isCreate,
+            documentTypesByRecordId,
+            stageField,
+            rules: rules.filter(
+              (rule) => rule.stageFieldName === stageField.name,
+            ),
+            records,
+            data,
+            objectFields,
+            dealFields,
+          });
+
+          return isDefined(check) ? [check] : [];
+        });
+      },
+      authContext,
+    );
   }
 
   private async findExistingRecordIds({
@@ -527,7 +595,7 @@ export class PrecaturStageRuleValidatorService {
     };
   }
 
-  private assertRequiredFieldsForStageField({
+  private collectMissingItemsForStageField({
     isCreate,
     documentTypesByRecordId,
     stageField,
@@ -545,9 +613,9 @@ export class PrecaturStageRuleValidatorService {
     data: RecordValues;
     objectFields: FlatFieldMetadata[];
     dealFields: FlatFieldMetadata[];
-  }) {
+  }): PrecaturStageMoveCheck | null {
     if (rules.length === 0) {
-      return;
+      return null;
     }
 
     const options = [
@@ -558,7 +626,7 @@ export class PrecaturStageRuleValidatorService {
     const targetOption = options.find((option) => option.value === targetValue);
 
     if (!isDefined(targetOption)) {
-      return;
+      return null;
     }
 
     const requiredFieldNamesByStage = new Map<string, string[]>(
@@ -572,7 +640,19 @@ export class PrecaturStageRuleValidatorService {
       ]),
     );
 
-    const missingFieldLabels = new Set<string>();
+    // Um item por rótulo da mensagem, na ordem em que aparecem (como antes)
+    const missingItems = new Map<string, PrecaturStageMoveMissingItem>();
+    const advisoryItems = new Map<string, PrecaturStageMoveMissingItem>();
+
+    const addMissing = (item: PrecaturStageMoveMissingItem) => {
+      const messageLabel = getPrecaturStageMoveMissingItemMessageLabel(item);
+
+      if (!missingItems.has(messageLabel)) {
+        missingItems.set(messageLabel, item);
+      }
+    };
+
+    let dealId: string | null = null;
 
     for (const record of records) {
       const requiredFieldNames = new Set(
@@ -596,6 +676,13 @@ export class PrecaturStageRuleValidatorService {
 
       const recordAfterUpdate = mergeRecordWithUpdate(record, data);
 
+      if (
+        dealId === null &&
+        typeof recordAfterUpdate.negociacaoId === 'string'
+      ) {
+        dealId = recordAfterUpdate.negociacaoId;
+      }
+
       for (const fieldName of requiredFieldNames) {
         const field = objectFields.find(
           (objectField) => objectField.name === fieldName,
@@ -608,7 +695,7 @@ export class PrecaturStageRuleValidatorService {
             getFieldValue(field, recordAfterUpdate),
           )
         ) {
-          missingFieldLabels.add(field.label);
+          addMissing({ kind: 'field', name: field.name, label: field.label });
         }
       }
 
@@ -636,13 +723,17 @@ export class PrecaturStageRuleValidatorService {
             getFieldValue(dealField, linkedDeal),
           )
         ) {
-          missingFieldLabels.add(`${dealField.label} (no negócio)`);
+          addMissing({
+            kind: 'dealField',
+            name: dealField.name,
+            label: dealField.label,
+          });
         }
       }
 
       // Workspace sem pasta de documentos ativada: itens "documento:" são ignorados
       if (isDefined(documentTypesByRecordId)) {
-        for (const documentLabel of getPrecaturMissingDocuments({
+        for (const document of getPrecaturMissingDocumentItems({
           ruleItems: [...requiredFieldNames],
           record: recordAfterUpdate,
           presentDocumentTypes:
@@ -651,24 +742,59 @@ export class PrecaturStageRuleValidatorService {
           documentTypeLabelByValue:
             documentTypesByRecordId.documentTypeLabelByValue,
         })) {
-          missingFieldLabels.add(`documento ${documentLabel}`);
+          addMissing({
+            kind: 'document',
+            name: document.documentType,
+            label: document.label,
+          });
+        }
+      }
+
+      // Itens "aviso:<campo>" (não travam): só para o pop-up recomendar
+      for (const itemName of requiredFieldNames) {
+        if (!itemName.startsWith(PRECATUR_STAGE_RULE_ADVISORY_ITEM_PREFIX)) {
+          continue;
+        }
+
+        const field = objectFields.find(
+          (objectField) =>
+            objectField.name ===
+            itemName.slice(PRECATUR_STAGE_RULE_ADVISORY_ITEM_PREFIX.length),
+        );
+
+        if (
+          isDefined(field) &&
+          !advisoryItems.has(field.name) &&
+          !isPrecaturStageRuleFieldFilled(
+            field.type,
+            getFieldValue(field, recordAfterUpdate),
+          )
+        ) {
+          advisoryItems.set(field.name, {
+            kind: 'field',
+            name: field.name,
+            label: field.label,
+          });
         }
       }
     }
 
-    if (missingFieldLabels.size === 0) {
-      return;
-    }
-
-    const stageLabel = targetOption.label;
-    const fieldLabels = [...missingFieldLabels].join(', ');
-
-    throw new CommonQueryRunnerException(
-      `Missing required fields for stage ${targetOption.value}: ${fieldLabels}`,
-      CommonQueryRunnerExceptionCode.INVALID_QUERY_INPUT,
-      {
-        userFriendlyMessage: msg`Para mover para "${stageLabel}", falta: ${fieldLabels}.`,
-      },
+    const missingFieldNames = new Set(
+      [...missingItems.values()]
+        .filter((item) => item.kind === 'field')
+        .map((item) => item.name),
     );
+
+    return {
+      stageFieldName: stageField.name,
+      stageValue: targetOption.value,
+      stageLabel: targetOption.label,
+      missingItems: [...missingItems.values()],
+      // Campo que já trava não aparece também como recomendado
+      advisoryItems: [...advisoryItems.values()].filter(
+        (item) => !missingFieldNames.has(item.name),
+      ),
+      dealId,
+    };
   }
 }

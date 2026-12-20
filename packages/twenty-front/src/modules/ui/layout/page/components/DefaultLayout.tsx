@@ -11,6 +11,7 @@ import { PageDragDropProvider } from '@/navigation-menu-item/display/dnd/provide
 import { PrecaturCallModal } from '@/precatur-call/components/PrecaturCallModal';
 import { PrecaturNotificationAlertsEffect } from '@/precatur-notifications/components/PrecaturNotificationAlertsEffect';
 import { PrecaturRecordShowReturnEffect } from '@/precatur-record-show-return/components/PrecaturRecordShowReturnEffect';
+import { PrecaturStageMoveModal } from '@/precatur-stage-move/components/PrecaturStageMoveModal';
 import { useShowFullscreen } from '@/ui/layout/fullscreen/hooks/useShowFullscreen';
 import { useIsMobile } from '@/ui/utilities/responsive/hooks/useIsMobile';
 import { styled } from '@linaria/react';
@@ -92,6 +93,7 @@ export const DefaultLayout = () => {
                 <PrecaturCallModal />
                 <PrecaturRecordShowReturnEffect />
                 <PrecaturNotificationAlertsEffect />
+                <PrecaturStageMoveModal />
                 {useShowFullScreen ? null : (
                   <StyledNavigationDrawerWrapper>
                     <AppNavigationDrawer />
