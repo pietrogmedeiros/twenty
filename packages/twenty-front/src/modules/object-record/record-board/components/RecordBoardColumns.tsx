@@ -8,9 +8,12 @@ import { styled } from '@linaria/react';
 import { useContext } from 'react';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+// Precatur: min-height 0 lets each column keep the board height and scroll
+// its own cards.
 const StyledColumnContainer = styled.div`
   display: flex;
   flex: 1;
+  min-height: 0;
 
   & > *:not(:first-of-type) {
     border-left: 1px solid ${themeCssVariables.border.color.light};

@@ -4,7 +4,6 @@ import { lastRecordBoardQueryIdentifierComponentState } from '@/object-record/re
 import { lastRecordGroupIdsComponentState } from '@/object-record/record-board/states/lastRecordGroupIdsComponentState';
 import { recordBoardCurrentGroupByQueryOffsetComponentState } from '@/object-record/record-board/states/recordBoardCurrentGroupByQueryOffsetComponentState';
 import { recordBoardIsFetchingMoreComponentState } from '@/object-record/record-board/states/recordBoardIsFetchingMoreComponentState';
-import { recordBoardShouldFetchMoreComponentState } from '@/object-record/record-board/states/recordBoardShouldFetchMoreComponentState';
 import { recordBoardHasColumnsToFetchMoreComponentSelector } from '@/object-record/record-board/states/selectors/recordBoardHasColumnsToFetchMoreComponentSelector';
 import { isDraggingRecordComponentState } from '@/object-record/record-drag/states/isDraggingRecordComponentState';
 import { recordGroupIdsComponentState } from '@/object-record/record-group/states/recordGroupIdsComponentState';
@@ -58,10 +57,6 @@ export const RecordBoardQueryEffect = () => {
 
   const { scrollWrapperHTMLElement } = useScrollWrapperHTMLElement();
 
-  const recordBoardShouldFetchMore = useAtomComponentStateValue(
-    recordBoardShouldFetchMoreComponentState,
-  );
-
   const recordBoardIsFetchingMore = useAtomComponentStateValue(
     recordBoardIsFetchingMoreComponentState,
   );
@@ -96,7 +91,6 @@ export const RecordBoardQueryEffect = () => {
       setLastRecordGroupIds(recordGroupIds);
     } else if (
       !recordIndexRecordGroupsAreInInitialLoading &&
-      recordBoardShouldFetchMore &&
       recordBoardHasColumnsToFetchMore &&
       !queryIdentifierHasChanged &&
       !recordBoardIsFetchingMore
@@ -111,7 +105,6 @@ export const RecordBoardQueryEffect = () => {
     setRecordBoardCurrentGroupByQueryOffset,
     scrollWrapperHTMLElement,
     recordIndexRecordGroupsAreInInitialLoading,
-    recordBoardShouldFetchMore,
     recordBoardIsFetchingMore,
     recordBoardHasColumnsToFetchMore,
     triggerRecordBoardFetchMore,
