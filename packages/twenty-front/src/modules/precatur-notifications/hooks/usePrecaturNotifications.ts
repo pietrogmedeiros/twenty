@@ -6,15 +6,24 @@ import { type PrecaturNotificationsResult } from '@/precatur-notifications/types
 import { useMutation, useQuery } from '@apollo/client/react';
 import { useCallback } from 'react';
 
-export const usePrecaturNotifications = () => {
+// Só o vigia do layout (PrecaturNotificationAlertsEffect) consulta o servidor
+// a cada 30 s; o item do menu lê o mesmo resultado do cache do Apollo (por
+// isso o item só funciona dentro do DefaultLayout, onde o vigia está)
+export const usePrecaturNotifications = ({
+  shouldPoll = false,
+  skip = false,
+}: { shouldPoll?: boolean; skip?: boolean } = {}) => {
   // A consulta do sino está no esquema "core" (o mesmo do calendário)
   const apolloCoreClient = useApolloCoreClient();
   const { data, refetch } = useQuery<PrecaturNotificationsResult>(
     PRECATUR_NOTIFICATIONS_QUERY,
     {
       client: apolloCoreClient,
-      pollInterval: PRECATUR_NOTIFICATION_POLL_INTERVAL_IN_MS,
-      fetchPolicy: 'cache-and-network',
+      skip,
+      pollInterval: shouldPoll
+        ? PRECATUR_NOTIFICATION_POLL_INTERVAL_IN_MS
+        : undefined,
+      fetchPolicy: shouldPoll ? 'cache-and-network' : 'cache-first',
       // Servidor sem o sino (ou erro): o menu só não mostra o item
       errorPolicy: 'all',
     },
@@ -39,5 +48,6 @@ export const usePrecaturNotifications = () => {
     notifications: result?.items ?? [],
     unreadCount: result?.unreadCount ?? 0,
     markAsRead,
+    refetch,
   };
 };

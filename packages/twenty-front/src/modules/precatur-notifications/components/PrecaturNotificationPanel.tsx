@@ -1,13 +1,9 @@
+import { PrecaturNotificationAlertSettings } from '@/precatur-notifications/components/PrecaturNotificationAlertSettings';
 import { type PrecaturNotification } from '@/precatur-notifications/types/PrecaturNotification';
 import { formatPrecaturNotificationTime } from '@/precatur-notifications/utils/formatPrecaturNotificationTime';
+import { getPrecaturNotificationIcon } from '@/precatur-notifications/utils/getPrecaturNotificationIcon';
 import { styled } from '@linaria/react';
 import { isDefined } from 'twenty-shared/utils';
-import {
-  IconArrowBackUp,
-  IconBell,
-  IconCheckbox,
-  IconMessageCircle,
-} from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
 const StyledPanel = styled.div`
@@ -128,21 +124,6 @@ const StyledEmpty = styled.div`
   text-align: center;
 `;
 
-const getNotificationIcon = (tipo: string | null) => {
-  switch (tipo) {
-    case 'MENCAO':
-      return IconMessageCircle;
-    case 'RESPOSTA':
-      return IconArrowBackUp;
-    case 'TAREFA_ATRIBUIDA':
-    case 'TAREFA_PRAZO':
-    case 'TAREFA_ATRASADA':
-      return IconCheckbox;
-    default:
-      return IconBell;
-  }
-};
-
 type PrecaturNotificationPanelProps = {
   notifications: PrecaturNotification[];
   unreadCount: number;
@@ -176,7 +157,9 @@ export const PrecaturNotificationPanel = ({
         ) : (
           notifications.map((notification) => {
             const isUnread = !isDefined(notification.lidaEm);
-            const NotificationIcon = getNotificationIcon(notification.tipo);
+            const NotificationIcon = getPrecaturNotificationIcon(
+              notification.tipo,
+            );
 
             return (
               <StyledItem
@@ -209,6 +192,7 @@ export const PrecaturNotificationPanel = ({
           })
         )}
       </StyledList>
+      <PrecaturNotificationAlertSettings />
     </StyledPanel>
   );
 };
