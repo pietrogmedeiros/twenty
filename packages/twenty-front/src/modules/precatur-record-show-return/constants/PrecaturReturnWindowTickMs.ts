@@ -1,0 +1,1 @@
+export const PRECATUR_RETURN_WINDOW_TICK_MS = 100;
