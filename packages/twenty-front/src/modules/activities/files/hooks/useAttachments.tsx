@@ -1,10 +1,17 @@
 import { type Attachment } from '@/activities/files/types/Attachment';
 import { type ActivityTargetableObject } from '@/activities/types/ActivityTargetableEntity';
 import { getActivityTargetObjectFieldIdName } from '@/activities/utils/getActivityTargetObjectFieldIdName';
-import { useEffect, useState } from 'react';
-import { QUERY_MAX_RECORDS } from 'twenty-shared/constants';
 import { CoreObjectNameSingular } from 'twenty-shared/types';
 import { useFindManyRecords } from '@/object-record/hooks/useFindManyRecords';
+
+// Precatur: a pasta do precatório passa de 60 arquivos (limite padrão) e a aba
+// não tem "carregar mais": os mais antigos (ofício, sentença, cálculo
+// homologado da migração) sumiam da lista e do checklist. Uma consulta só, com
+// folga (maior card em 21/12/2026: 98), em vez de paginação automática, que
+// corre risco quando os alvos mudam no meio da carga. O servidor não limita
+// `first` (common-find-many-query-runner.service.ts).
+export const PRECATUR_ATTACHMENTS_QUERY_LIMIT = 1000;
+
 // Precatur: aceita vários alvos para a aba Arquivos mostrar a pasta do
 // precatório junto com os anexos do próprio card
 export const useAttachments = (
@@ -24,8 +31,6 @@ export const useAttachments = (
     records: attachments,
     loading,
     totalCount,
-    hasNextPage,
-    fetchMoreRecords,
   } = useFindManyRecords<Attachment>({
     objectNameSingular: CoreObjectNameSingular.Attachment,
     filter:
@@ -35,48 +40,12 @@ export const useAttachments = (
         createdAt: 'DescNullsFirst',
       },
     ],
-    // Precatur: a pasta do precatório passa de 60 arquivos (limite padrão) e
-    // a aba não tem "carregar mais": os mais antigos (ofício, sentença,
-    // cálculo homologado da migração) sumiam da lista e do checklist
-    limit: QUERY_MAX_RECORDS,
+    limit: PRECATUR_ATTACHMENTS_QUERY_LIMIT,
   });
-
-  // Precatur: busca as páginas seguintes sozinho até trazer todos os anexos
-  const [isFetchingMore, setIsFetchingMore] = useState(false);
-  const [hasFetchMoreFailed, setHasFetchMoreFailed] = useState(false);
-
-  useEffect(() => {
-    if (
-      loading ||
-      hasNextPage !== true ||
-      hasFetchMoreFailed ||
-      isFetchingMore
-    ) {
-      return;
-    }
-
-    setIsFetchingMore(true);
-    fetchMoreRecords()
-      .then((result) => {
-        if (result !== undefined && 'error' in result) {
-          setHasFetchMoreFailed(true);
-        }
-      })
-      .catch(() => setHasFetchMoreFailed(true))
-      .finally(() => setIsFetchingMore(false));
-  }, [
-    loading,
-    hasNextPage,
-    hasFetchMoreFailed,
-    isFetchingMore,
-    fetchMoreRecords,
-    attachments.length,
-  ]);
 
   return {
     attachments,
-    // Enquanto faltam páginas, o checklist não pode dizer que falta documento
-    loading: loading || (hasNextPage === true && !hasFetchMoreFailed),
+    loading,
     totalCountAttachments: totalCount,
   };
 };
