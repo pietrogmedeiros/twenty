@@ -1,4 +1,4 @@
-import { renderHook } from '@testing-library/react';
+import { renderHook, waitFor } from '@testing-library/react';
 
 import { useAttachments } from '@/activities/files/hooks/useAttachments';
 
@@ -38,6 +38,52 @@ describe('useAttachments', () => {
     const { result } = renderHook(() => useAttachments(mockTargetableObject));
 
     expect(result.current.attachments).toEqual(mockAttachments);
+  });
+
+  it('fetches the next pages until every attachment is loaded', async () => {
+    const fetchMoreRecords = jest.fn().mockResolvedValue({});
+    const useFindManyRecordsMock = jest.requireMock(
+      '@/object-record/hooks/useFindManyRecords',
+    );
+    useFindManyRecordsMock.useFindManyRecords.mockReturnValue({
+      records: [{ id: '1', name: 'Attachment 1' }],
+      loading: false,
+      hasNextPage: true,
+      fetchMoreRecords,
+    });
+
+    const { result } = renderHook(() =>
+      useAttachments({ id: '1', targetObjectNameSingular: 'SomeObject' }),
+    );
+
+    await waitFor(() => expect(fetchMoreRecords).toHaveBeenCalledTimes(1));
+    expect(useFindManyRecordsMock.useFindManyRecords).toHaveBeenCalledWith(
+      expect.objectContaining({ limit: 200 }),
+    );
+    // Enquanto falta página, a aba não pode dizer que falta documento
+    expect(result.current.loading).toBe(true);
+  });
+
+  it('stops loading when fetching the next page fails', async () => {
+    const fetchMoreRecords = jest
+      .fn()
+      .mockResolvedValue({ error: new Error('boom') });
+    const useFindManyRecordsMock = jest.requireMock(
+      '@/object-record/hooks/useFindManyRecords',
+    );
+    useFindManyRecordsMock.useFindManyRecords.mockReturnValue({
+      records: [{ id: '1', name: 'Attachment 1' }],
+      loading: false,
+      hasNextPage: true,
+      fetchMoreRecords,
+    });
+
+    const { result } = renderHook(() =>
+      useAttachments({ id: '1', targetObjectNameSingular: 'SomeObject' }),
+    );
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(fetchMoreRecords).toHaveBeenCalledTimes(1);
   });
 
   it('handles case when there are no attachments', () => {
