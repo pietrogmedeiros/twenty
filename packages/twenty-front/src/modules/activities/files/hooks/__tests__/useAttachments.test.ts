@@ -1,6 +1,9 @@
 import { renderHook } from '@testing-library/react';
 
-import { useAttachments } from '@/activities/files/hooks/useAttachments';
+import {
+  PRECATUR_ATTACHMENTS_QUERY_LIMIT,
+  useAttachments,
+} from '@/activities/files/hooks/useAttachments';
 
 jest.mock('@/object-record/hooks/useFindManyRecords', () => ({
   useFindManyRecords: jest.fn(),
@@ -38,6 +41,36 @@ describe('useAttachments', () => {
     const { result } = renderHook(() => useAttachments(mockTargetableObject));
 
     expect(result.current.attachments).toEqual(mockAttachments);
+  });
+
+  it('asks for every attachment of all targets in a single query', () => {
+    const useFindManyRecordsMock = jest.requireMock(
+      '@/object-record/hooks/useFindManyRecords',
+    );
+    useFindManyRecordsMock.useFindManyRecords.mockReturnValue({
+      records: [],
+    });
+
+    renderHook(() =>
+      useAttachments([
+        { id: 'card', targetObjectNameSingular: 'negociacao' },
+        { id: 'pasta', targetObjectNameSingular: 'precatorio' },
+      ]),
+    );
+
+    // Precatur: o limite padrão (60) escondia os anexos mais antigos
+    expect(useFindManyRecordsMock.useFindManyRecords).toHaveBeenCalledWith(
+      expect.objectContaining({
+        limit: PRECATUR_ATTACHMENTS_QUERY_LIMIT,
+        filter: {
+          or: [
+            { targetNegociacaoId: { eq: 'card' } },
+            { targetPrecatorioId: { eq: 'pasta' } },
+          ],
+        },
+      }),
+    );
+    expect(PRECATUR_ATTACHMENTS_QUERY_LIMIT).toBeGreaterThanOrEqual(1000);
   });
 
   it('handles case when there are no attachments', () => {
